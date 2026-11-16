@@ -149,14 +149,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+38"/>
-        <location line="+2425"/>
-        <location line="+34"/>
+        <location line="+2438"/>
+        <location line="+35"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2328"/>
+        <location line="-2341"/>
         <source>箱盖网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -172,12 +172,12 @@
     </message>
     <message>
         <location line="+424"/>
-        <location line="+845"/>
+        <location line="+856"/>
         <source>请先选择一个网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-841"/>
+        <location line="-852"/>
         <source>该对象已绑定蒙皮，请先解除绑定后再编辑网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -187,12 +187,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+32"/>
         <source>骨骼不支持缩放，请使用移动或旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+164"/>
         <source>没有可撤销的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -620,7 +620,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+113"/>
         <source>宝箱怪 · 示例</source>
         <translation type="unfinished"></translation>
     </message>
@@ -721,12 +721,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+133"/>
+        <location line="+177"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-113"/>
+        <location line="-141"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -737,7 +737,17 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>对象 / 顶点 / 边 / 面 / 骨骼模式</source>
+        <source>对象 / 组件模式切换</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>顶点 / 边 / 面模式</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>线框 / 实体 / 材质预览</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -836,7 +846,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+40"/>
+        <source>M 与 Ctrl+R 是 Mimic 便利键；其余核心交互优先遵循 Maya。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>Mimic</source>
         <translation type="unfinished"></translation>
     </message>
@@ -905,7 +920,7 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+47"/>
+        <location filename="../qml/Main.qml" line="+48"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -939,31 +954,31 @@
     </message>
     <message>
         <location line="+105"/>
-        <location line="+203"/>
+        <location line="+219"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+203"/>
+        <location line="-218"/>
+        <location line="+219"/>
         <source>“%1”有尚未保存的更改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+203"/>
+        <location line="-218"/>
+        <location line="+219"/>
         <source>保存并继续</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+203"/>
+        <location line="-218"/>
+        <location line="+219"/>
         <source>取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-202"/>
-        <location line="+203"/>
+        <location line="-218"/>
+        <location line="+219"/>
         <source>不保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -978,7 +993,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+64"/>
         <source>切换到对象模式后才能复制对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1160,7 +1175,7 @@
     </message>
     <message>
         <location line="+17"/>
-        <source>提示：按 2 / 3 / 4 进入顶点、边、面模式。</source>
+        <source>提示：按 F9 / F10 / F11 进入顶点、边、面模式。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1565,27 +1580,27 @@
     </message>
     <message>
         <location line="+22"/>
-        <source>对象模式 (1)</source>
+        <source>对象模式（F8 切换）</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>顶点模式 (2)</source>
+        <source>顶点模式 (F9)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>边模式 (3)</source>
+        <source>边模式 (F10)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>面模式 (4)</source>
+        <source>面模式 (F11)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>骨骼模式 (5)</source>
+        <source>骨骼模式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1913,7 +1928,7 @@
     </message>
     <message>
         <location line="+570"/>
-        <source>着色方式</source>
+        <source>着色方式 (4 / 5 / 6)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2026,31 +2041,6 @@
     <message>
         <location line="+1"/>
         <source>骨骼</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+158"/>
-        <source>雕出第一个形状</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>从基础体开始，或通过 MCP 让 Agent 操作场景</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>立方体</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>球体</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>圆角方块</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

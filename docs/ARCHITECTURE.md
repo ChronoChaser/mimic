@@ -47,6 +47,8 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 └─────────────────────────────────────────────────────────────┘
 ```
 
+快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、平面环切）使用显式便利键并在帮助中标注。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
+
 **关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。
 
 ## 3. 坐标与单位
@@ -250,7 +252,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 6. 选择
 
-- **对象模式**：通过 `View3D.pick(x, y)` 获取最近的 Model，`objectName` 形如 `mesh:<objectId>`；`Shift` 加选，`Ctrl` 切换。
+- **对象模式**：通过 `View3D.pick(x, y)` 获取最近的 Model，`objectName` 形如 `mesh:<objectId>`；`Shift` 加选，`Ctrl` 切换。F8 在对象/上次组件模式之间切换，F9/F10/F11 直接进入顶点/边/面模式（Maya 预设）。
 - **顶点模式**：通过投影每个焊接顶点，找 13 px 内的最近点；同一对象的焊接顶点参与选择。点击空白清除顶点选择。
 - **边模式**：把焊接边投影为屏幕线段，找 9 px 内的最近边。通过相邻面的世界法线与相机方向过滤背面边，避免选中被遮挡的边。
 - **面模式**：用 `View3D.pick` 得到精确表面点，转换到对象局部空间后用三点重心/平面测试找到最近三角面；再通过 `coplanarFaceGroup()` 扩展到相连的共面三角形（默认 2.5°）。
@@ -320,7 +322,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 `Main.qml` 启动时不调用 `editor.loadDemo()`，因此 Editor 保持空文档。`Viewport` 在 `welcomeActive && objectCount === 0` 时显示 `WelcomeOverlay`：
 
-- 「空白场景」→ 只关闭欢迎层；后续显示常规空场景邀请。
+- 「空白场景」→ 只关闭欢迎层；视口保持干净，不再显示中央空场景提示。
 - 「宝箱怪 · 示例」→ `Main.requestAction("example")` → `Editor.loadDemo()`。
 - 「打开已有项目」→ `Main.requestAction("open")` → 原生文件对话框。
 - 任何 `sceneReloaded` / `objectAdded` 都会关闭欢迎层，避免在用户已开始工作后重新出现。

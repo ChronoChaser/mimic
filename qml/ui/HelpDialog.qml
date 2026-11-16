@@ -60,77 +60,121 @@ Popup {
         }
 
         // Shortcuts -----------------------------------------------------
-        Column {
+        Item {
+            id: shortcutsViewport
             visible: root.mode === "shortcuts"
             width: parent.width
-            spacing: 13
+            height: Math.min(shortcutsColumn.implicitHeight,
+                             root.parent ? Math.max(260, root.parent.height - 290) : 420)
 
-            Repeater {
-                model: [
-                    { title: qsTr("工具与选择"),
-                      rows: [
-                          { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
-                          { key: "1 / 2 / 3 / 4 / 5", label: qsTr("对象 / 顶点 / 边 / 面 / 骨骼模式") },
-                          { key: "F / A", label: qsTr("聚焦选中 / 显示全部") },
-                          { key: "M", label: qsTr("合并选中顶点") },
-                          { key: "Ctrl + E", label: qsTr("挤出选中的边或面") },
-                          { key: "Ctrl + R", label: qsTr("沿选中边方向环切") },
-                          { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") }
-                      ] },
-                    { title: qsTr("Maya 风格视口"),
-                      rows: [
-                          { key: "Alt + 左键拖拽", label: qsTr("环绕旋转") },
-                          { key: "Alt + 中键拖拽", label: qsTr("平移视口") },
-                          { key: "Alt + 右键拖拽", label: qsTr("推拉镜头") },
-                          { key: "滚轮", label: qsTr("缩放") }
-                      ] },
-                    { title: qsTr("编辑"),
-                      rows: [
-                          { key: "Ctrl + Z", label: qsTr("撤销") },
-                          { key: "Ctrl + Shift + Z", label: qsTr("重做") },
-                          { key: "Del / Backspace", label: qsTr("删除选中顶点、边或面") },
-                          { key: "Ctrl + D", label: qsTr("复制选中对象") },
-                          { key: "Ctrl + A / Esc", label: qsTr("全选 / 取消选择") }
-                      ] },
-                    { title: qsTr("文件"),
-                      rows: [
-                          { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
-                          { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") }
-                      ] }
-                ]
-                delegate: Column {
-                    width: parent.width
-                    spacing: 5
-                    Text {
-                        text: modelData.title
-                        color: Ui.textMuted
-                        font.family: Ui.fontFamily
-                        font.pixelSize: 10
-                        font.letterSpacing: 0.6
-                        font.capitalization: Font.AllUppercase
-                    }
-                    Repeater {
-                        model: modelData.rows
-                        delegate: Item {
-                            width: parent.width
-                            height: 22
-                            Text {
-                                anchors.left: parent.left
-                                text: modelData.label
-                                color: Ui.textSecondary
-                                font.family: Ui.fontFamily
-                                font.pixelSize: 11
-                            }
-                            Text {
-                                anchors.right: parent.right
-                                text: modelData.key
-                                color: Ui.accent
-                                font.family: Ui.monoFamily
-                                font.pixelSize: 9
+            Flickable {
+                id: shortcutsFlick
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: shortcutsColumn.implicitHeight
+                clip: true
+                interactive: contentHeight > height
+                boundsBehavior: Flickable.StopAtBounds
+
+                Column {
+                id: shortcutsColumn
+                width: shortcutsFlick.width - 10
+                spacing: 13
+
+                Repeater {
+                    model: [
+                        { title: qsTr("工具与选择"),
+                          rows: [
+                              { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
+                              { key: "F8", label: qsTr("对象 / 组件模式切换") },
+                              { key: "F9 / F10 / F11", label: qsTr("顶点 / 边 / 面模式") },
+                              { key: "4 / 5 / 6", label: qsTr("线框 / 实体 / 材质预览") },
+                              { key: "F / A", label: qsTr("聚焦选中 / 显示全部") },
+                              { key: "M", label: qsTr("合并选中顶点") },
+                              { key: "Ctrl + E", label: qsTr("挤出选中的边或面") },
+                              { key: "Ctrl + R", label: qsTr("沿选中边方向环切") },
+                              { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") }
+                          ] },
+                        { title: qsTr("Maya 风格视口"),
+                          rows: [
+                              { key: "Alt + 左键拖拽", label: qsTr("环绕旋转") },
+                              { key: "Alt + 中键拖拽", label: qsTr("平移视口") },
+                              { key: "Alt + 右键拖拽", label: qsTr("推拉镜头") },
+                              { key: "滚轮", label: qsTr("缩放") }
+                          ] },
+                        { title: qsTr("编辑"),
+                          rows: [
+                              { key: "Ctrl + Z", label: qsTr("撤销") },
+                              { key: "Ctrl + Shift + Z", label: qsTr("重做") },
+                              { key: "Del / Backspace", label: qsTr("删除选中顶点、边或面") },
+                              { key: "Ctrl + D", label: qsTr("复制选中对象") },
+                              { key: "Ctrl + A / Esc", label: qsTr("全选 / 取消选择") }
+                          ] },
+                        { title: qsTr("文件"),
+                          rows: [
+                              { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
+                              { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") }
+                          ] }
+                    ]
+                    delegate: Column {
+                        width: parent.width
+                        spacing: 5
+                        Text {
+                            text: modelData.title
+                            color: Ui.textMuted
+                            font.family: Ui.fontFamily
+                            font.pixelSize: 10
+                            font.letterSpacing: 0.6
+                            font.capitalization: Font.AllUppercase
+                        }
+                        Repeater {
+                            model: modelData.rows
+                            delegate: Item {
+                                width: parent.width
+                                height: 22
+                                Text {
+                                    anchors.left: parent.left
+                                    text: modelData.label
+                                    color: Ui.textSecondary
+                                    font.family: Ui.fontFamily
+                                    font.pixelSize: 11
+                                }
+                                Text {
+                                    anchors.right: parent.right
+                                    text: modelData.key
+                                    color: Ui.accent
+                                    font.family: Ui.monoFamily
+                                    font.pixelSize: 9
+                                }
                             }
                         }
                     }
                 }
+
+                Text {
+                    width: parent.width
+                    text: qsTr("M 与 Ctrl+R 是 Mimic 便利键；其余核心交互优先遵循 Maya。")
+                    color: Ui.textFaint
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 9
+                    wrapMode: Text.WordWrap
+                    lineHeight: 1.35
+                }
+                }
+            }
+
+            Rectangle {
+                visible: shortcutsFlick.contentHeight > shortcutsFlick.height
+                z: 5
+                width: 4
+                radius: 2
+                x: shortcutsViewport.width - width - 3
+                height: Math.max(26, shortcutsViewport.height * shortcutsViewport.height
+                                     / shortcutsFlick.contentHeight)
+                y: (shortcutsViewport.height - height)
+                   * Math.max(0, Math.min(1, shortcutsFlick.contentY
+                       / Math.max(1, shortcutsFlick.contentHeight - shortcutsFlick.height)))
+                color: Ui.alpha(Ui.accent, 0.42)
             }
         }
 

@@ -189,7 +189,7 @@ Item {
         Text {
             width: parent.width
             text: root.editor && root.editor.selectionMode === "object"
-                  ? qsTr("提示：按 2 / 3 / 4 进入顶点、边、面模式。")
+                  ? qsTr("提示：按 F9 / F10 / F11 进入顶点、边、面模式。")
                   : qsTr("快捷键：M 合并顶点 · Ctrl+E 挤出 · Ctrl+R 环切 · Del 删除。")
             color: Ui.textMuted
             font.family: Ui.fontFamily

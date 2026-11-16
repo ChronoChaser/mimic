@@ -92,6 +92,7 @@ Node {
                                && (editor.selectionMode === "vertex"
                                    || editor.selectionMode === "edge"
                                    || editor.selectionMode === "face")
+        var mode = editor.shadingMode
         var edgeIndices = (mode === "wireframe"
                            || (editor.selectionMode === "edge" && activeComponents)
                            || editor.wireframeOverlay)

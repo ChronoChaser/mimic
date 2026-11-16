@@ -19,7 +19,7 @@
 - **无动画**。当前阶段不实现时间线、关键帧、播放；骨骼只用于静态绑定姿态。
 - **空白启动**。启动不得自动加载示例；示例只能从欢迎页/文件菜单/MCP/测试显式加载。
 - **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
-- **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F/A 等不要随意更改；新增快捷键时避免冲突，并同步 README 的帮助。
+- **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步 README/帮助。后续新功能默认沿用这一原则。
 - **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
 - **对象变换和蒙皮不叠加**。蒙皮对象目前锁定对象变换；若未来实现 Armature/父级层级，必须同时重写蒙皮坐标空间和文档。
 - **拓扑以三角面为基础**。`mesh.faces` 是逻辑拓扑；面选择是“共面三角形组”。修改拓扑后必须用 auto-smooth 重建渲染缓冲，并压缩孤立顶点。
@@ -145,19 +145,20 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 ## 6. QML / Quick3D 常见坑（重要）
 
 1. **内置基元是 100 单位大**。`source: "#Sphere"`/`#Cube` 的尺寸是 100，不是 1。顶点/骨骼叠加层用 `scale = radius / 100`。
-2. **拓扑面与渲染三角形不是同一索引域**。`faces` 使用焊接顶点；`indices`/`triangles` 使用渲染顶点。跨层操作必须显式映射，或重建。
-3. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
-4. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
-5. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
-6. **快照必须深拷贝**。`Mesh.clone`、`Skin.clone` 会复制 typed array；不要在快照里共享网格。
-7. **gizmo/骨架/顶点必须在叠加 View3D**。主场景深度测试会遮挡它们；两个 View3D 的 Camera 参数必须一致。
-8. **Canvas 图标使用 `Canvas.Immediate`**。在 Xvfb/llvmpipe 上 Cooperative 会在截图中出现空黑块。
-9. **QML 文件中的 `qsTr` 来自加载上下文**；`.pragma library` JS 中的 `qsTr` 也可以被 lupdate 提取，但不要在 JS 模块顶层执行依赖 UI 的副作用。
-10. **加载资源与源模式**。默认从 `qrc:/qml/Main.qml`；`--dev` 从源码目录加载。新增 QML 文件会自动通过 CMake glob 嵌入，但需要重新配置。
-11. **热重载**：目前没有；编辑 QML 后重启。
-12. **QML 属性绑定的数值精度通过 `decimals` 控制**；位置/缩放 3 位、旋转 2 位、PBR/渲染 3 位。不要用 `toFixed` 再截断。
-13. **WelcomeOverlay 只存在于启动空场景**；任何 `sceneReloaded`/`objectAdded` 都要关闭它，New 之后也不应再次出现。
-14. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
+2. **显示模式必须即时生效**。`MeshNode.syncGeometry()` 负责几何/线缓冲，`syncAppearance()` 负责材质/颜色；`shadingMode`、`wireframeOverlay` 等变化需要两者都刷新。不要在未定义局部变量的作用域中引用 `mode`（v0.2 曾因此导致菜单切换要等一次点击才生效）。
+3. **拓扑面与渲染三角形不是同一索引域**。`faces` 使用焊接顶点；`indices`/`triangles` 使用渲染顶点。跨层操作必须显式映射，或重建。
+4. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
+5. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
+6. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
+7. **快照必须深拷贝**。`Mesh.clone`、`Skin.clone` 会复制 typed array；不要在快照里共享网格。
+8. **gizmo/骨架/顶点必须在叠加 View3D**。主场景深度测试会遮挡它们；两个 View3D 的 Camera 参数必须一致。
+9. **Canvas 图标使用 `Canvas.Immediate`**。在 Xvfb/llvmpipe 上 Cooperative 会在截图中出现空黑块。
+10. **QML 文件中的 `qsTr` 来自加载上下文**；`.pragma library` JS 中的 `qsTr` 也可以被 lupdate 提取，但不要在 JS 模块顶层执行依赖 UI 的副作用。
+11. **加载资源与源模式**。默认从 `qrc:/qml/Main.qml`；`--dev` 从源码目录加载。新增 QML 文件会自动通过 CMake glob 嵌入，但需要重新配置。
+12. **热重载**：目前没有；编辑 QML 后重启。
+13. **QML 属性绑定的数值精度通过 `decimals` 控制**；位置/缩放 3 位、旋转 2 位、PBR/渲染 3 位。不要用 `toFixed` 再截断。
+14. **WelcomeOverlay 只存在于启动空场景**；任何 `sceneReloaded`/`objectAdded` 都要关闭它，New 之后也不应再次出现。
+15. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
 
 ## 7. 测试基线
 
@@ -170,7 +171,7 @@ ctest --test-dir build --output-on-failure
 期望：
 
 - `mimic_editor_qml` 全部通过（场景/撤销/组件选择/拓扑/蒙皮/序列化等 16 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重等 8 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重等 6 个测试函数）。
 - `mimic_topology_qml` 全部通过（拆分/合并/挤出/环切/拓扑查询等 8 个测试函数）。
 - `mimic_mcp_smoke` 通过（24 个工具，含拓扑）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
@@ -178,9 +179,9 @@ ctest --test-dir build --output-on-failure
 做视觉/交互变更时额外检查：
 
 1. 启动欢迎页、示例场景或建模面板截图是否需要更新（`docs/images/welcome.png`、`overview.png`、`modeling.png`）。
-2. 启动欢迎页的空白/示例/打开入口；示例加载后欢迎层消失。
+2. 启动欢迎页的空白/示例/打开入口；示例加载后欢迎层消失，空白场景没有中央提示。
 3. 对象选择、Shift/Ctrl 多选、空处取消。
-4. 顶点/边/面选择；选中边、选中面叠加与 Gizmo。
+4. 顶点/边/面选择；选中边、选中面叠加与 Gizmo；F8/F9/F10/F11 与 4/5/6。
 5. 添加顶点、合并、删除、环切、边/面挤出及撤销/重做。
 6. Alt+左/中/右键的相机操作与 F/A。
 7. 移动/旋转/缩放 Gizmo，顶点拖动。

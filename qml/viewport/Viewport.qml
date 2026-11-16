@@ -654,7 +654,7 @@ Item {
                 id: shadingButton
                 icon: editor.shadingMode === "material" ? "material"
                       : editor.shadingMode === "solid" ? "cube" : "wireframe"
-                tooltip: qsTr("着色方式")
+                tooltip: qsTr("着色方式 (4 / 5 / 6)")
                 buttonSize: 30
                 iconSize: 16
                 onClicked: shadingMenu.open()
@@ -709,11 +709,11 @@ Item {
         header: qsTr("着色")
         items: [
             { id: "material", label: qsTr("材质预览"), icon: "material",
-              checked: editor.shadingMode === "material" },
+              shortcut: "6", checked: editor.shadingMode === "material" },
             { id: "solid", label: qsTr("实体"), icon: "cube",
-              checked: editor.shadingMode === "solid" },
+              shortcut: "5", checked: editor.shadingMode === "solid" },
             { id: "wireframe", label: qsTr("线框"), icon: "wireframe",
-              checked: editor.shadingMode === "wireframe" }
+              shortcut: "4", checked: editor.shadingMode === "wireframe" }
         ]
         onTriggered: function(id) { editor.shadingMode = id }
     }
@@ -896,7 +896,8 @@ Item {
     }
 
     // ------------------------------------------------------------------
-    // Welcome / empty-scene invitation
+    // Startup welcome. After it is dismissed the viewport stays clean; the
+    // outliner and inspector provide the normal empty-state affordances.
 
     WelcomeOverlay {
         anchors.fill: parent
@@ -906,63 +907,4 @@ Item {
         onOpenProject: viewport.welcomeOpenRequested()
     }
 
-    Rectangle {
-        visible: editor.objectCount === 0 && !viewport.welcomeActive
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -6
-        width: 380
-        height: 258
-        radius: 14
-        color: Ui.alpha(Ui.surfaceRaised, 0.94)
-        border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.09)
-
-        Column {
-            anchors.centerIn: parent
-            width: parent.width - 40
-            spacing: 10
-            Item {
-                width: parent.width
-                height: 56
-                BrandMark { anchors.centerIn: parent; size: 54 }
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("雕出第一个形状")
-                color: Ui.text
-                font.family: Ui.fontDisplay
-                font.pixelSize: 20
-                font.weight: 500
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: qsTr("从基础体开始，或通过 MCP 让 Agent 操作场景")
-                color: Ui.textMuted
-                font.family: Ui.fontFamily
-                font.pixelSize: 12
-                wrapMode: Text.WordWrap
-            }
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 8
-                FlatButton {
-                    text: qsTr("立方体")
-                    icon: "cube"
-                    onClicked: editor.addPrimitive("box")
-                }
-                FlatButton {
-                    text: qsTr("球体")
-                    icon: "sphere"
-                    onClicked: editor.addPrimitive("sphere")
-                }
-                FlatButton {
-                    text: qsTr("圆角方块")
-                    icon: "roundedCube"
-                    onClicked: editor.addPrimitive("roundedBox")
-                }
-            }
-        }
-    }
 }

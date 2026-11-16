@@ -26,8 +26,9 @@ ApplicationWindow {
     property bool welcomeActive: true
     property string pendingAction: ""
     property int startupMcpPort: MIMIC_MCP_PORT
+    property bool fileDialogOpen: openDialog.visible || saveDialog.visible
     property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
-                                      && !unsavedDialog.opened
+                                      && !unsavedDialog.opened && !fileDialogOpen
 
     Editor {
         id: editor
@@ -291,30 +292,46 @@ ApplicationWindow {
         enabled: window.shortcutsEnabled
         onActivated: editor.setTransformTool("scale")
     }
+    // Maya component editing and display shortcuts.
     Shortcut {
-        sequence: "1"
+        sequence: "F1"
         enabled: window.shortcutsEnabled
-        onActivated: editor.setSelectionMode("object")
+        onActivated: window.showHelp("shortcuts")
     }
     Shortcut {
-        sequence: "2"
+        sequence: "F8"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.toggleObjectComponentMode()
+    }
+    Shortcut {
+        sequence: "F9"
         enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("vertex")
     }
     Shortcut {
-        sequence: "3"
+        sequence: "F10"
         enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("edge")
     }
     Shortcut {
-        sequence: "4"
+        sequence: "F11"
         enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("face")
     }
     Shortcut {
+        sequence: "4"
+        enabled: window.shortcutsEnabled
+        onActivated: window.setShadingMode("wireframe")
+    }
+    Shortcut {
         sequence: "5"
         enabled: window.shortcutsEnabled
-        onActivated: editor.setSelectionMode("bone")
+        onActivated: window.setShadingMode("solid")
+    }
+    Shortcut {
+        sequence: "6"
+        enabled: window.shortcutsEnabled
+        onActivated: window.setShadingMode("material")
     }
     Shortcut {
         sequence: "M"
@@ -459,6 +476,11 @@ ApplicationWindow {
     function showHelp(mode) {
         helpDialog.mode = mode
         helpDialog.open()
+    }
+
+    function setShadingMode(mode) {
+        if (editor.shadingMode !== mode)
+            editor.shadingMode = mode
     }
 
     function duplicateSelection() {

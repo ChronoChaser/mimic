@@ -76,7 +76,7 @@ Item {
 
         IconButton {
             icon: "cube"
-            tooltip: qsTr("对象模式 (1)")
+            tooltip: qsTr("对象模式（F8 切换）")
             tipSide: "right"
             active: root.editor && root.editor.selectionMode === "object"
             buttonSize: 34
@@ -85,7 +85,7 @@ Item {
         }
         IconButton {
             icon: "vertex"
-            tooltip: qsTr("顶点模式 (2)")
+            tooltip: qsTr("顶点模式 (F9)")
             tipSide: "right"
             active: root.editor && root.editor.selectionMode === "vertex"
             buttonSize: 34
@@ -94,7 +94,7 @@ Item {
         }
         IconButton {
             icon: "edge"
-            tooltip: qsTr("边模式 (3)")
+            tooltip: qsTr("边模式 (F10)")
             tipSide: "right"
             active: root.editor && root.editor.selectionMode === "edge"
             buttonSize: 34
@@ -103,7 +103,7 @@ Item {
         }
         IconButton {
             icon: "face"
-            tooltip: qsTr("面模式 (4)")
+            tooltip: qsTr("面模式 (F11)")
             tipSide: "right"
             active: root.editor && root.editor.selectionMode === "face"
             buttonSize: 34
@@ -112,7 +112,7 @@ Item {
         }
         IconButton {
             icon: "bone"
-            tooltip: qsTr("骨骼模式 (5)")
+            tooltip: qsTr("骨骼模式")
             tipSide: "right"
             active: root.editor && root.editor.selectionMode === "bone"
             buttonSize: 34

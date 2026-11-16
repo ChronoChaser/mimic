@@ -44,6 +44,7 @@ Item {
     // Interaction state
 
     property string selectionMode: "object" // object | vertex | edge | face | bone
+    property string lastComponentMode: "vertex"
     property string transformTool: "move"   // select | move | rotate | scale
     property string transformSpace: "world"
     property string shadingMode: "material" // material | solid | wireframe
@@ -623,6 +624,8 @@ Item {
         }
         if (mode === "bone" && !activeBoneId && bones.length > 0)
             _setActiveBone(bones[0].id)
+        if (mode === "vertex" || mode === "edge" || mode === "face")
+            lastComponentMode = mode
         selectionMode = mode
         if (mode !== "vertex")
             selectedVertices = []
@@ -634,6 +637,13 @@ Item {
             showSkeleton = true
         _refreshInteraction()
         selectionChanged()
+    }
+
+    function toggleObjectComponentMode() {
+        if (selectionMode === "object" || selectionMode === "bone")
+            setSelectionMode(lastComponentMode || "vertex")
+        else
+            setSelectionMode("object")
     }
 
     function setTransformTool(tool) {
@@ -672,6 +682,7 @@ Item {
             activeObjectId: activeObjectId,
             activeBoneId: activeBoneId,
             selectionMode: selectionMode,
+            lastComponentMode: lastComponentMode,
             selectedVertices: selectedVertices.slice(),
             selectedEdges: selectedEdges.slice(),
             selectedFaces: selectedFaces.slice(),
@@ -745,6 +756,7 @@ Item {
         _rebuildBoneModel()
 
         selectionMode = state.selectionMode || "object"
+        lastComponentMode = state.lastComponentMode || "vertex"
         var savedObjects = state.selectedObjectIds || []
         var clean = []
         for (var s = 0; s < savedObjects.length; ++s) {
@@ -2425,6 +2437,7 @@ Item {
         selectedEdges = []
         selectedFaces = []
         selectionMode = "object"
+        lastComponentMode = "vertex"
         _setActiveBone("")
         var savedSelection = data.selection && data.selection.objects
         var clean = []
@@ -2485,6 +2498,7 @@ Item {
         selectedEdges = []
         selectedFaces = []
         selectionMode = "object"
+        lastComponentMode = "vertex"
         _setActiveObject("")
         _setActiveBone("")
         objectModel.clear()
