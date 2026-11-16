@@ -7,6 +7,7 @@ import "../js/theme.js" as Ui
 
 Item {
     id: viewport
+    clip: true
     property var editor: null
     property bool welcomeActive: false
     signal welcomeDismissed()
@@ -19,6 +20,11 @@ Item {
     property real lastY: 0
     property int pressModifiers: 0
     property int pressButton: Qt.NoButton
+    property bool marqueeActive: false
+    property real marqueeStartX: 0
+    property real marqueeStartY: 0
+    property real marqueeEndX: 0
+    property real marqueeEndY: 0
     property string modeLabel: ""
     property string detailLabel: ""
     property string statsLabel: ""
@@ -26,7 +32,11 @@ Item {
     function refreshLabels() {
         if (!editor)
             return
-        if (editor.selectionMode === "vertex") {
+        if (editor.faceCreateActive) {
+            modeLabel = qsTr("生成面")
+            detailLabel = qsTr("已指定 %1 / 4 个顶点 · Enter 生成 · Esc 取消")
+                          .arg(editor.selectedVertices.length)
+        } else if (editor.selectionMode === "vertex") {
             modeLabel = qsTr("顶点模式")
             detailLabel = editor.activeObjectData
                           ? qsTr("%1 · 已选 %2 个顶点")
@@ -41,7 +51,7 @@ Item {
         } else if (editor.selectionMode === "face") {
             modeLabel = qsTr("面模式")
             detailLabel = editor.activeObjectData
-                          ? qsTr("%1 · 已选 %2 个三角面")
+                          ? qsTr("%1 · 已选 %2 个面")
                             .arg(editor.activeObjectData.name).arg(editor.selectedFaces.length)
                           : qsTr("未选择网格")
         } else if (editor.selectionMode === "bone") {
@@ -62,17 +72,20 @@ Item {
         }
 
         var object = editor.activeObjectData
-        if (editor.selectionMode === "vertex" && object)
+        if (editor.faceCreateActive)
+            statsLabel = qsTr("生成面 · 已指定 %1 个顶点（3–4 个）")
+                         .arg(editor.selectedVertices.length)
+        else if (editor.selectionMode === "vertex" && object)
             statsLabel = qsTr("%1 顶点 · %2 面 · %3 个已选")
                          .arg(object.mesh.uniqueToVertices.length)
-                         .arg(object.mesh.triangleCount)
+                         .arg(object.mesh.faces.length)
                          .arg(editor.selectedVertices.length)
         else if (editor.selectionMode === "edge" && object)
             statsLabel = qsTr("%1 边 · %2 个已选")
                          .arg(object.mesh.edges.length / 2)
                          .arg(editor.selectedEdges.length)
         else if (editor.selectionMode === "face" && object)
-            statsLabel = qsTr("%1 三角面 · %2 个已选")
+            statsLabel = qsTr("%1 面 · %2 个已选")
                          .arg(object.mesh.faces.length)
                          .arg(editor.selectedFaces.length)
         else if (editor.selectionMode === "bone")
@@ -82,7 +95,7 @@ Item {
                          }).length)
         else if (object)
             statsLabel = qsTr("%1 顶点 · %2 面").arg(object.mesh.uniqueToVertices.length)
-                         .arg(object.mesh.triangleCount)
+                         .arg(object.mesh.faces.length)
         else
             statsLabel = qsTr("%1 个对象").arg(editor.objectCount)
     }
@@ -95,11 +108,116 @@ Item {
         enabled: viewport.editor !== null
         function onSelectionChanged() { viewport.refreshLabels() }
         function onSelectionModeChanged() { viewport.refreshLabels() }
+        function onFaceCreateActiveChanged() { viewport.refreshLabels() }
         function onActiveObjectIdChanged() { viewport.refreshLabels() }
         function onActiveBoneIdChanged() { viewport.refreshLabels() }
         function onDataRevisionChanged() { viewport.refreshLabels() }
         function onSkeletonChanged() { viewport.refreshLabels() }
         function onSceneReloaded() { viewport.refreshLabels() }
+    }
+
+    function _marqueeRect() {
+        return {
+            x1: Math.min(marqueeStartX, marqueeEndX),
+            y1: Math.min(marqueeStartY, marqueeEndY),
+            x2: Math.max(marqueeStartX, marqueeEndX),
+            y2: Math.max(marqueeStartY, marqueeEndY)
+        }
+    }
+
+    function _insideMarquee(worldPoint, rect) {
+        var s = overlayView.mapFrom3DScene(Qt.vector3d(worldPoint[0], worldPoint[1],
+                                                       worldPoint[2]))
+        return s.x >= rect.x1 && s.x <= rect.x2 && s.y >= rect.y1 && s.y <= rect.y2
+    }
+
+    function _objectScreenRect(object) {
+        var points = Mesh.boundsCorners(object.mesh.bounds)
+        var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9
+        for (var i = 0; i < points.length; ++i) {
+            var world = M.transformPoint(object.position, object.rotation,
+                                         object.scale, points[i])
+            var s = overlayView.mapFrom3DScene(Qt.vector3d(world[0], world[1], world[2]))
+            minX = Math.min(minX, s.x)
+            minY = Math.min(minY, s.y)
+            maxX = Math.max(maxX, s.x)
+            maxY = Math.max(maxY, s.y)
+        }
+        return { x1: minX, y1: minY, x2: maxX, y2: maxY }
+    }
+
+    function applyMarqueeSelection() {
+        if (!editor)
+            return
+        var rect = _marqueeRect()
+        if (rect.x2 - rect.x1 < 3 || rect.y2 - rect.y1 < 3)
+            return
+        var additive = (pressModifiers & Qt.ShiftModifier) !== 0
+        var toggle = (pressModifiers & Qt.ControlModifier) !== 0
+
+        if (editor.selectionMode === "object") {
+            var ids = []
+            for (var o = 0; o < editor.objects.length; ++o) {
+                var obj = editor.objects[o]
+                if (obj.visible === false)
+                    continue
+                var box = _objectScreenRect(obj)
+                if (!(box.x2 < rect.x1 || box.x1 > rect.x2
+                      || box.y2 < rect.y1 || box.y1 > rect.y2))
+                    ids.push(obj.id)
+            }
+            editor.selectObjectsBulk(ids, additive, toggle)
+            return
+        }
+
+        var object = editor.activeObjectData
+        if (!object || object.visible === false)
+            return
+        var mesh = object.mesh
+        if (editor.selectionMode === "vertex") {
+            var verts = []
+            for (var v = 0; v < mesh.uniqueToVertices.length; ++v) {
+                var local = Mesh.uniqueVertexPosition(mesh, v)
+                var world = M.transformPoint(object.position, object.rotation,
+                                             object.scale, local)
+                if (_insideMarquee(world, rect))
+                    verts.push(v)
+            }
+            editor.selectVerticesBulk(verts, additive, toggle)
+        } else if (editor.selectionMode === "edge") {
+            var edgeList = []
+            for (var e = 0; e < mesh.edges.length; e += 2) {
+                var la = Mesh.uniqueVertexPosition(mesh, mesh.edges[e])
+                var lb = Mesh.uniqueVertexPosition(mesh, mesh.edges[e + 1])
+                var mid = [(la[0] + lb[0]) * 0.5, (la[1] + lb[1]) * 0.5,
+                           (la[2] + lb[2]) * 0.5]
+                var wmid = M.transformPoint(object.position, object.rotation,
+                                            object.scale, mid)
+                if (_insideMarquee(wmid, rect))
+                    edgeList.push(e / 2)
+            }
+            editor.selectEdgesBulk(edgeList, additive, toggle)
+        } else if (editor.selectionMode === "face") {
+            var faceList = []
+            for (var f = 0; f < mesh.faces.length; ++f) {
+                var center = Mesh.faceCenter(mesh, f)
+                var wcenter = M.transformPoint(object.position, object.rotation,
+                                               object.scale, center)
+                if (_insideMarquee(wcenter, rect))
+                    faceList.push(f)
+            }
+            editor.selectFaces(faceList, additive, toggle)
+        } else if (editor.selectionMode === "bone") {
+            var boneIds = []
+            for (var b = 0; b < editor.bones.length; ++b) {
+                if (_insideMarquee(editor.bones[b].head, rect))
+                    boneIds.push(editor.bones[b].id)
+            }
+            if (boneIds.length > 0)
+                editor.selectBone(boneIds[boneIds.length - 1])
+            else if (!additive && !toggle)
+                editor.selectBone("")
+        }
     }
 
     function hitObjectId(mx, my) {
@@ -223,8 +341,7 @@ Item {
         var face = Mesh.faceAtPoint(object.mesh, local)
         if (face < 0)
             return false
-        var group = Mesh.coplanarFaceGroup(object.mesh, face)
-        editor.selectFaces(group, additive, toggle)
+        editor.selectFaces([face], additive, toggle)
         return true
     }
 
@@ -252,6 +369,11 @@ Item {
         var toggle = (modifiers & Qt.ControlModifier) !== 0
         if (editor.selectionMode === "vertex") {
             var vertex = nearestVertex(mx, my)
+            if (editor.faceCreateActive) {
+                if (vertex >= 0)
+                    editor.selectVertex(vertex, false, false)
+                return
+            }
             if (vertex >= 0)
                 editor.selectVertex(vertex, additive, toggle)
             else
@@ -497,6 +619,8 @@ Item {
                 return Qt.SizeAllCursor
             if (dragMode === "dolly")
                 return Qt.SizeVerCursor
+            if (dragMode === "marquee")
+                return Qt.CrossCursor
             if (gizmo.hoverAxis === "screen")
                 return Qt.SizeAllCursor
             if (gizmo.hoverAxis !== "")
@@ -512,6 +636,11 @@ Item {
             lastY = mouse.y
             pressModifiers = mouse.modifiers
             pressButton = mouse.button
+            marqueeActive = false
+            marqueeStartX = mouse.x
+            marqueeStartY = mouse.y
+            marqueeEndX = mouse.x
+            marqueeEndY = mouse.y
             var alt = (mouse.modifiers & Qt.AltModifier) !== 0
             if (alt && mouse.button === Qt.LeftButton) {
                 dragMode = "orbit"
@@ -542,6 +671,21 @@ Item {
                 editor.dollyCamera(dy)
             } else if (dragMode === "gizmo") {
                 gizmo.dragTo(mouse.x, mouse.y)
+            } else if (dragMode === "click") {
+                var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
+                                      + (mouse.y - pressY) * (mouse.y - pressY))
+                if ((mouse.buttons & Qt.LeftButton) && moved > 4
+                        && editor && !editor.faceCreateActive) {
+                    dragMode = "marquee"
+                    marqueeActive = true
+                    marqueeEndX = Math.max(0, Math.min(width, mouse.x))
+                    marqueeEndY = Math.max(0, Math.min(height, mouse.y))
+                } else {
+                    gizmo.updateHover(mouse.x, mouse.y)
+                }
+            } else if (dragMode === "marquee") {
+                marqueeEndX = Math.max(0, Math.min(width, mouse.x))
+                marqueeEndY = Math.max(0, Math.min(height, mouse.y))
             } else {
                 gizmo.updateHover(mouse.x, mouse.y)
             }
@@ -552,6 +696,11 @@ Item {
         onReleased: function(mouse) {
             if (dragMode === "gizmo") {
                 gizmo.endDrag()
+            } else if (dragMode === "marquee") {
+                marqueeEndX = Math.max(0, Math.min(width, mouse.x))
+                marqueeEndY = Math.max(0, Math.min(height, mouse.y))
+                applyMarqueeSelection()
+                marqueeActive = false
             } else if (dragMode === "click") {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
@@ -893,6 +1042,19 @@ Item {
             font.family: Ui.monoFamily
             font.pixelSize: 10
         }
+    }
+
+    // Marquee selection overlay
+    Rectangle {
+        visible: viewport.marqueeActive
+        x: Math.min(viewport.marqueeStartX, viewport.marqueeEndX)
+        y: Math.min(viewport.marqueeStartY, viewport.marqueeEndY)
+        width: Math.abs(viewport.marqueeEndX - viewport.marqueeStartX)
+        height: Math.abs(viewport.marqueeEndY - viewport.marqueeStartY)
+        color: Ui.alpha(Ui.accent, 0.07)
+        border.width: 1
+        border.color: Ui.accentBright
+        z: 30
     }
 
     // ------------------------------------------------------------------

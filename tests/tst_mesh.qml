@@ -34,10 +34,18 @@ Item {
             var mesh = Mesh.create("box")
             compare(mesh.vertexCount, 24)
             compare(mesh.uniqueToVertices.length, 8)
-            compare(mesh.edges.length / 2, 18)
+            compare(mesh.faces.length, 6)
+            for (var f = 0; f < mesh.faces.length; ++f)
+                compare(mesh.faces[f].length, 4)
+            // Quad topology hides the two render triangles' diagonal.
+            compare(mesh.edges.length / 2, 12)
             compare(mesh.featureEdges.length / 2, 12)
             fuzzyCompare(mesh.bounds.min[0], -0.5, 0.0001)
             fuzzyCompare(mesh.bounds.max[2], 0.5, 0.0001)
+            var faceN = Mesh.faceNormal(mesh, 0)
+            var faceC = Mesh.faceCenter(mesh, 0)
+            verify(faceN[0] * faceC[0] + faceN[1] * faceC[1] + faceN[2] * faceC[2] > 0,
+                   "box face normal should point outwards")
         }
 
         function test_eulerRoundTrip() {

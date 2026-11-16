@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 24 |
+| 工具数量 | 25 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -67,8 +67,8 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | 关节 id | `bone-<n>` |
 | 顶点索引 | `get_mesh` 返回的**焊接顶点**索引（不是渲染顶点） |
 | 边索引 | 拓扑工具用焊接顶点对 `[a, b]` 表示边 |
-| 面索引 | `get_mesh.faces` 的下标；每个面是三角形，使用焊接顶点 |
-| 渲染三角形 | `get_mesh.triangles` 指向渲染顶点，仅用于读取显示拓扑 |
+| 面索引 | `get_mesh.faces` 的下标；每个面是 3/4（或高阶）多边形，使用焊接顶点 |
+| 渲染三角形 | `get_mesh.triangles` 指向渲染顶点，仅用于读取渲染/显示拓扑；三角化对角线不是拓扑边 |
 | 返回 | `content[0].text` 为 JSON 摘要；`structuredContent` 为同一数据的结构化版本 |
 | 时间 | 无动画；所有修改立即生效并进入撤销栈 |
 
@@ -91,6 +91,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `loop_cut` | 写 | `objectId`, `edge`（焊接顶点对） |
 | `extrude_faces` | 写 | `objectId`, `faceIndices[]`, `distance?` |
 | `extrude_edges` | 写 | `objectId`, `edges[]`, `distance?` |
+| `create_face` | 写 | `objectId`, `vertexIndices[]`（3–4 个焊接顶点） |
 | `create_bone` | 写 | `name?`, `parentId?`, `head?`, `length?` |
 | `set_bone_transform` | 写 | `boneId`, `head?`, `rotation?`（绝对世界 XYZ 度） |
 | `delete_bone` | 写 / 破坏性 | `boneId`（连带删除子树） |
@@ -106,11 +107,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 ### 拓扑工具约定
 
 - **边**用焊接顶点对 `[a, b]` 指定，例如 `[[0,1], [2,3]]`。从 `get_mesh` 的 `edges` 数组每两个数字取一条边，或自行从 `faces` 推导。
-- **面**用 `get_mesh.faces` 的下标指定；当前面是三角面。
+- **面**用 `get_mesh.faces` 的下标指定；面以四边形为主，也允许三角形/高阶多边形。面点击只选择单面，不再自动扩展共面组。
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
-- `loop_cut` 的切面通过边的中点，法线方向沿该边；选择另一条边可得到不同方向的环切。
-- `extrude_faces` 是区域挤出：相邻选中三角面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。
-- `extrude_edges` 沿相邻面平均法线复制边，返回新边的选择。
+- `loop_cut` 的切面通过边的中点，法线方向沿该边；选择另一条边可得到不同方向的环切。四边形被平面切开后保持为四边形，不会切开渲染三角化对角线。
+- `extrude_faces` 是区域挤出：相邻选中面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。侧壁与顶面优先保持四边形。
+- `extrude_edges` 沿相邻面平均法线复制边，生成四边形侧带，返回新边的选择。
+- `create_face` 用现有焊接顶点生成三角面/四边面；顶点顺序即绕向，不能与已有面重叠或重复。
 - 所有拓扑工具要求对象未锁定、未蒙皮。失败时返回 `isError: true`，不会有部分写入。
 - 拓扑修改与其他操作共用撤销栈；建议每次试验后调用 `undo` 或使用独立临时对象。
 
@@ -129,7 +131,8 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
     "transform": { "position": [0, 0.56, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
     "material": { "color": "#7A4A32", "roughness": 0.56, "metalness": 0,
                   "opacity": 1, "emissive": 0, "emissiveColor": "#000000" },
-    "stats": { "vertices": 216, "uniqueVertices": 152, "triangles": 300, "bones": 0 },
+    "stats": { "vertices": 216, "uniqueVertices": 152, "faces": 150,
+               "quads": 150, "triangles": 300, "bones": 0 },
     "skin": { "bound": false, "bones": [] }
   }],
   "bones": [{ "id": "bone-1", "name": "箱盖铰链", "parentId": "",
@@ -146,8 +149,9 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 ### `get_mesh` 返回内容
 
 - `vertices`：对象局部空间中的焊接顶点数组 `[x,y,z,...]`，最多 5000 个顶点（`truncated` 表示是否截断）。
-- `faces`：可编辑三角面，每个面是三个**焊接顶点**索引；`faceCount` 为面数。
-- `triangles`：指向**渲染顶点**的索引，仅用于读取显示拓扑；不要把它的索引传给拓扑工具。
+- `faces`：可编辑多边形面（通常 3/4 个**焊接顶点**索引）；四边形不会被拆成两个面。
+- `triangles`：指向**渲染顶点**的索引，仅用于读取显示/渲染拓扑；不要把它的索引传给拓扑工具，也不要把它当作拓扑边。
+- `edges`：由 `faces` 的边界生成，不包含方形面内部的三角化对角线。
 - `edges`：默认返回，每两个整数一条焊接边；`includeEdges: false` 可省略。
 - `bounds`、`vertexCount`、`edgeCount`、`faceCount`、`triangleCount`。
 - `skin`：绑定状态和关节 id 列表；不返回每顶点权重。
@@ -204,10 +208,11 @@ print(scene["result"]["structuredContent"]["objects"][0]["name"])
 
 1. `get_scene` 找到对象、当前选择、骨骼与相机。全新 Mimic 启动时是空场景。
 2. 如需改网格：`get_mesh`，用焊接顶点索引 + `move_vertices`；或对 `edges`/`faces` 调用拓扑工具。
-3. 如需搭骨架：`create_bone` 创建根/子关节，`set_bone_transform` 摆姿势，`bind_skin` 绑定选中网格。
-4. 使用 `set_transform` / `set_material` 做对象级修改。
-5. `undo` / `redo` 可用于失败后的自我回滚。
-6. `focus_view` 让相机聚焦结果。
+3. 如需从现有顶点补一个面：`create_face`，传入 3/4 个焊接顶点索引。
+4. 如需搭骨架：`create_bone` 创建根/子关节，`set_bone_transform` 摆姿势，`bind_skin` 绑定选中网格。
+5. 使用 `set_transform` / `set_material` 做对象级修改。
+6. `undo` / `redo` 可用于失败后的自我回滚。
+7. `focus_view` 让相机聚焦结果。
 
 拓扑 Agent 示例：
 
@@ -219,6 +224,9 @@ call_tool(url, "undo")
 call_tool(url, "loop_cut", {"objectId": cube_id, "edge": edge})
 call_tool(url, "extrude_faces", {
     "objectId": cube_id, "faceIndices": [0], "distance": 0.15})
+# Create a new quad after deleting/opening a face:
+call_tool(url, "create_face", {
+    "objectId": cube_id, "vertexIndices": [0, 1, 2, 3]})
 ```
 
 ## 6. 实现细节
@@ -253,7 +261,7 @@ python3 scripts/mcp_smoke.py --launch ./build/mimic --port 0
 
 - initialize / tools/list / get_scene / get_mesh
 - 创建基元、变换、材质、顶点移动
-- 拆分/合并/删除顶点、环切、边/面挤出、拓扑撤销
+- 拆分/合并/删除顶点、环切、边/面挤出、生成面、拓扑撤销
 - 创建/摆姿/删除骨骼，绑定/解绑蒙皮
 - 相机、聚焦、撤销/重做
 - 通知（202）、伪造 Origin 拒绝（403）、未知工具错误结果

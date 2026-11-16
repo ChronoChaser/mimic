@@ -232,6 +232,54 @@ Item {
             editor.undo()
         }
 
+        function test_bulkSelection() {
+            editor.selectObject("obj-1", false, false)
+            editor.selectObjectsBulk(["obj-1", "obj-2"], false, false)
+            compare(editor.selectedObjectIds.length, 2)
+            editor.selectObjectsBulk(["obj-1"], false, true)
+            compare(editor.selectedObjectIds.length, 1)
+            editor.selectObjectsBulk(["obj-3"], true, false)
+            compare(editor.selectedObjectIds.length, 2)
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("vertex")
+            editor.selectVerticesBulk([0, 1, 2], false, false)
+            compare(editor.selectedVertices.length, 3)
+            editor.selectVerticesBulk([1], false, true)
+            compare(editor.selectedVertices.length, 2)
+            editor.setSelectionMode("edge")
+            editor.selectEdgesBulk([0, 1], false, false)
+            compare(editor.selectedEdges.length, 2)
+            editor.setSelectionMode("face")
+            editor.selectFaces([0, 1], false, false)
+            compare(editor.selectedFaces.length, 2)
+        }
+
+        function test_faceCreationState() {
+            editor.selectObject("obj-1", false, false)
+            var mesh = editor.objectById["obj-1"].mesh
+            var beforeFaces = mesh.faces.length
+            var removedFace = mesh.faces[0].slice()
+            editor.setSelectionMode("face")
+            editor.selectFaces([0], false, false)
+            verify(editor.deleteSelectedFaces())
+            compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces - 1)
+            editor.setSelectionMode("vertex")
+            verify(editor.beginFaceCreation())
+            verify(editor.faceCreateActive)
+            compare(editor.selectionMode, "vertex")
+            for (var i = 0; i < removedFace.length; ++i)
+                editor.selectVertex(removedFace[i], false, false)
+            compare(editor.selectedVertices.length, 4)
+            editor.removeLastFaceVertex()
+            compare(editor.selectedVertices.length, 3)
+            editor.selectVertex(removedFace[3], false, false)
+            verify(editor.finishFaceCreation())
+            verify(!editor.faceCreateActive)
+            compare(editor.selectionMode, "face")
+            compare(editor.selectedFaces.length, 1)
+            compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces)
+        }
+
         function test_topologyLoopCut() {
             editor.selectObject("obj-1", false, false)
             editor.setSelectionMode("edge")

@@ -14,7 +14,8 @@ Node {
 
     function componentMode() {
         return editor && (editor.selectionMode === "edge"
-                          || editor.selectionMode === "face")
+                          || editor.selectionMode === "face"
+                          || editor.faceCreateActive)
     }
 
     function worldPoint(object, local) {
@@ -34,7 +35,59 @@ Node {
 
         var edgePositions = []
         var edgeIndices = []
-        if (editor.selectionMode === "edge") {
+        if (editor.faceCreateActive) {
+            if (editor.selectedVertices.length > 1) {
+                for (var pv = 0; pv < editor.selectedVertices.length; ++pv) {
+                    var pa = Mesh.uniqueVertexPosition(mesh, editor.selectedVertices[pv])
+                    var pb = Mesh.uniqueVertexPosition(mesh,
+                        editor.selectedVertices[(pv + 1) % editor.selectedVertices.length])
+                    var pwa = worldPoint(object, pa)
+                    var pwb = worldPoint(object, pb)
+                    var pbase = edgePositions.length / 3
+                    edgePositions.push(pwa[0], pwa[1], pwa[2], pwb[0], pwb[1], pwb[2])
+                    edgeIndices.push(pbase, pbase + 1)
+                }
+                if (editor.selectedVertices.length >= 3) {
+                    var previewPoints = []
+                    for (var pp = 0; pp < editor.selectedVertices.length; ++pp) {
+                        var wp = worldPoint(object,
+                            Mesh.uniqueVertexPosition(mesh, editor.selectedVertices[pp]))
+                        previewPoints.push(wp)
+                    }
+                    var fillPositions = []
+                    var fillIndices = []
+                    var fn = [0, 0, 0]
+                    for (var fv = 0; fv < previewPoints.length; ++fv) {
+                        var a2 = previewPoints[fv]
+                        var b2 = previewPoints[(fv + 1) % previewPoints.length]
+                        fn[0] += (a2[1] - b2[1]) * (a2[2] + b2[2])
+                        fn[1] += (a2[2] - b2[2]) * (a2[0] + b2[0])
+                        fn[2] += (a2[0] - b2[0]) * (a2[1] + b2[1])
+                    }
+                    var fl = Math.sqrt(fn[0] * fn[0] + fn[1] * fn[1] + fn[2] * fn[2])
+                    if (fl > 1e-12) {
+                        fn = [fn[0] / fl, fn[1] / fl, fn[2] / fl]
+                    }
+                    for (var fp = 0; fp < previewPoints.length; ++fp) {
+                        var fpw = previewPoints[fp]
+                        fillPositions.push(fpw[0], fpw[1], fpw[2],
+                                           fn[0], fn[1], fn[2])
+                    }
+                    for (var ft = 1; ft + 1 < previewPoints.length; ++ft)
+                        fillIndices.push(0, ft, ft + 1)
+                    if (fillIndices.length > 0) {
+                        var fillBounds = Mesh.positionsBounds(fillPositions)
+                        faceGeometry.setTriangleData(new Float32Array(fillPositions).buffer,
+                                                     new Uint32Array(fillIndices).buffer,
+                                                     Qt.vector3d(fillBounds.min[0], fillBounds.min[1],
+                                                                 fillBounds.min[2]),
+                                                     Qt.vector3d(fillBounds.max[0], fillBounds.max[1],
+                                                                 fillBounds.max[2]))
+                        faceModel.visible = true
+                    }
+                }
+            }
+        } else if (editor.selectionMode === "edge") {
             var pointIds = Object.create(null)
             var points = []
             for (var i = 0; i < editor.selectedEdges.length; ++i) {
@@ -147,6 +200,7 @@ Node {
         enabled: root.editor !== null
         function onSelectionChanged() { root.rebuild() }
         function onSelectionModeChanged() { root.rebuild() }
+        function onFaceCreateActiveChanged() { root.rebuild() }
         function onActiveObjectIdChanged() { root.rebuild() }
         function onDataRevisionChanged() { root.rebuild() }
         function onSceneReloaded() { root.rebuild() }

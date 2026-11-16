@@ -22,7 +22,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 12
         Text {
-            text: qsTr("Alt+左键 旋转  ·  Alt+中键 平移  ·  Alt+右键 / 滚轮 缩放")
+            text: qsTr("Alt+左键 旋转  ·  Alt+中键 平移  ·  Alt+右键 / 滚轮 缩放  ·  左键拖拽 框选")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10

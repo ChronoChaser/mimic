@@ -126,7 +126,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
         "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
-        "loop_cut", "extrude_faces", "extrude_edges",
+        "loop_cut", "extrude_faces", "extrude_edges", "create_face",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
 
@@ -266,6 +266,21 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
             "delete_faces did not remove a face")
     call_tool(url, "undo")
 
+    mesh = call_tool(url, "get_mesh", {"objectId": cube_id})
+    removed_face_vertices = mesh["faces"][0]
+    call_tool(url, "delete_faces", {"objectId": cube_id, "faceIndices": [0]})
+    created_face = call_tool(url, "create_face", {
+        "objectId": cube_id, "vertexIndices": removed_face_vertices,
+    })
+    require(created_face["faceCount"] == base_face_count,
+            "create_face did not restore the deleted quad")
+    require(created_face["selection"]["mode"] == "face",
+            "create_face did not enter face mode")
+    require(len(created_face["selection"]["faces"]) == 1,
+            "create_face did not select the new face")
+    call_tool(url, "undo")
+    call_tool(url, "undo")
+
     call_tool(url, "set_camera", {
         "target": [1, 1, 0], "yaw": 25, "pitch": 12, "distance": 7, "fov": 40,
     })
@@ -303,7 +318,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     print(f"  endpoint: {url}")
     print(f"  tools:    {len(tool_names)}")
     print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
-    print("  topology (split/merge/delete/loop cut/extrude): OK")
+    print("  topology (split/merge/delete/loop cut/extrude/create face): OK")
     return 0
 
 

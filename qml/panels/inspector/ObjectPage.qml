@@ -13,7 +13,7 @@ Column {
     readonly property var eulerRotation: { rev; return obj ? obj.rotation.slice() : [0, 0, 0] }
     readonly property var objectScale: { rev; return obj ? obj.scale.slice() : [1, 1, 1] }
     readonly property int uniqueVerts: { rev; return obj ? obj.mesh.uniqueToVertices.length : 0 }
-    readonly property int tris: { rev; return obj ? obj.mesh.triangleCount : 0 }
+    readonly property int faces: { rev; return obj ? obj.mesh.faces.length : 0 }
     readonly property int renderVerts: { rev; return obj ? obj.mesh.vertexCount : 0 }
     readonly property string typeLabel: editor ? editor.objectTypeLabel(obj) : ""
 
@@ -134,7 +134,7 @@ Column {
             Text {
                 text: root.obj
                       ? root.typeLabel + "  ·  " + root.uniqueVerts + " " + qsTr("顶点")
-                        + "  ·  " + root.tris + " " + qsTr("面")
+                        + "  ·  " + root.faces + " " + qsTr("面")
                       : ""
                 color: Ui.textFaint
                 font.family: Ui.fontFamily
@@ -275,8 +275,8 @@ Column {
     Text {
         visible: !!root.obj
         width: parent.width
-        text: qsTr("网格数据：%1 个渲染顶点，%2 个焊接顶点，%3 个三角面")
-              .arg(root.renderVerts).arg(root.uniqueVerts).arg(root.tris)
+        text: qsTr("网格数据：%1 个渲染顶点，%2 个焊接顶点，%3 个面")
+              .arg(root.renderVerts).arg(root.uniqueVerts).arg(root.faces)
         color: Ui.textFaint
         font.family: Ui.monoFamily
         font.pixelSize: 9

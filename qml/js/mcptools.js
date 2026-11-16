@@ -27,7 +27,7 @@ function definitions() {
         {
             name: "get_mesh",
             title: "Read editable mesh data",
-            description: "Return a mesh in object-local space: welded vertices, triangle indices and bounds. Triangle indices refer to render vertices; use the welded vertex list for move_vertices indices. Vertex data may be truncated for very large meshes.",
+            description: "Return a mesh in object-local space: welded vertices, polygon faces, topology edges and render triangles. Polygon faces use welded vertex indices (quads are preserved). Triangle indices refer to render vertices and include triangulation diagonals; do not use them for topology edits. Vertex data may be truncated for very large meshes.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -143,7 +143,7 @@ function definitions() {
         {
             name: "split_edges",
             title: "Split edges to add vertices",
-            description: "Add a welded midpoint vertex on each supplied edge, splitting adjacent triangles. Edge pairs use welded vertex indices from get_mesh(includeEdges=true). The editor switches to vertex mode and selects the new vertices.",
+            description: "Add a welded midpoint vertex on each supplied edge, splitting adjacent polygons (quads become a triangle and a quad). Edge pairs use welded vertex indices from get_mesh(includeEdges=true). The editor switches to vertex mode and selects the new vertices.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -188,7 +188,7 @@ function definitions() {
         {
             name: "delete_faces",
             title: "Delete triangle faces",
-            description: "Delete triangle faces by index from get_mesh.faces. Destructive. The object remains in face mode.",
+            description: "Delete polygon faces by index from get_mesh.faces. Destructive. The object remains in face mode.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -218,7 +218,7 @@ function definitions() {
         {
             name: "extrude_faces",
             title: "Extrude triangle faces",
-            description: "Extrude one or more triangle faces along their averaged normal, creating side walls and removing the original faces. Face indices come from get_mesh.faces. New top faces are selected.",
+            description: "Extrude one or more polygon faces along their averaged normal, creating quad side walls and removing the original faces. Face indices come from get_mesh.faces. New top faces are selected.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -245,6 +245,21 @@ function definitions() {
                     distance: { type: "number", exclusiveMinimum: 0 }
                 },
                 required: ["objectId", "edges"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "create_face",
+            title: "Create a polygon face",
+            description: "Create a triangle or quadrilateral from existing welded vertices. The order of vertexIndices defines the boundary/winding. Overlapping/duplicate faces are rejected. The object must be unlocked and unskinned. The new face is selected in face mode.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    vertexIndices: { type: "array", items: { type: "integer" },
+                                     minItems: 3, maxItems: 4 }
+                },
+                required: ["objectId", "vertexIndices"],
                 additionalProperties: false
             }
         },
@@ -380,6 +395,7 @@ function call(editor, name, args) {
         case "loop_cut": return loopCutTool(editor, args)
         case "extrude_faces": return extrudeFacesTool(editor, args)
         case "extrude_edges": return extrudeEdgesTool(editor, args)
+        case "create_face": return createFaceTool(editor, args)
         case "create_bone": return createBone(editor, args)
         case "set_bone_transform": return setBoneTransform(editor, args)
         case "delete_bone": return deleteBone(editor, args)
@@ -519,6 +535,9 @@ function getMesh(editor, args) {
         // remains the render triangle list for compatibility.
         faces: mesh.faces.map(function(face) { return face.slice() }),
         faceCount: mesh.faces.length,
+        quadCount: mesh.faces.filter(function(face) {
+            return face.length === 4
+        }).length,
         triangles: Array.prototype.slice.call(mesh.indices),
         bounds: {
             min: mesh.bounds.min.slice(),
@@ -590,6 +609,9 @@ function _topologySummary(editor, object, extras) {
         vertexCount: object.mesh.uniqueToVertices.length,
         edgeCount: object.mesh.edges.length / 2,
         faceCount: object.mesh.faces.length,
+        quadCount: object.mesh.faces.filter(function(face) {
+            return face.length === 4
+        }).length,
         triangleCount: object.mesh.triangleCount,
         selection: {
             mode: editor.selectionMode,
@@ -881,6 +903,34 @@ function moveVertices(editor, args) {
 
 // ---------------------------------------------------------------------------
 // Skeleton
+
+function createFaceTool(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    if (object.locked)
+        throw new Error("Object is locked: " + object.name)
+    if (object.skin && object.skin.enabled)
+        throw new Error("Object is skinned; unbind it before creating topology")
+    var ids = _integerList(args.vertexIndices, "vertexIndices", 3)
+    if (ids.length > 4)
+        throw new Error("vertexIndices must contain 3 or 4 vertices")
+    var result = editor.addFaceToObject(object.id, ids, null)
+    if (!result)
+        throw new Error(editor.lastError !== "" ? editor.lastError
+                       : "Could not create a face from those vertices")
+    return success({
+        objectId: object.id,
+        faceIndex: result.faceIndex,
+        vertices: result.vertices.slice(),
+        faceCount: object.mesh.faces.length,
+        edgeCount: object.mesh.edges.length / 2,
+        triangleCount: object.mesh.triangleCount,
+        selection: {
+            mode: editor.selectionMode,
+            faces: editor.selectedFaces.slice()
+        }
+    }, "Created a " + (result.vertices.length === 4 ? "quad" : "triangle")
+       + " face on " + object.name + ".")
+}
 
 function createBone(editor, args) {
     var parentId = args.parentId === undefined ? "" : args.parentId

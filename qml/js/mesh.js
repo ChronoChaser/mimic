@@ -45,7 +45,7 @@ function defaultName(kind) {
 // ---------------------------------------------------------------------------
 // Construction
 
-function makeMesh(positions, indices) {
+function makeMesh(positions, indices, quadCount) {
     var mesh = {
         vertices: new Float32Array(positions),
         normals: new Float32Array(positions.length),
@@ -57,10 +57,15 @@ function makeMesh(positions, indices) {
         uniqueToVertices: [],
         edges: new Uint32Array(0),
         featureEdges: new Uint32Array(0),
+        faces: [],
+        faceCount: 0,
         bounds: { min: [0, 0, 0], max: [0, 0, 0] }
     }
-    rebuildDerived(mesh)
-    rebuildFacesFromTriangles(mesh)
+    computeWelds(mesh)
+    buildFacesWithQuads(mesh, quadCount || 0)
+    computeEdges(mesh)
+    recomputeNormals(mesh)
+    computeBounds(mesh)
     return mesh
 }
 
@@ -93,14 +98,61 @@ function fromSerialized(data) {
     if (!data || !data.vertices || !data.indices)
         return null
     try {
-        var mesh = makeMesh(data.vertices, data.indices)
+        var mesh = makeMesh(data.vertices, data.indices, 0)
         if (data.normals && data.normals.length === mesh.vertices.length) {
             mesh.normals = new Float32Array(data.normals)
             normalizeAll(mesh.normals)
         }
-        // Topology faces are reconstructed from the render triangles so old
-        // files (which did not know about topology) load without migration.
-        rebuildFacesFromTriangles(mesh)
+
+        // Files that store the logical polygon topology explicitly. Rebuild
+        // the mapping from render vertices to logical vertices by position so
+        // the render buffers and skin weights keep their original order.
+        if (data.logicalPositions && data.faces
+                && data.logicalPositions.length >= 3 && data.faces.length > 0) {
+            var savedPositions = new Float32Array(data.logicalPositions)
+            var savedCount = savedPositions.length / 3
+            var lookup = Object.create(null)
+            for (var lv = 0; lv < savedCount; ++lv) {
+                var lx = Math.round(savedPositions[lv * 3] * WELD_SCALE)
+                var ly = Math.round(savedPositions[lv * 3 + 1] * WELD_SCALE)
+                var lz = Math.round(savedPositions[lv * 3 + 2] * WELD_SCALE)
+                lookup[lx + "," + ly + "," + lz] = lv
+            }
+            var map = new Uint32Array(mesh.vertexCount)
+            var groups = []
+            for (var g0 = 0; g0 < savedCount; ++g0)
+                groups.push([])
+            var mappingOk = true
+            for (var rv = 0; rv < mesh.vertexCount; ++rv) {
+                var rx = Math.round(mesh.vertices[rv * 3] * WELD_SCALE)
+                var ry = Math.round(mesh.vertices[rv * 3 + 1] * WELD_SCALE)
+                var rz = Math.round(mesh.vertices[rv * 3 + 2] * WELD_SCALE)
+                var logical = lookup[rx + "," + ry + "," + rz]
+                if (logical === undefined) {
+                    mappingOk = false
+                    break
+                }
+                map[rv] = logical
+                groups[logical].push(rv)
+            }
+            if (mappingOk) {
+                var savedFaces = _filterFaces(Array.prototype.slice.call(savedPositions),
+                                              data.faces)
+                if (savedFaces.length > 0) {
+                    mesh.uniquePositions = savedPositions
+                    mesh.vertexToUnique = map
+                    mesh.uniqueToVertices = groups
+                    mesh.faces = savedFaces
+                    mesh.faceCount = savedFaces.length
+                    computeEdges(mesh)
+                    computeBounds(mesh)
+                    return mesh
+                }
+            }
+        }
+
+        // Legacy files (and any saved mesh without explicit topology) are
+        // loaded as triangle faces derived from the render mesh.
         return mesh
     } catch (error) {
         console.warn("Invalid mesh data:", error)
@@ -112,31 +164,96 @@ function toSerialized(mesh) {
     return {
         vertices: Array.prototype.slice.call(mesh.vertices),
         normals: Array.prototype.slice.call(mesh.normals),
-        indices: Array.prototype.slice.call(mesh.indices)
+        indices: Array.prototype.slice.call(mesh.indices),
+        logicalPositions: Array.prototype.slice.call(mesh.uniquePositions),
+        faces: mesh.faces.map(function(face) { return face.slice() })
     }
 }
 
 // ---------------------------------------------------------------------------
 // Derived data
 
-function rebuildDerived(mesh) {
-    computeWelds(mesh)
-    computeEdges(mesh)
-    normalizeAll(mesh.normals)
-    computeBounds(mesh)
+function _logicalFace(renderFace, map, positions) {
+    if (!renderFace || renderFace.length < 3)
+        return null
+    var result = []
+    for (var i = 0; i < renderFace.length; ++i) {
+        var v = map[renderFace[i]]
+        if (result.length === 0 || result[result.length - 1] !== v)
+            result.push(v)
+    }
+    if (result.length > 1 && result[0] === result[result.length - 1])
+        result.pop()
+    if (result.length < 3)
+        return null
+    for (var a = 0; a < result.length; ++a) {
+        for (var b = a + 1; b < result.length; ++b) {
+            if (result[a] === result[b])
+                return null
+        }
+    }
+    if (faceAreaForPositions(positions, result) < 1e-12)
+        return null
+    return result
 }
 
-function rebuildFacesFromTriangles(mesh) {
-    var faces = []
+function _mergeTrianglePair(t1, t2) {
+    if (!t1 || !t2)
+        return null
+    var shared = []
+    for (var i = 0; i < 3; ++i) {
+        if (t2.indexOf(t1[i]) >= 0)
+            shared.push(t1[i])
+    }
+    if (shared.length !== 2)
+        return null
+    var unique2 = -1
+    for (var j = 0; j < 3; ++j) {
+        if (shared.indexOf(t2[j]) < 0) {
+            unique2 = t2[j]
+            break
+        }
+    }
+    if (unique2 < 0)
+        return null
+    for (var k = 0; k < 3; ++k) {
+        var a = t1[k]
+        var b = t1[(k + 1) % 3]
+        var c = t1[(k + 2) % 3]
+        if (shared.indexOf(a) >= 0 && shared.indexOf(b) < 0
+                && shared.indexOf(c) >= 0)
+            return [a, b, c, unique2]
+    }
+    return null
+}
+
+function buildFacesWithQuads(mesh, quadCount) {
+    var positions = mesh.uniquePositions
     var idx = mesh.indices
     var map = mesh.vertexToUnique
-    for (var i = 0; i < idx.length; i += 3) {
-        var a = map[idx[i]]
-        var b = map[idx[i + 1]]
-        var c = map[idx[i + 2]]
-        if (a === b || b === c || a === c)
-            continue
-        faces.push([a, b, c])
+    var triangleCount = Math.floor(idx.length / 3)
+    var pairs = Math.min(Math.max(0, quadCount || 0), Math.floor(triangleCount / 2))
+    var faces = []
+    for (var p = 0; p < pairs; ++p) {
+        var o = p * 6
+        var t1 = [idx[o], idx[o + 1], idx[o + 2]]
+        var t2 = [idx[o + 3], idx[o + 4], idx[o + 5]]
+        var quad = _mergeTrianglePair(t1, t2)
+        var face = quad ? _logicalFace(quad, map, positions) : null
+        if (face) {
+            faces.push(face)
+        } else {
+            var f1 = _logicalFace(t1, map, positions)
+            var f2 = _logicalFace(t2, map, positions)
+            if (f1) faces.push(f1)
+            if (f2) faces.push(f2)
+        }
+    }
+    for (var i = pairs * 2; i < triangleCount; ++i) {
+        var o2 = i * 3
+        var tri = _logicalFace([idx[o2], idx[o2 + 1], idx[o2 + 2]], map, positions)
+        if (tri)
+            faces.push(tri)
     }
     mesh.faces = faces
     mesh.faceCount = faces.length
@@ -172,85 +289,56 @@ function computeWelds(mesh) {
 }
 
 function computeEdges(mesh) {
-    var indices = mesh.indices
-    var map = mesh.vertexToUnique
-    var verts = mesh.vertices
+    var faces = mesh.faces || []
+    var p = mesh.uniquePositions
+    if (faces.length === 0) {
+        mesh.edges = new Uint32Array(0)
+        mesh.featureEdges = new Uint32Array(0)
+        return
+    }
+    var normals = []
+    for (var f = 0; f < faces.length; ++f)
+        normals.push(faceNormal(mesh, f))
+
     var edgeMap = Object.create(null)
-    var edges = []
-    var seen = Object.create(null)
-
-    for (var i = 0; i < indices.length; i += 3) {
-        var ia = indices[i]
-        var ib = indices[i + 1]
-        var ic = indices[i + 2]
-        var a = map[ia]
-        var b = map[ib]
-        var c = map[ic]
-        if (a === b || b === c || a === c)
-            continue
-
-        // Face normal, used to collapse flat triangulation diagonals from the
-        // display wire while retaining creases and curved topology.
-        var ax = verts[ib * 3] - verts[ia * 3]
-        var ay = verts[ib * 3 + 1] - verts[ia * 3 + 1]
-        var az = verts[ib * 3 + 2] - verts[ia * 3 + 2]
-        var bx = verts[ic * 3] - verts[ia * 3]
-        var by = verts[ic * 3 + 1] - verts[ia * 3 + 1]
-        var bz = verts[ic * 3 + 2] - verts[ia * 3 + 2]
-        var nx = ay * bz - az * by
-        var ny = az * bx - ax * bz
-        var nz = ax * by - ay * bx
-        var nl = Math.sqrt(nx * nx + ny * ny + nz * nz)
-        if (nl < 1e-12)
-            continue
-        nx /= nl; ny /= nl; nz /= nl
-
-        addEdge(edges, seen, a, b)
-        addEdge(edges, seen, b, c)
-        addEdge(edges, seen, c, a)
-        addEdgeFace(edgeMap, a, b, [nx, ny, nz])
-        addEdgeFace(edgeMap, b, c, [nx, ny, nz])
-        addEdgeFace(edgeMap, c, a, [nx, ny, nz])
+    var edgeOrder = []
+    for (var fi = 0; fi < faces.length; ++fi) {
+        var face = faces[fi]
+        for (var e = 0; e < face.length; ++e) {
+            var a = face[e]
+            var b = face[(e + 1) % face.length]
+            if (a === b)
+                continue
+            var lo = Math.min(a, b)
+            var hi = Math.max(a, b)
+            var key = lo + "," + hi
+            var entry = edgeMap[key]
+            if (!entry) {
+                entry = { a: lo, b: hi, normals: [] }
+                edgeMap[key] = entry
+                edgeOrder.push(entry)
+            }
+            entry.normals.push(normals[fi])
+        }
     }
 
+    var edges = []
     var feature = []
-    for (var key in edgeMap) {
-        var entry = edgeMap[key]
-        var keep = entry.normals.length !== 2
+    for (var n = 0; n < edgeOrder.length; ++n) {
+        var item = edgeOrder[n]
+        edges.push(item.a, item.b)
+        var keep = item.normals.length !== 2
         if (!keep) {
-            var dotv = entry.normals[0][0] * entry.normals[1][0]
-                       + entry.normals[0][1] * entry.normals[1][1]
-                       + entry.normals[0][2] * entry.normals[1][2]
+            var dotv = item.normals[0][0] * item.normals[1][0]
+                       + item.normals[0][1] * item.normals[1][1]
+                       + item.normals[0][2] * item.normals[1][2]
             keep = Math.abs(dotv) < 0.985
         }
         if (keep)
-            feature.push(entry.a, entry.b)
+            feature.push(item.a, item.b)
     }
     mesh.edges = new Uint32Array(edges)
     mesh.featureEdges = new Uint32Array(feature)
-}
-
-function addEdgeFace(map, a, b, normal) {
-    var lo = Math.min(a, b)
-    var hi = Math.max(a, b)
-    var key = lo + "," + hi
-    var entry = map[key]
-    if (!entry) {
-        entry = { a: lo, b: hi, normals: [] }
-        map[key] = entry
-    }
-    if (entry.normals.length < 2)
-        entry.normals.push(normal)
-}
-
-function addEdge(edges, seen, a, b) {
-    var lo = Math.min(a, b)
-    var hi = Math.max(a, b)
-    var key = lo + "," + hi
-    if (seen[key])
-        return
-    seen[key] = true
-    edges.push(lo, hi)
 }
 
 function computeBounds(mesh) {
@@ -333,6 +421,7 @@ function refreshAfterVertexEdit(mesh) {
         unique[i * 3 + 1] = mesh.vertices[vi + 1]
         unique[i * 3 + 2] = mesh.vertices[vi + 2]
     }
+    computeEdges(mesh)
     computeBounds(mesh)
 }
 
@@ -418,12 +507,14 @@ function faceNormal(mesh, faceIndex) {
     if (!face || face.length < 3)
         return [0, 1, 0]
     var p = mesh.uniquePositions
-    var ai = face[0] * 3, bi = face[1] * 3, ci = face[2] * 3
-    var ax = p[bi] - p[ai], ay = p[bi + 1] - p[ai + 1], az = p[bi + 2] - p[ai + 2]
-    var bx = p[ci] - p[ai], by = p[ci + 1] - p[ai + 1], bz = p[ci + 2] - p[ai + 2]
-    var nx = ay * bz - az * by
-    var ny = az * bx - ax * bz
-    var nz = ax * by - ay * bx
+    var nx = 0, ny = 0, nz = 0
+    for (var i = 0; i < face.length; ++i) {
+        var a = face[i] * 3
+        var b = face[(i + 1) % face.length] * 3
+        nx += (p[a + 1] - p[b + 1]) * (p[a + 2] + p[b + 2])
+        ny += (p[a + 2] - p[b + 2]) * (p[a] + p[b])
+        nz += (p[a] - p[b]) * (p[a + 1] + p[b + 1])
+    }
     var l = Math.sqrt(nx * nx + ny * ny + nz * nz)
     if (l < 1e-12)
         return [0, 1, 0]
@@ -435,13 +526,17 @@ function faceArea(mesh, faceIndex) {
     if (!face || face.length < 3)
         return 0
     var p = mesh.uniquePositions
-    var ai = face[0] * 3, bi = face[1] * 3, ci = face[2] * 3
-    var ax = p[bi] - p[ai], ay = p[bi + 1] - p[ai + 1], az = p[bi + 2] - p[ai + 2]
-    var bx = p[ci] - p[ai], by = p[ci + 1] - p[ai + 1], bz = p[ci + 2] - p[ai + 2]
-    var nx = ay * bz - az * by
-    var ny = az * bx - ax * bz
-    var nz = ax * by - ay * bx
-    return Math.sqrt(nx * nx + ny * ny + nz * nz) * 0.5
+    var area = 0
+    for (var i = 1; i + 1 < face.length; ++i) {
+        var a = face[0] * 3, b = face[i] * 3, c = face[i + 1] * 3
+        var ax = p[b] - p[a], ay = p[b + 1] - p[a + 1], az = p[b + 2] - p[a + 2]
+        var bx = p[c] - p[a], by = p[c + 1] - p[a + 1], bz = p[c + 2] - p[a + 2]
+        var nx = ay * bz - az * by
+        var ny = az * bx - ax * bz
+        var nz = ax * by - ay * bx
+        area += Math.sqrt(nx * nx + ny * ny + nz * nz) * 0.5
+    }
+    return area
 }
 
 function faceCenter(mesh, faceIndex) {
@@ -538,7 +633,7 @@ function _filterFaces(positions, faces) {
         }
         if (!valid)
             continue
-        if (face.length === 3 && faceAreaForPositions(positions, face) < 1e-12)
+        if (faceAreaForPositions(positions, face) < 1e-12)
             continue
         result.push(face.slice())
     }
@@ -797,9 +892,30 @@ function splitEdges(mesh, edgePairs) {
             }
             var v0 = current[at]
             var v1 = current[(at + 1) % current.length]
-            var other = current[(at + 2) % current.length]
-            rebuilt.push([v0, mid, other])
-            rebuilt.push([mid, v1, other])
+            if (current.length === 3) {
+                var other = current[(at + 2) % 3]
+                rebuilt.push([v0, mid, other])
+                rebuilt.push([mid, v1, other])
+            } else if (current.length === 4) {
+                // Split a quad into a triangle and a quad. The new vertex is
+                // inserted on the selected edge; the split diagonal connects
+                // it to the opposite corner instead of inventing an arbitrary
+                // triangle pair.
+                var c = current[(at + 2) % 4]
+                var d = current[(at + 3) % 4]
+                rebuilt.push([v0, mid, d])
+                rebuilt.push([mid, v1, c, d])
+            } else {
+                // For higher-degree polygons, preserve the polygon and insert
+                // the new vertex without introducing a triangulation diagonal.
+                var inserted = []
+                for (var q = 0; q < current.length; ++q) {
+                    inserted.push(current[q])
+                    if (q === at)
+                        inserted.push(mid)
+                }
+                rebuilt.push(inserted)
+            }
         }
         faces = rebuilt
     }
@@ -957,6 +1073,78 @@ function mergeVertices(mesh, vertexIds) {
              mergedVertices: selected.length }
 }
 
+function addFace(mesh, vertexIndices, cameraPoint) {
+    if (!mesh || !vertexIndices || vertexIndices.length < 3
+            || vertexIndices.length > 4)
+        return null
+    var unique = []
+    for (var i = 0; i < vertexIndices.length; ++i) {
+        var v = vertexIndices[i]
+        if (v < 0 || v * 3 >= mesh.uniquePositions.length || unique.indexOf(v) >= 0)
+            return null
+        unique.push(v)
+    }
+    var positions = Array.prototype.slice.call(mesh.uniquePositions)
+    var normal = [0, 0, 0]
+    for (var n = 0; n < unique.length; ++n) {
+        var a = unique[n] * 3
+        var b = unique[(n + 1) % unique.length] * 3
+        normal[0] += (positions[a + 1] - positions[b + 1]) * (positions[a + 2] + positions[b + 2])
+        normal[1] += (positions[a + 2] - positions[b + 2]) * (positions[a] + positions[b])
+        normal[2] += (positions[a] - positions[b]) * (positions[a + 1] + positions[b + 1])
+    }
+    var nl = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1]
+                       + normal[2] * normal[2])
+    if (nl < 1e-12)
+        return null
+    normal = [normal[0] / nl, normal[1] / nl, normal[2] / nl]
+    if (cameraPoint) {
+        var center = [0, 0, 0]
+        for (var c = 0; c < unique.length; ++c) {
+            var co = unique[c] * 3
+            center[0] += positions[co]
+            center[1] += positions[co + 1]
+            center[2] += positions[co + 2]
+        }
+        center[0] /= unique.length
+        center[1] /= unique.length
+        center[2] /= unique.length
+        if (normal[0] * (cameraPoint[0] - center[0])
+                + normal[1] * (cameraPoint[1] - center[1])
+                + normal[2] * (cameraPoint[2] - center[2]) < 0) {
+            unique.reverse()
+            normal = [-normal[0], -normal[1], -normal[2]]
+        }
+    }
+    if (faceAreaForPositions(positions, unique) < 1e-10)
+        return null
+
+    var key = unique.slice().sort(function(x, y) { return x - y }).join(",")
+    for (var f = 0; f < mesh.faces.length; ++f) {
+        var existingFace = mesh.faces[f]
+        var existing = existingFace.slice().sort(function(x, y) { return x - y }).join(",")
+        if (existing === key)
+            return null
+        // Do not create a triangle that lies inside an existing quad/n-gon;
+        // that would duplicate a face region and produce overlapping topology.
+        var inside = true
+        for (var u = 0; u < unique.length; ++u) {
+            if (existingFace.indexOf(unique[u]) < 0) {
+                inside = false
+                break
+            }
+        }
+        if (inside)
+            return null
+    }
+
+    var faces = _copyFaces(mesh)
+    faces.push(unique.slice())
+    _applyTopology(mesh, positions, faces)
+    var addedFace = mesh.faces.length - 1
+    return { faceIndex: addedFace, vertices: mesh.faces[addedFace].slice() }
+}
+
 function extrudeFaces(mesh, faceIds, distance) {
     if (!mesh || !faceIds || faceIds.length === 0 || !(distance > 0))
         return null
@@ -1054,13 +1242,10 @@ function extrudeFaces(mesh, faceIds, distance) {
         var outwardY = edgeMid[1] - center[1]
         var outwardZ = edgeMid[2] - center[2]
         var reverse = (candX * outwardX + candY * outwardY + candZ * outwardZ) < 0
-        if (reverse) {
-            sideFaces.push([b, a, ap])
-            sideFaces.push([b, ap, bp])
-        } else {
-            sideFaces.push([a, b, bp])
-            sideFaces.push([a, bp, ap])
-        }
+        if (reverse)
+            sideFaces.push([b, a, ap, bp])
+        else
+            sideFaces.push([a, b, bp, ap])
     }
 
     var newFaces = _filterFaces(positions, kept.concat(topFaces, sideFaces))
@@ -1152,8 +1337,7 @@ function extrudeEdges(mesh, edgePairs, distance) {
         var eb = edges[x][1]
         var ap = duplicate[ea]
         var bp = duplicate[eb]
-        faces.push([ea, eb, bp])
-        faces.push([ea, bp, ap])
+        faces.push([ea, eb, bp, ap])
     }
     _applyTopology(mesh, positions, faces)
     var newPairs = []
@@ -1270,15 +1454,10 @@ function loopCut(mesh, edgePair, offset) {
         ++splitFaces
         var posFace = clipFace(face, 1)
         var negFace = clipFace(face, -1)
-        var pieces = [posFace, negFace]
-        for (var p = 0; p < pieces.length; ++p) {
-            var poly = pieces[p]
-            for (var tri = 1; tri + 1 < poly.length; ++tri) {
-                var candidate = [poly[0], poly[tri], poly[tri + 1]]
-                if (faceAreaForPositions(positions, candidate) > 1e-10)
-                    newFaces.push(candidate)
-            }
-        }
+        if (posFace.length >= 3 && faceAreaForPositions(positions, posFace) > 1e-10)
+            newFaces.push(posFace)
+        if (negFace.length >= 3 && faceAreaForPositions(positions, negFace) > 1e-10)
+            newFaces.push(negFace)
     }
     if (splitFaces === 0)
         return null
@@ -1294,21 +1473,28 @@ function loopCut(mesh, edgePair, offset) {
 function faceAreaForPositions(positions, face) {
     if (!face || face.length < 3)
         return 0
-    var ai = face[0] * 3, bi = face[1] * 3, ci = face[2] * 3
-    var ax = positions[bi] - positions[ai]
-    var ay = positions[bi + 1] - positions[ai + 1]
-    var az = positions[bi + 2] - positions[ai + 2]
-    var bx = positions[ci] - positions[ai]
-    var by = positions[ci + 1] - positions[ai + 1]
-    var bz = positions[ci + 2] - positions[ai + 2]
-    var nx = ay * bz - az * by
-    var ny = az * bx - ax * bz
-    var nz = ax * by - ay * bx
-    return Math.sqrt(nx * nx + ny * ny + nz * nz) * 0.5
+    var area = 0
+    var ai = face[0] * 3
+    for (var i = 1; i + 1 < face.length; ++i) {
+        var bi = face[i] * 3
+        var ci = face[i + 1] * 3
+        var ax = positions[bi] - positions[ai]
+        var ay = positions[bi + 1] - positions[ai + 1]
+        var az = positions[bi + 2] - positions[ai + 2]
+        var bx = positions[ci] - positions[ai]
+        var by = positions[ci + 1] - positions[ai + 1]
+        var bz = positions[ci + 2] - positions[ai + 2]
+        var nx = ay * bz - az * by
+        var ny = az * bx - ax * bz
+        var nz = ax * by - ay * bx
+        area += Math.sqrt(nx * nx + ny * ny + nz * nz) * 0.5
+    }
+    return area
 }
 
-// Returns the nearest triangle face to a point in object-local space. Used by
-// the viewport after Quick3D gives us an exact hit position.
+// Returns the nearest polygon face to a point in object-local space. Used by
+// the viewport after Quick3D gives us an exact hit position. Polygons are
+// tested as a triangle fan against the hit point.
 function faceAtPoint(mesh, point) {
     if (!mesh || !mesh.faces)
         return -1
@@ -1317,34 +1503,41 @@ function faceAtPoint(mesh, point) {
     var p = mesh.uniquePositions
     for (var f = 0; f < mesh.faces.length; ++f) {
         var face = mesh.faces[f]
-        var ax = p[face[0] * 3], ay = p[face[0] * 3 + 1], az = p[face[0] * 3 + 2]
-        var bx = p[face[1] * 3], by = p[face[1] * 3 + 1], bz = p[face[1] * 3 + 2]
-        var cx = p[face[2] * 3], cy = p[face[2] * 3 + 1], cz = p[face[2] * 3 + 2]
-        var v0x = bx - ax, v0y = by - ay, v0z = bz - az
-        var v1x = cx - ax, v1y = cy - ay, v1z = cz - az
-        var v2x = point[0] - ax, v2y = point[1] - ay, v2z = point[2] - az
-        var d00 = v0x * v0x + v0y * v0y + v0z * v0z
-        var d01 = v0x * v1x + v0y * v1y + v0z * v1z
-        var d11 = v1x * v1x + v1y * v1y + v1z * v1z
-        var d20 = v2x * v0x + v2y * v0y + v2z * v0z
-        var d21 = v2x * v1x + v2y * v1y + v2z * v1z
-        var denom = d00 * d11 - d01 * d01
-        if (Math.abs(denom) < 1e-14)
+        if (!face || face.length < 3)
             continue
-        var v = (d11 * d20 - d01 * d21) / denom
-        var w = (d00 * d21 - d01 * d20) / denom
-        var u = 1 - v - w
-        if (u >= -1e-4 && v >= -1e-4 && w >= -1e-4) {
-            var nx = v0y * v1z - v0z * v1y
-            var ny = v0z * v1x - v0x * v1z
-            var nz = v0x * v1y - v0y * v1x
-            var nl = Math.sqrt(nx * nx + ny * ny + nz * nz)
-            var dist = nl < 1e-12 ? 1e9
-                       : Math.abs((point[0] - ax) * nx + (point[1] - ay) * ny
-                                  + (point[2] - az) * nz) / nl
-            if (dist < bestDistance) {
-                bestDistance = dist
-                best = f
+        var ai0 = face[0] * 3
+        var ax = p[ai0], ay = p[ai0 + 1], az = p[ai0 + 2]
+        for (var t = 1; t + 1 < face.length; ++t) {
+            var bi0 = face[t] * 3
+            var ci0 = face[t + 1] * 3
+            var bx = p[bi0], by = p[bi0 + 1], bz = p[bi0 + 2]
+            var cx = p[ci0], cy = p[ci0 + 1], cz = p[ci0 + 2]
+            var v0x = bx - ax, v0y = by - ay, v0z = bz - az
+            var v1x = cx - ax, v1y = cy - ay, v1z = cz - az
+            var v2x = point[0] - ax, v2y = point[1] - ay, v2z = point[2] - az
+            var d00 = v0x * v0x + v0y * v0y + v0z * v0z
+            var d01 = v0x * v1x + v0y * v1y + v0z * v1z
+            var d11 = v1x * v1x + v1y * v1y + v1z * v1z
+            var d20 = v2x * v0x + v2y * v0y + v2z * v0z
+            var d21 = v2x * v1x + v2y * v1y + v2z * v1z
+            var denom = d00 * d11 - d01 * d01
+            if (Math.abs(denom) < 1e-14)
+                continue
+            var v = (d11 * d20 - d01 * d21) / denom
+            var w = (d00 * d21 - d01 * d20) / denom
+            var u = 1 - v - w
+            if (u >= -1e-4 && v >= -1e-4 && w >= -1e-4) {
+                var nx = v0y * v1z - v0z * v1y
+                var ny = v0z * v1x - v0x * v1z
+                var nz = v0x * v1y - v0y * v1x
+                var nl = Math.sqrt(nx * nx + ny * ny + nz * nz)
+                var dist = nl < 1e-12 ? 1e9
+                           : Math.abs((point[0] - ax) * nx + (point[1] - ay) * ny
+                                      + (point[2] - az) * nz) / nl
+                if (dist < bestDistance) {
+                    bestDistance = dist
+                    best = f
+                }
             }
         }
     }
@@ -1445,7 +1638,7 @@ function buildBox(w, h, d) {
                        p2[0], p2[1], p2[2], p3[0], p3[1], p3[2])
         indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, 6)
 }
 
 function buildSphere(radius, rings, segments) {
@@ -1472,7 +1665,7 @@ function buildSphere(radius, rings, segments) {
             indices.push(a, b, d, a, d, c)
         }
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, rings * segments)
 }
 
 function buildCylinder(radius, height, segments) {
@@ -1514,7 +1707,7 @@ function buildCylinder(radius, height, segments) {
     }
     addCap(hy, true)
     addCap(-hy, false)
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, segments)
 }
 
 function buildCone(radius, height, segments) {
@@ -1542,7 +1735,7 @@ function buildCone(radius, height, segments) {
     }
     for (var k2 = 0; k2 < segments; ++k2)
         indices.push(center, capStart + k2, capStart + k2 + 1)
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, 0)
 }
 
 function buildTorus(majorRadius, minorRadius, majorSegments, minorSegments) {
@@ -1570,7 +1763,7 @@ function buildTorus(majorRadius, minorRadius, majorSegments, minorSegments) {
             indices.push(i0, i2, i1, i1, i2, i3)
         }
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, majorSegments * minorSegments)
 }
 
 function buildPlane(size, divisions) {
@@ -1595,7 +1788,7 @@ function buildPlane(size, divisions) {
             indices.push(a, b, c, a, c, d)
         }
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, divisions * divisions)
 }
 
 function buildRoundedBox(w, h, d, radius, segments) {
@@ -1644,7 +1837,7 @@ function buildRoundedBox(w, h, d, radius, segments) {
             }
         }
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, 6 * segments * segments)
 }
 
 function roundBoxPoint(p, half, radius) {
@@ -1719,7 +1912,7 @@ function buildBarrelLid(width, depth, height, segments) {
         }
     }
 
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, 2 * segments + 1)
 }
 
 // Two glowing eyes combined into one mesh.
@@ -1750,7 +1943,7 @@ function buildEyePair(radius, separation, z) {
             }
         }
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, 2 * rings * segments)
 }
 
 function create(kind, options) {
@@ -1953,5 +2146,5 @@ function buildToothStrip(width, count, height, depth) {
             base + 3, base, base + 4
         )
     }
-    return makeMesh(positions, indices)
+    return makeMesh(positions, indices, 0)
 }

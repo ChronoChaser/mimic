@@ -93,7 +93,9 @@ Popup {
                               { key: "M", label: qsTr("合并选中顶点") },
                               { key: "Ctrl + E", label: qsTr("挤出选中的边或面") },
                               { key: "Ctrl + R", label: qsTr("沿选中边方向环切") },
-                              { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") }
+                              { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") },
+                          { key: "左键拖拽", label: qsTr("框选对象或组件") },
+                          { key: "Enter / Backspace", label: qsTr("生成面时完成 / 撤回顶点") }
                           ] },
                         { title: qsTr("Maya 风格视口"),
                           rows: [

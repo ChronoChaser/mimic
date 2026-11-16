@@ -22,7 +22,7 @@
 - **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步 README/帮助。后续新功能默认沿用这一原则。
 - **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
 - **对象变换和蒙皮不叠加**。蒙皮对象目前锁定对象变换；若未来实现 Armature/父级层级，必须同时重写蒙皮坐标空间和文档。
-- **拓扑以三角面为基础**。`mesh.faces` 是逻辑拓扑；面选择是“共面三角形组”。修改拓扑后必须用 auto-smooth 重建渲染缓冲，并压缩孤立顶点。
+- **Quad-first 拓扑**。`mesh.faces` 是 3/4 边多边形，方形面必须保存为一个四边形；渲染三角形只是三角化结果，三角化对角线不能进入 `mesh.edges` 或选择逻辑。修改拓扑后必须用 auto-smooth 重建渲染缓冲，并压缩孤立顶点。
 - **文档属于接口**。新增/修改 MCP 工具、数据字段、快捷键、构建步骤，必须在同一个改动中更新文档与测试。
 
 ## 3. 目录与职责
@@ -30,14 +30,14 @@
 | 路径 | 职责 | 修改注意 |
 | --- | --- | --- |
 | `qml/Editor.qml` | 文档、选择、骨骼、变换、历史、序列化 | 单一事实来源；UI/MCP 都调用它的公开函数 |
-| `qml/js/mesh.js` | 基元生成、焊接拓扑、法线、边、顶点编辑辅助 | 保持 `uniquePositions` / `vertexToUnique` / `uniqueToVertices` 不变量 |
+| `qml/js/mesh.js` | 基元生成、多边形/quad 拓扑、法线、边、顶点/面编辑 | 保持 `uniquePositions` / `faces` / `vertexToUnique` / `uniqueToVertices` 不变量；不要用渲染对角线作为拓扑边 |
 | `qml/js/skin.js` | 自动权重、绑定、线性混合蒙皮 | 目前是对象局部空间；修改坐标空间必须同步 arch 文档和测试 |
 | `qml/js/math3d.js` | 向量/四元数/相机数学 | 使用右手 Y-up；欧拉 XYZ `Rz·Ry·Rx` |
 | `qml/viewport/MeshNode.qml` | 单个对象的材质与几何同步 | 几何重算在 `syncGeometry`；材质在 `syncAppearance` |
 | `qml/viewport/TransformGizmo.qml` | 屏幕空间 Gizmo | 命中检测不能依赖 3D pick；开始/结束必须闭合撤销事务 |
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
 | `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
-| `qml/viewport/TopologyOverlay.qml` | 选中边/面的叠加绘制 | 世界坐标；面填充+边界线；监听 selection/dataRevision |
+| `qml/viewport/TopologyOverlay.qml` | 选中边/面、生成面预览叠加 | 世界坐标；面填充+边界线；监听 selection/dataRevision/faceCreateActive |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
 | `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
@@ -103,11 +103,11 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 
 ### 新增拓扑算子
 
-1. 在 `qml/js/mesh.js` 的拓扑层实现纯函数：输入 `mesh.uniquePositions` 与 `mesh.faces` 的拷贝，输出新数组；不要直接操作渲染顶点。
-2. 调 `_applyTopology(mesh, positions, faces)` 重建渲染数据。确保没有孤立顶点（可用 `_compactTopology`）。
+1. 在 `qml/js/mesh.js` 的拓扑层实现纯函数：输入 `mesh.uniquePositions` 与 `mesh.faces` 的拷贝，输出新数组；`faces` 中每个面是 3/4（或更高阶）顶点数组，不要直接操作渲染顶点。
+2. 调 `_applyTopology(mesh, positions, faces)` 重建渲染数据。保留四边形；不要为了三角化把对角线写回 `faces`。确保没有孤立顶点（可用 `_compactTopology`）。
 3. 在 `Editor.qml` 包装 `performEdit`，操作后设置正确模式/选择并调用 `_touchObject` + `selectionChanged`。一次操作只能有一个撤销节点。
 4. 在 `ModelingPage.qml` 增加按钮（按模式/选择数禁用），补快捷键并在 `HelpDialog.qml` 中列出。
-5. 若对同一对象重复编辑，验证保存 → 加载后的拓扑仍可继续操作。
+5. 若对同一对象重复编辑，验证保存 → 加载后的 quad 拓扑仍可继续操作；场景保存必须包含 logicalPositions/faces。
 6. 增加 `tst_topology.qml` 纯算法测试和 `tst_editor.qml` 状态/撤销测试；MCP 工具加入 `mcptools.js` 与 `mcp_smoke.py`。
 
 ### 新增骨骼/蒙皮能力
@@ -131,9 +131,11 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 
 - 组件索引约定：顶点=焊接顶点；边=`mesh.edges/2` 的索引；面=`mesh.faces` 的索引。
 - 拓扑变化会改变索引；任何拓扑操作后必须清空并重建选择，不能沿用旧索引。
-- 面点击先用 `Mesh.faceAtPoint()` 找三角面，再用 `Mesh.coplanarFaceGroup()` 扩展。
+- 面点击用 `Mesh.faceAtPoint()` 找多边形面并只选择该面；框选按面中心选择。
+- 框选在 `Viewport.applyMarqueeSelection()` 中完成；对象按屏幕包围盒相交，组件按投影点/边中点/面中心。
 - 叠加层使用世界坐标；普通 `MeshNode` 内是局部坐标，不要混用。
 - 组件 Gizmo 的枢轴由 `selectedComponentVertices()` 计算，变换统一走 `_writeUniquePositions`。
+- 生成面预览由 `TopologyOverlay` 根据 `faceCreateActive` + `selectedVertices` 绘制。
 
 ### 新增 UI 文案 / 属性页
 
@@ -146,7 +148,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 
 1. **内置基元是 100 单位大**。`source: "#Sphere"`/`#Cube` 的尺寸是 100，不是 1。顶点/骨骼叠加层用 `scale = radius / 100`。
 2. **显示模式必须即时生效**。`MeshNode.syncGeometry()` 负责几何/线缓冲，`syncAppearance()` 负责材质/颜色；`shadingMode`、`wireframeOverlay` 等变化需要两者都刷新。不要在未定义局部变量的作用域中引用 `mode`（v0.2 曾因此导致菜单切换要等一次点击才生效）。
-3. **拓扑面与渲染三角形不是同一索引域**。`faces` 使用焊接顶点；`indices`/`triangles` 使用渲染顶点。跨层操作必须显式映射，或重建。
+3. **拓扑面与渲染三角形不是同一索引域**。`faces` 使用焊接顶点；`indices`/`triangles` 使用渲染顶点。跨层操作必须显式映射，或重建。三角化对角线不能进入 `mesh.edges`。
 4. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
 5. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
 6. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
@@ -158,7 +160,10 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 12. **热重载**：目前没有；编辑 QML 后重启。
 13. **QML 属性绑定的数值精度通过 `decimals` 控制**；位置/缩放 3 位、旋转 2 位、PBR/渲染 3 位。不要用 `toFixed` 再截断。
 14. **WelcomeOverlay 只存在于启动空场景**；任何 `sceneReloaded`/`objectAdded` 都要关闭它，New 之后也不应再次出现。
-15. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
+15. **生成面是临时交互状态**。`faceCreateActive` 时左键点击只追加/移除顶点，禁用框选、Gizmo 和顶点合并/删除；Backspace 撤回最后一个顶点，Enter 完成，Esc 取消。
+16. **框选与点击共享左键**：移动超过 4 px 进入框选，原点击逻辑不再执行；修改交互时要同时验证点击选择和拖拽框选。
+17. **保存格式升级**：场景 v2 同时保存 `logicalPositions` 与 `faces`；加载器必须兼容 v1（无拓扑字段，回退三角面）。不要只保存渲染三角形，否则 quad 会丢失。
+18. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
 
 ## 7. 测试基线
 
@@ -170,26 +175,29 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/组件选择/拓扑/蒙皮/序列化等 16 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重等 6 个测试函数）。
-- `mimic_topology_qml` 全部通过（拆分/合并/挤出/环切/拓扑查询等 8 个测试函数）。
-- `mimic_mcp_smoke` 通过（24 个工具，含拓扑）。
+- `mimic_editor_qml` 全部通过（场景/撤销/批量选择/生成面/拓扑/蒙皮/序列化等 18 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边等 6 个测试函数）。
+- `mimic_topology_qml` 全部通过（quad 初始化/拆分/合并/挤出/环切/生成面等 9 个测试函数）。
+- `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
 
 做视觉/交互变更时额外检查：
 
 1. 启动欢迎页、示例场景或建模面板截图是否需要更新（`docs/images/welcome.png`、`overview.png`、`modeling.png`）。
 2. 启动欢迎页的空白/示例/打开入口；示例加载后欢迎层消失，空白场景没有中央提示。
-3. 对象选择、Shift/Ctrl 多选、空处取消。
-4. 顶点/边/面选择；选中边、选中面叠加与 Gizmo；F8/F9/F10/F11 与 4/5/6。
-5. 添加顶点、合并、删除、环切、边/面挤出及撤销/重做。
-6. Alt+左/中/右键的相机操作与 F/A。
-7. 移动/旋转/缩放 Gizmo，顶点拖动。
-8. 材质预设、滑杆和颜色弹窗；数值字段精度。
-9. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
-10. 新建/关闭的未保存提示。
-11. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）。
-12. MCP smoke。
+3. 对象选择、Shift/Ctrl 多选、空处取消；左键拖拽框选对象。
+4. 顶点/边/面选择；点击面只选单面；选中边/面叠加与 Gizmo；F8–F11 与 4/5/6。
+5. Quad 显示：线框不出现三角化对角线；环切四边面后仍为四边形。
+6. 生成面：按钮进入、连续选 3–4 个顶点、Backspace 撤回、Enter 完成、Esc 取消；生成后选中新面。
+7. 添加顶点、合并、删除、环切、边/面挤出及撤销/重做。
+8. 顶点/面框选；Shift 添加、Ctrl 切换。
+9. Alt+左/中/右键的相机操作与 F/A。
+10. 移动/旋转/缩放 Gizmo，顶点拖动。
+11. 材质预设、滑杆和颜色弹窗；数值字段精度。
+12. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
+13. 新建/关闭的未保存提示。
+14. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v2 拓扑保存/加载。
+15. MCP smoke（25 个工具）。
 
 ## 8. 代码风格
 

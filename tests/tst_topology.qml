@@ -34,11 +34,13 @@ Item {
 
         function test_initialTopology() {
             var mesh = makeBox()
-            compare(mesh.faces.length, 12)
-            compare(mesh.edges.length / 2, 18)
+            compare(mesh.faces.length, 6)
+            for (var f = 0; f < mesh.faces.length; ++f)
+                compare(mesh.faces[f].length, 4)
+            compare(mesh.edges.length / 2, 12)
             compare(mesh.uniquePositions.length / 3, 8)
             var group = Mesh.coplanarFaceGroup(mesh, 0)
-            compare(group.length, 2)
+            compare(group.length, 1)
         }
 
         function test_splitEdge() {
@@ -108,7 +110,7 @@ Item {
             var beforeVerts = mesh.uniquePositions.length / 3
             var result = Mesh.extrudeEdges(mesh, [[mesh.edges[0], mesh.edges[1]]], 0.2)
             verify(result !== null)
-            compare(mesh.faces.length, beforeFaces + 2)
+            compare(mesh.faces.length, beforeFaces + 1)
             compare(mesh.uniquePositions.length / 3, beforeVerts + 2)
             verify(result.newEdges.length > 0)
             checkMeshValid(mesh, "edge extrude")
@@ -135,7 +137,25 @@ Item {
             verify(mesh.faces.length > beforeFaces)
             verify(mesh.uniquePositions.length / 3 > beforeVerts)
             verify(result.selectedEdges.length >= 4)
+            // Cutting a quad strip must not cut the hidden triangulation
+            // diagonals: all resulting faces stay four-sided.
+            for (var lf = 0; lf < mesh.faces.length; ++lf)
+                compare(mesh.faces[lf].length, 4, "loop cut produced a non-quad face")
             checkMeshValid(mesh, "loop cut")
+        }
+
+        function test_addFace() {
+            var mesh = makeBox()
+            var removed = mesh.faces[0].slice()
+            var before = mesh.faces.length
+            verify(Mesh.deleteFaces(mesh, [0]) !== null)
+            compare(mesh.faces.length, before - 1)
+            var added = Mesh.addFace(mesh, removed, null)
+            verify(added !== null)
+            compare(mesh.faces.length, before)
+            compare(added.vertices.length, 4)
+            verify(Mesh.addFace(mesh, removed, null) === null)
+            checkMeshValid(mesh, "add face")
         }
 
         function test_faceAtPoint() {

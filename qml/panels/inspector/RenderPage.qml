@@ -206,7 +206,7 @@ Column {
             root.editor.ambientOcclusion = true
             root.editor.showGrid = true
             root.editor.showSkeleton = true
-            root.editor.wireframeOverlay = false
+            root.editor.wireframeOverlay = true
             root.editor.shadingMode = "material"
         }
     }

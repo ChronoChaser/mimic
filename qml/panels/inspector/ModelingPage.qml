@@ -13,7 +13,12 @@ Item {
     readonly property int uniqueVertCount: { rev; return obj ? obj.mesh.uniqueToVertices.length : 0 }
     readonly property int faceCount: { rev; return obj ? obj.mesh.faces.length : 0 }
     readonly property int edgeCount: { rev; return obj ? obj.mesh.edges.length / 2 : 0 }
-    readonly property bool editable: editor ? editor.activeEditableObject() !== null : false
+    readonly property bool editable: {
+        rev
+        var current = obj
+        return !!editor && !!current && !current.locked
+               && !(current.skin && current.skin.enabled)
+    }
     readonly property int vertices: editor ? editor.selectedVertices.length : 0
     readonly property int edges: editor ? editor.selectedEdges.length : 0
     readonly property int faces: editor ? editor.selectedFaces.length : 0
@@ -29,7 +34,7 @@ Item {
         SectionHeader {
             width: parent.width
             title: qsTr("网格编辑")
-            hint: root.obj ? qsTr("%1 顶点 · %2 三角面")
+            hint: root.obj ? qsTr("%1 顶点 · %2 面")
                              .arg(root.uniqueVertCount).arg(root.faceCount) : ""
             line: true
         }
@@ -80,7 +85,7 @@ Item {
                 text: qsTr("合并顶点")
                 icon: "merge"
                 compact: true
-                enabled: root.vertexMode && root.vertices >= 2
+                enabled: !(root.editor && root.editor.faceCreateActive) && root.vertexMode && root.vertices >= 2
                 onClicked: root.editor.mergeSelectedVertices()
             }
         }
@@ -90,7 +95,7 @@ Item {
             icon: "trash"
             compact: true
             danger: true
-            enabled: root.vertexMode && root.vertices > 0
+            enabled: !(root.editor && root.editor.faceCreateActive) && root.vertexMode && root.vertices > 0
             onClicked: root.editor.deleteSelectedVertices()
         }
         Text {
@@ -172,7 +177,57 @@ Item {
         }
         Text {
             width: parent.width
-            text: qsTr("点击面会选中相连的共面区域；Shift 加选，Ctrl 切换。")
+            text: qsTr("点击面选择单个面；Shift 加选，Ctrl 切换。")
+            color: Ui.textFaint
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+            wrapMode: Text.WordWrap
+            lineHeight: 1.35
+        }
+
+        // -------------------------------------------------------------
+        // Face generation
+        SectionHeader {
+            width: parent.width
+            title: qsTr("生成面")
+            hint: root.editor && root.editor.faceCreateActive
+                  ? qsTr("已指定 %1 / 4").arg(root.editor.selectedVertices.length) : ""
+            line: true
+        }
+        FlatButton {
+            visible: !(root.editor && root.editor.faceCreateActive)
+            width: parent.width
+            text: qsTr("生成面")
+            icon: "face"
+            compact: true
+            enabled: !!root.obj && root.editable
+            onClicked: root.editor.beginFaceCreation()
+        }
+        Row {
+            visible: root.editor && root.editor.faceCreateActive
+            width: parent.width
+            spacing: 6
+            FlatButton {
+                width: (parent.width - 6) / 2
+                text: qsTr("完成面")
+                icon: "check"
+                compact: true
+                enabled: root.editor.selectedVertices.length >= 3
+                onClicked: root.editor.finishFaceCreation()
+            }
+            FlatButton {
+                width: (parent.width - 6) / 2
+                text: qsTr("取消")
+                icon: "close"
+                compact: true
+                onClicked: root.editor.cancelFaceCreation()
+            }
+        }
+        Text {
+            width: parent.width
+            text: root.editor && root.editor.faceCreateActive
+                  ? qsTr("依次点击 3–4 个顶点；顶点顺序决定面的绕向。按 Backspace 撤回上一个顶点。")
+                  : qsTr("从现有顶点生成三角面或四边面；选择顺序即面的边界顺序。")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10

@@ -294,6 +294,11 @@ ApplicationWindow {
     }
     // Maya component editing and display shortcuts.
     Shortcut {
+        sequence: "Return"
+        enabled: window.shortcutsEnabled && editor.faceCreateActive
+        onActivated: editor.finishFaceCreation()
+    }
+    Shortcut {
         sequence: "F1"
         enabled: window.shortcutsEnabled
         onActivated: window.showHelp("shortcuts")
@@ -491,6 +496,10 @@ ApplicationWindow {
     }
 
     function deleteSelection() {
+        if (editor.faceCreateActive) {
+            editor.removeLastFaceVertex()
+            return
+        }
         if (editor.selectionMode === "bone") {
             if (editor.activeBoneId !== "")
                 editor.deleteBone(editor.activeBoneId)
@@ -504,6 +513,8 @@ ApplicationWindow {
     }
 
     function selectAllAction() {
+        if (editor.faceCreateActive)
+            return
         if (editor.selectionMode === "object")
             editor.selectAllObjects()
         else if (editor.selectionMode === "vertex")
@@ -515,6 +526,10 @@ ApplicationWindow {
     }
 
     function escapeAction() {
+        if (editor.faceCreateActive) {
+            editor.cancelFaceCreation()
+            return
+        }
         if (editor.selectionMode === "vertex")
             editor.clearVertexSelection()
         else if (editor.selectionMode === "edge")

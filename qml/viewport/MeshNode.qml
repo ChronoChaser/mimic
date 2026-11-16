@@ -158,7 +158,8 @@ Node {
             wireMaterial.baseColor = "#94A2B4"
         wireMaterial.opacity = selected && !inComponentMode ? 1.0
                               : (mode === "wireframe" ? 0.9
-                                 : (inComponentMode ? 0.82 : 0.55))
+                                 : (inComponentMode ? 0.82
+                                    : (showAllWire ? 0.30 : 0.55)))
     }
 
     Connections {
