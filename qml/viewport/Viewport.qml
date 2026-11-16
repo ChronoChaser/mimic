@@ -2,11 +2,16 @@ import QtQuick
 import QtQuick3D
 import "../ui"
 import "../js/math3d.js" as M
+import "../js/mesh.js" as Mesh
 import "../js/theme.js" as Ui
 
 Item {
     id: viewport
     property var editor: null
+    property bool welcomeActive: false
+    signal welcomeDismissed()
+    signal welcomeExampleRequested()
+    signal welcomeOpenRequested()
     property string dragMode: ""
     property real pressX: 0
     property real pressY: 0
@@ -26,6 +31,18 @@ Item {
             detailLabel = editor.activeObjectData
                           ? qsTr("%1 · 已选 %2 个顶点")
                             .arg(editor.activeObjectData.name).arg(editor.selectedVertices.length)
+                          : qsTr("未选择网格")
+        } else if (editor.selectionMode === "edge") {
+            modeLabel = qsTr("边模式")
+            detailLabel = editor.activeObjectData
+                          ? qsTr("%1 · 已选 %2 条边")
+                            .arg(editor.activeObjectData.name).arg(editor.selectedEdges.length)
+                          : qsTr("未选择网格")
+        } else if (editor.selectionMode === "face") {
+            modeLabel = qsTr("面模式")
+            detailLabel = editor.activeObjectData
+                          ? qsTr("%1 · 已选 %2 个三角面")
+                            .arg(editor.activeObjectData.name).arg(editor.selectedFaces.length)
                           : qsTr("未选择网格")
         } else if (editor.selectionMode === "bone") {
             modeLabel = qsTr("骨骼模式")
@@ -50,6 +67,14 @@ Item {
                          .arg(object.mesh.uniqueToVertices.length)
                          .arg(object.mesh.triangleCount)
                          .arg(editor.selectedVertices.length)
+        else if (editor.selectionMode === "edge" && object)
+            statsLabel = qsTr("%1 边 · %2 个已选")
+                         .arg(object.mesh.edges.length / 2)
+                         .arg(editor.selectedEdges.length)
+        else if (editor.selectionMode === "face" && object)
+            statsLabel = qsTr("%1 三角面 · %2 个已选")
+                         .arg(object.mesh.faces.length)
+                         .arg(editor.selectedFaces.length)
         else if (editor.selectionMode === "bone")
             statsLabel = qsTr("%1 个关节 · 蒙皮网格 %2").arg(editor.boneCount)
                          .arg(editor.objects.filter(function(o) {
@@ -105,6 +130,104 @@ Item {
         return best
     }
 
+    function _segmentDistance(px, py, ax, ay, bx, by) {
+        var dx = bx - ax
+        var dy = by - ay
+        var len2 = dx * dx + dy * dy
+        if (len2 < 1e-8)
+            return Math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay))
+        var t = ((px - ax) * dx + (py - ay) * dy) / len2
+        t = Math.max(0, Math.min(1, t))
+        var qx = ax + dx * t
+        var qy = ay + dy * t
+        return Math.sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy))
+    }
+
+    function _worldPointFor(object, local) {
+        return M.transformPoint(object.position, object.rotation, object.scale, local)
+    }
+
+    function nearestEdge(mx, my) {
+        if (!editor || editor.selectionMode !== "edge" || !editor.activeObjectData)
+            return -1
+        var object = editor.activeObjectData
+        var mesh = object.mesh
+        var edgeCount = Math.floor(mesh.edges.length / 2)
+        if (edgeCount === 0)
+            return -1
+        var edgeFaces = Mesh.buildEdgeFaces(mesh)
+        var faceWorldNormals = []
+        for (var f = 0; f < mesh.faces.length; ++f) {
+            var face = mesh.faces[f]
+            if (!face || face.length < 3) {
+                faceWorldNormals.push([0, 0, 0])
+                continue
+            }
+            var p0 = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, face[0]))
+            var p1 = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, face[1]))
+            var p2 = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, face[2]))
+            var ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2]
+            var bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2]
+            var nx = ay * bz - az * by
+            var ny = az * bx - ax * bz
+            var nz = ax * by - ay * bx
+            var nl = Math.sqrt(nx * nx + ny * ny + nz * nz)
+            faceWorldNormals.push(nl < 1e-12 ? [0, 0, 0]
+                                            : [nx / nl, ny / nl, nz / nl])
+        }
+        var cam = overlayCamera.position
+        var best = -1
+        var bestDistance = 9
+        for (var e = 0; e < edgeCount; ++e) {
+            var ai = mesh.edges[e * 2]
+            var bi = mesh.edges[e * 2 + 1]
+            var wa = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, ai))
+            var wb = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, bi))
+            var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
+            var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
+            var distance = _segmentDistance(mx, my, sa.x, sa.y, sb.x, sb.y)
+            if (distance >= bestDistance)
+                continue
+            var adjacent = edgeFaces[Mesh.edgeKey(ai, bi)] || []
+            var front = adjacent.length === 0
+            var mid = [(wa[0] + wb[0]) * 0.5, (wa[1] + wb[1]) * 0.5,
+                       (wa[2] + wb[2]) * 0.5]
+            for (var n = 0; n < adjacent.length && !front; ++n) {
+                var normal = faceWorldNormals[adjacent[n]]
+                if (normal && (normal[0] * (cam.x - mid[0])
+                               + normal[1] * (cam.y - mid[1])
+                               + normal[2] * (cam.z - mid[2])) > 0)
+                    front = true
+            }
+            if (!front)
+                continue
+            bestDistance = distance
+            best = e
+        }
+        return best
+    }
+
+    function pickFace(mx, my, additive, toggle) {
+        if (!editor || editor.selectionMode !== "face" || !editor.activeObjectData)
+            return false
+        var object = editor.activeObjectData
+        var hit = view3d.pick(mx, my)
+        if (!hit || !hit.objectHit)
+            return false
+        var name = hit.objectHit.objectName || ""
+        if (name !== "mesh:" + object.id)
+            return false
+        var scenePoint = hit.scenePosition
+        var local = M.inverseTransformPoint(object.position, object.rotation, object.scale,
+                                            [scenePoint.x, scenePoint.y, scenePoint.z])
+        var face = Mesh.faceAtPoint(object.mesh, local)
+        if (face < 0)
+            return false
+        var group = Mesh.coplanarFaceGroup(object.mesh, face)
+        editor.selectFaces(group, additive, toggle)
+        return true
+    }
+
     function nearestBone(mx, my) {
         if (!editor)
             return ""
@@ -133,6 +256,19 @@ Item {
                 editor.selectVertex(vertex, additive, toggle)
             else
                 editor.clearVertexSelection()
+            return
+        }
+        if (editor.selectionMode === "edge") {
+            var edge = nearestEdge(mx, my)
+            if (edge >= 0)
+                editor.selectEdge(edge, additive, toggle)
+            else
+                editor.clearEdgeSelection()
+            return
+        }
+        if (editor.selectionMode === "face") {
+            if (!pickFace(mx, my, additive, toggle))
+                editor.clearFaceSelection()
             return
         }
         if (editor.selectionMode === "bone") {
@@ -308,6 +444,10 @@ Item {
             editor: viewport.editor
         }
 
+        TopologyOverlay {
+            editor: viewport.editor
+        }
+
         TransformGizmo {
             id: gizmo
             editor: viewport.editor
@@ -458,6 +598,8 @@ Item {
             Icon {
                 anchors.centerIn: parent
                 name: editor.selectionMode === "vertex" ? "vertex"
+                      : editor.selectionMode === "edge" ? "edge"
+                      : editor.selectionMode === "face" ? "face"
                       : editor.selectionMode === "bone" ? "bone" : "select"
                 size: 14
                 color: Ui.accentBright
@@ -627,10 +769,12 @@ Item {
                 model: [
                     { id: "object", label: qsTr("对象"), icon: "cube" },
                     { id: "vertex", label: qsTr("顶点"), icon: "vertex" },
+                    { id: "edge", label: qsTr("边"), icon: "edge" },
+                    { id: "face", label: qsTr("面"), icon: "face" },
                     { id: "bone", label: qsTr("骨骼"), icon: "bone" }
                 ]
                 delegate: Item {
-                    width: 64
+                    width: 62
                     height: 30
                     id: modeItem
                     property bool act: viewport.editor.selectionMode === modelData.id
@@ -681,7 +825,7 @@ Item {
 
             Item {
                 id: snapItem
-                width: 70
+                width: 68
                 height: 30
                 property bool act: viewport.editor.snapEnabled
                 Rectangle {
@@ -752,10 +896,18 @@ Item {
     }
 
     // ------------------------------------------------------------------
-    // Empty-scene invitation
+    // Welcome / empty-scene invitation
+
+    WelcomeOverlay {
+        anchors.fill: parent
+        active: viewport.welcomeActive && editor.objectCount === 0
+        onStartBlank: viewport.welcomeDismissed()
+        onOpenExample: viewport.welcomeExampleRequested()
+        onOpenProject: viewport.welcomeOpenRequested()
+    }
 
     Rectangle {
-        visible: editor.objectCount === 0
+        visible: editor.objectCount === 0 && !viewport.welcomeActive
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -6
         width: 380

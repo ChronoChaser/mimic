@@ -93,8 +93,26 @@ Item {
             onClicked: root.editor.setSelectionMode("vertex")
         }
         IconButton {
+            icon: "edge"
+            tooltip: qsTr("边模式 (3)")
+            tipSide: "right"
+            active: root.editor && root.editor.selectionMode === "edge"
+            buttonSize: 34
+            iconSize: 18
+            onClicked: root.editor.setSelectionMode("edge")
+        }
+        IconButton {
+            icon: "face"
+            tooltip: qsTr("面模式 (4)")
+            tipSide: "right"
+            active: root.editor && root.editor.selectionMode === "face"
+            buttonSize: 34
+            iconSize: 18
+            onClicked: root.editor.setSelectionMode("face")
+        }
+        IconButton {
             icon: "bone"
-            tooltip: qsTr("骨骼模式 (3)")
+            tooltip: qsTr("骨骼模式 (5)")
             tipSide: "right"
             active: root.editor && root.editor.selectionMode === "bone"
             buttonSize: 34

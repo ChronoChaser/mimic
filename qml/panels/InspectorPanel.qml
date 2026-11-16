@@ -6,7 +6,7 @@ Item {
     id: root
     property var editor: null
     property int tab: 0
-    property var tabLabels: [qsTr("对象"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
+    property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
 
     Rectangle {
         anchors.fill: parent
@@ -51,12 +51,16 @@ Item {
                     radius: 2.5
                     anchors.verticalCenter: parent.verticalCenter
                     color: root.editor && root.editor.selectionMode === "bone" ? Ui.accent
-                           : root.editor && root.editor.selectionMode === "vertex" ? Ui.info
+                           : root.editor && (root.editor.selectionMode === "vertex"
+                                             || root.editor.selectionMode === "edge"
+                                             || root.editor.selectionMode === "face") ? Ui.info
                            : Ui.textFaint
                 }
                 Text {
                     text: root.editor && root.editor.selectionMode === "bone" ? qsTr("骨骼")
                           : root.editor && root.editor.selectionMode === "vertex" ? qsTr("顶点")
+                          : root.editor && root.editor.selectionMode === "edge" ? qsTr("边")
+                          : root.editor && root.editor.selectionMode === "face" ? qsTr("面")
                           : qsTr("对象")
                     color: Ui.textMuted
                     font.family: Ui.fontFamily
@@ -135,8 +139,9 @@ Item {
             width: flick.width - 28
             height: item ? item.implicitHeight : 0
             source: root.tab === 0 ? Qt.resolvedUrl("inspector/ObjectPage.qml")
-                    : root.tab === 1 ? Qt.resolvedUrl("inspector/MaterialPage.qml")
-                    : root.tab === 2 ? Qt.resolvedUrl("inspector/BonePage.qml")
+                    : root.tab === 1 ? Qt.resolvedUrl("inspector/ModelingPage.qml")
+                    : root.tab === 2 ? Qt.resolvedUrl("inspector/MaterialPage.qml")
+                    : root.tab === 3 ? Qt.resolvedUrl("inspector/BonePage.qml")
                     : Qt.resolvedUrl("inspector/RenderPage.qml")
             onEditorChanged: if (item) item.editor = editor
             onLoaded: {
@@ -166,14 +171,18 @@ Item {
         target: root.editor
         enabled: root.editor !== null
         function onSelectionModeChanged() {
-            if (root.editor.selectionMode === "bone" && root.tab !== 2)
-                root.tab = 2
-            else if (root.editor.selectionMode === "object" && root.tab === 2)
+            var mode = root.editor.selectionMode
+            if (mode === "bone" && root.tab !== 3)
+                root.tab = 3
+            else if ((mode === "vertex" || mode === "edge" || mode === "face")
+                     && root.tab !== 1)
+                root.tab = 1
+            else if (mode === "object" && (root.tab === 1 || root.tab === 3))
                 root.tab = 0
         }
         function onActiveBoneIdChanged() {
-            if (root.editor.selectionMode === "bone" && root.tab !== 2)
-                root.tab = 2
+            if (root.editor.selectionMode === "bone" && root.tab !== 3)
+                root.tab = 3
         }
     }
 }

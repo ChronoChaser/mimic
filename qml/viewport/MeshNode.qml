@@ -88,7 +88,15 @@ Node {
 
         var wireBounds = Mesh.positionsBounds(uniquePositions)
         var wireData = Mesh.wireVertexData(mesh, uniquePositions)
-        wireGeometry.setLineData(wireData.buffer, mesh.featureEdges.buffer,
+        var activeComponents = editor.activeObjectId === objectId
+                               && (editor.selectionMode === "vertex"
+                                   || editor.selectionMode === "edge"
+                                   || editor.selectionMode === "face")
+        var edgeIndices = (mode === "wireframe"
+                           || (editor.selectionMode === "edge" && activeComponents)
+                           || editor.wireframeOverlay)
+                          ? mesh.edges : mesh.featureEdges
+        wireGeometry.setLineData(wireData.buffer, edgeIndices.buffer,
                                  Qt.vector3d(wireBounds.min[0], wireBounds.min[1], wireBounds.min[2]),
                                  Qt.vector3d(wireBounds.max[0], wireBounds.max[1], wireBounds.max[2]))
     }
@@ -131,18 +139,25 @@ Node {
         shapeModel.castsShadows = editor.shadows && mode !== "wireframe"
         shapeModel.receivesShadows = true
 
-        var inComponentMode = editor.selectionMode === "vertex" && editor.activeObjectId === objectId
+        var inComponentMode = (editor.selectionMode === "vertex"
+                               || editor.selectionMode === "edge"
+                               || editor.selectionMode === "face")
+                              && editor.activeObjectId === objectId
         var showAllWire = editor.wireframeOverlay
         var showWire = mode === "wireframe" || selected || inComponentMode || showAllWire
         wireModel.visible = objectData.visible !== false && showWire
         wireModel.opacity = 1
-        wireMaterial.baseColor = mode === "wireframe"
-                                 ? (selected ? Ui.accentBright : "#8B96A5")
-                                 : (selected ? Ui.accentBright
-                                             : (inComponentMode ? Ui.accent : "#525D6B"))
-        wireMaterial.opacity = selected ? 0.9
-                              : (mode === "wireframe" ? 0.75
-                                 : (inComponentMode ? 0.6 : 0.3))
+        if (mode === "wireframe")
+            wireMaterial.baseColor = selected ? Ui.accentBright : "#B5C1D0"
+        else if (selected && !inComponentMode)
+            wireMaterial.baseColor = Ui.accentBright
+        else if (inComponentMode)
+            wireMaterial.baseColor = "#C4D0DF"
+        else
+            wireMaterial.baseColor = "#94A2B4"
+        wireMaterial.opacity = selected && !inComponentMode ? 1.0
+                              : (mode === "wireframe" ? 0.9
+                                 : (inComponentMode ? 0.82 : 0.55))
     }
 
     Connections {
@@ -162,15 +177,19 @@ Node {
                 root.syncGeometry()
         }
         function onShadingModeChanged() {
+            root.syncGeometry()
             root.syncAppearance()
         }
         function onSelectionModeChanged() {
+            root.syncGeometry()
             root.syncAppearance()
         }
         function onActiveObjectIdChanged() {
+            root.syncGeometry()
             root.syncAppearance()
         }
         function onWireframeOverlayChanged() {
+            root.syncGeometry()
             root.syncAppearance()
         }
         function onShadowsChanged() {
@@ -188,7 +207,7 @@ Node {
             roughness: 0.55
             metalness: 0.0
             opacity: 1
-            cullMode: PrincipledMaterial.BackFaceCulling
+            cullMode: PrincipledMaterial.NoCulling
         }
         pickable: true
         receivesShadows: true

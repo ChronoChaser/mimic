@@ -173,7 +173,7 @@ Column {
         width: parent.width
         label: qsTr("粗糙度")
         value: root.roughness
-        valueText: root.roughness.toFixed(2)
+        valueText: root.roughness.toFixed(3)
         enabled: root.editable
         onEditStarted: root.beginEdit()
         onEdited: function(value) { root.setField("roughness", value) }
@@ -184,7 +184,7 @@ Column {
         width: parent.width
         label: qsTr("金属度")
         value: root.metalness
-        valueText: root.metalness.toFixed(2)
+        valueText: root.metalness.toFixed(3)
         enabled: root.editable
         onEditStarted: root.beginEdit()
         onEdited: function(value) { root.setField("metalness", value) }
@@ -208,7 +208,7 @@ Column {
         visible: !!root.obj
         width: parent.width
         title: qsTr("自发光")
-        hint: root.emissive > 0 ? root.emissive.toFixed(1) : qsTr("关闭")
+        hint: root.emissive > 0 ? root.emissive.toFixed(2) : qsTr("关闭")
         line: true
     }
 
@@ -219,7 +219,7 @@ Column {
         value: root.emissive
         from: 0
         to: 2
-        valueText: root.emissive.toFixed(2)
+        valueText: root.emissive.toFixed(3)
         enabled: root.editable
         onEditStarted: root.beginEdit()
         onEdited: function(value) { root.setField("emissive", value) }

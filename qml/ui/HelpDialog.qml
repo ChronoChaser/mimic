@@ -70,8 +70,11 @@ Popup {
                     { title: qsTr("工具与选择"),
                       rows: [
                           { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
-                          { key: "1 / 2 / 3", label: qsTr("对象 / 顶点 / 骨骼模式") },
+                          { key: "1 / 2 / 3 / 4 / 5", label: qsTr("对象 / 顶点 / 边 / 面 / 骨骼模式") },
                           { key: "F / A", label: qsTr("聚焦选中 / 显示全部") },
+                          { key: "M", label: qsTr("合并选中顶点") },
+                          { key: "Ctrl + E", label: qsTr("挤出选中的边或面") },
+                          { key: "Ctrl + R", label: qsTr("沿选中边方向环切") },
                           { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") }
                       ] },
                     { title: qsTr("Maya 风格视口"),
@@ -85,7 +88,8 @@ Popup {
                       rows: [
                           { key: "Ctrl + Z", label: qsTr("撤销") },
                           { key: "Ctrl + Shift + Z", label: qsTr("重做") },
-                          { key: "Ctrl + D / Del", label: qsTr("复制 / 删除") },
+                          { key: "Del / Backspace", label: qsTr("删除选中顶点、边或面") },
+                          { key: "Ctrl + D", label: qsTr("复制选中对象") },
                           { key: "Ctrl + A / Esc", label: qsTr("全选 / 取消选择") }
                       ] },
                     { title: qsTr("文件"),

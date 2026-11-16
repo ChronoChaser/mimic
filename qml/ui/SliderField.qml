@@ -7,7 +7,7 @@ Item {
     property real value: 0
     property real from: 0
     property real to: 1
-    property string valueText: value.toFixed(2)
+    property string valueText: value.toFixed(3)
     property color accentColor: Ui.accent
     property bool dragging: trackMouse.pressed
     signal edited(real value)

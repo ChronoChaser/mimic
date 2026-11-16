@@ -147,7 +147,7 @@ Column {
         width: parent.width
         label: qsTr("关节")
         values: root.head
-        decimals: 2
+        decimals: 3
         step: 0.05
         onEdited: function(axis, value) { root.setHeadAxis(axis, value) }
     }
@@ -156,7 +156,7 @@ Column {
         width: parent.width
         label: qsTr("旋转")
         values: root.euler
-        decimals: 1
+        decimals: 2
         step: 0.5
         minimum: -3600
         maximum: 3600

@@ -12,9 +12,9 @@ Column {
     readonly property var position: { rev; return obj ? obj.position.slice() : [0, 0, 0] }
     readonly property var eulerRotation: { rev; return obj ? obj.rotation.slice() : [0, 0, 0] }
     readonly property var objectScale: { rev; return obj ? obj.scale.slice() : [1, 1, 1] }
-    readonly property int uniqueVerts: obj ? obj.mesh.uniqueToVertices.length : 0
-    readonly property int tris: obj ? obj.mesh.triangleCount : 0
-    readonly property int renderVerts: obj ? obj.mesh.vertexCount : 0
+    readonly property int uniqueVerts: { rev; return obj ? obj.mesh.uniqueToVertices.length : 0 }
+    readonly property int tris: { rev; return obj ? obj.mesh.triangleCount : 0 }
+    readonly property int renderVerts: { rev; return obj ? obj.mesh.vertexCount : 0 }
     readonly property string typeLabel: editor ? editor.objectTypeLabel(obj) : ""
 
     // The inspector is a fixed 306 px side panel; content column is 278 px.
@@ -160,7 +160,7 @@ Column {
         width: parent.width
         label: qsTr("位置")
         values: root.position
-        decimals: 2
+        decimals: 3
         step: 0.05
         enabled: root.editable
         onEdited: function(axis, value) { root.setVec("position", axis, value) }
@@ -170,7 +170,7 @@ Column {
         width: parent.width
         label: qsTr("旋转")
         values: root.eulerRotation
-        decimals: 1
+        decimals: 2
         step: 0.5
         minimum: -3600
         maximum: 3600
@@ -182,7 +182,7 @@ Column {
         width: parent.width
         label: qsTr("缩放")
         values: root.objectScale
-        decimals: 2
+        decimals: 3
         step: 0.05
         minimum: 0.001
         enabled: root.editable
@@ -251,7 +251,7 @@ Column {
         width: parent.width
         spacing: 6
         FlatButton {
-            text: qsTr("编辑顶点")
+            text: qsTr("编辑网格")
             icon: "vertex"
             compact: true
             enabled: root.editable

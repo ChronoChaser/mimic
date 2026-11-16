@@ -30,6 +30,8 @@ Item {
     property alias boneList: boneModel
     readonly property int boneCount: bones.length
     property var selectedVertices: []
+    property var selectedEdges: []      // indices into mesh.edges / 2
+    property var selectedFaces: []      // indices into mesh.faces
     property var vertexPointData: []
     property var boneVisuals: []
 
@@ -41,7 +43,7 @@ Item {
     // -----------------------------------------------------------------
     // Interaction state
 
-    property string selectionMode: "object" // object | vertex | bone
+    property string selectionMode: "object" // object | vertex | edge | face | bone
     property string transformTool: "move"   // select | move | rotate | scale
     property string transformSpace: "world"
     property string shadingMode: "material" // material | solid | wireframe
@@ -298,8 +300,14 @@ Item {
     }
 
     function _setActiveObject(id) {
+        var previous = activeObjectId
         activeObjectId = id || ""
         activeObjectData = activeObjectId ? (objectById[activeObjectId] || null) : null
+        if (previous !== activeObjectId) {
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+        }
     }
 
     function _setActiveBone(id) {
@@ -384,6 +392,8 @@ Item {
         if (selectionMode !== "object") {
             selectionMode = "object"
             selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
         }
         _setSelectedObjectIds(ids)
     }
@@ -396,6 +406,8 @@ Item {
         }
         selectionMode = "object"
         selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
         _setSelectedObjectIds(clean)
     }
 
@@ -408,6 +420,8 @@ Item {
 
     function clearSelection() {
         selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
         selectionMode = "object"
         _setSelectedObjectIds([])
     }
@@ -415,6 +429,9 @@ Item {
     function selectBone(id) {
         if (id && !boneById[id])
             return
+        selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
         _setActiveBone(id || "")
         if (id) {
             selectionMode = "bone"
@@ -470,16 +487,133 @@ Item {
         selectionChanged()
     }
 
+    function clearEdgeSelection() {
+        if (selectedEdges.length === 0)
+            return
+        selectedEdges = []
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function clearFaceSelection() {
+        if (selectedFaces.length === 0)
+            return
+        selectedFaces = []
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectEdge(index, additive, toggle) {
+        if (!activeObjectData || selectionMode !== "edge")
+            return
+        var count = Math.floor(activeObjectData.mesh.edges.length / 2)
+        if (index < 0 || index >= count)
+            return
+        var list = selectedEdges.slice()
+        var at = list.indexOf(index)
+        if (toggle) {
+            if (at >= 0)
+                list.splice(at, 1)
+            else
+                list.push(index)
+        } else if (additive) {
+            if (at < 0)
+                list.push(index)
+        } else {
+            list = [index]
+        }
+        selectedEdges = list
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectFaces(indices, additive, toggle) {
+        if (!activeObjectData || selectionMode !== "face")
+            return
+        var count = activeObjectData.mesh.faces.length
+        var clean = []
+        for (var i = 0; i < indices.length; ++i) {
+            if (indices[i] >= 0 && indices[i] < count
+                    && clean.indexOf(indices[i]) === -1)
+                clean.push(indices[i])
+        }
+        if (clean.length === 0)
+            return
+        var list = selectedFaces.slice()
+        if (toggle) {
+            var allPresent = true
+            for (var t = 0; t < clean.length; ++t) {
+                if (list.indexOf(clean[t]) < 0) {
+                    allPresent = false
+                    break
+                }
+            }
+            if (allPresent) {
+                for (var r = 0; r < clean.length; ++r) {
+                    var at = list.indexOf(clean[r])
+                    if (at >= 0)
+                        list.splice(at, 1)
+                }
+            } else {
+                for (var a = 0; a < clean.length; ++a) {
+                    if (list.indexOf(clean[a]) < 0)
+                        list.push(clean[a])
+                }
+            }
+        } else if (additive) {
+            for (var b = 0; b < clean.length; ++b) {
+                if (list.indexOf(clean[b]) < 0)
+                    list.push(clean[b])
+            }
+        } else {
+            list = clean
+        }
+        selectedFaces = list
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectAllEdges() {
+        if (selectionMode !== "edge" || !activeObjectData)
+            return
+        var list = []
+        for (var i = 0; i < activeObjectData.mesh.edges.length / 2; ++i)
+            list.push(i)
+        selectedEdges = list
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectAllFaces() {
+        if (selectionMode !== "face" || !activeObjectData)
+            return
+        var list = []
+        for (var i = 0; i < activeObjectData.mesh.faces.length; ++i)
+            list.push(i)
+        selectedFaces = list
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
     function setSelectionMode(mode) {
+        if (mode !== "object" && mode !== "vertex" && mode !== "edge"
+                && mode !== "face" && mode !== "bone")
+            return
         if (mode === selectionMode)
             return
-        if (mode === "vertex") {
+        if (mode === "vertex" || mode === "edge" || mode === "face") {
             if (!activeObjectData) {
                 notify(qsTr("请先选择一个网格对象"), "info")
                 return
             }
             if (isSkinned(activeObjectData)) {
-                notify(qsTr("该对象已绑定蒙皮，请先解除绑定后再编辑顶点"), "warning")
+                notify(qsTr("该对象已绑定蒙皮，请先解除绑定后再编辑网格"), "warning")
                 return
             }
             if (activeObjectData.locked) {
@@ -492,6 +626,10 @@ Item {
         selectionMode = mode
         if (mode !== "vertex")
             selectedVertices = []
+        if (mode !== "edge")
+            selectedEdges = []
+        if (mode !== "face")
+            selectedFaces = []
         if (mode === "bone")
             showSkeleton = true
         _refreshInteraction()
@@ -535,6 +673,8 @@ Item {
             activeBoneId: activeBoneId,
             selectionMode: selectionMode,
             selectedVertices: selectedVertices.slice(),
+            selectedEdges: selectedEdges.slice(),
+            selectedFaces: selectedFaces.slice(),
             nextObjectSerial: nextObjectSerial,
             nextBoneSerial: nextBoneSerial,
             sceneName: sceneName
@@ -617,17 +757,35 @@ Item {
         _setActiveBone(state.activeBoneId && boneById[state.activeBoneId]
                        ? state.activeBoneId : "")
         selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
+        if ((selectionMode === "vertex" || selectionMode === "edge"
+                || selectionMode === "face") && (!activeObjectData || isSkinned(activeObjectData)))
+            selectionMode = "object"
         var savedVerts = state.selectedVertices || []
-        if (selectionMode === "vertex" && activeObjectData
-                && !isSkinned(activeObjectData)) {
+        if (selectionMode === "vertex" && activeObjectData) {
             for (var v = 0; v < savedVerts.length; ++v) {
                 if (savedVerts[v] >= 0
                         && savedVerts[v] < activeObjectData.mesh.uniqueToVertices.length)
                     selectedVertices.push(savedVerts[v])
             }
         }
-        if (selectionMode === "vertex" && (!activeObjectData || isSkinned(activeObjectData)))
-            selectionMode = "object"
+        var savedEdges = state.selectedEdges || []
+        if (selectionMode === "edge" && activeObjectData) {
+            var edgeCount = Math.floor(activeObjectData.mesh.edges.length / 2)
+            for (var se = 0; se < savedEdges.length; ++se) {
+                if (savedEdges[se] >= 0 && savedEdges[se] < edgeCount)
+                    selectedEdges.push(savedEdges[se])
+            }
+        }
+        var savedFaces = state.selectedFaces || []
+        if (selectionMode === "face" && activeObjectData) {
+            var faceCount = activeObjectData.mesh.faces.length
+            for (var sf = 0; sf < savedFaces.length; ++sf) {
+                if (savedFaces[sf] >= 0 && savedFaces[sf] < faceCount)
+                    selectedFaces.push(savedFaces[sf])
+            }
+        }
 
         sceneName = state.sceneName || sceneName
         dirty = true
@@ -817,8 +975,13 @@ Item {
                     remaining.push(selectedObjectIds[s])
             }
             _setSelectedObjectIds(remaining)
-            if (selectionMode === "vertex" && !activeObjectData)
+            if ((selectionMode === "vertex" || selectionMode === "edge"
+                    || selectionMode === "face") && !activeObjectData) {
                 selectionMode = "object"
+                selectedVertices = []
+                selectedEdges = []
+                selectedFaces = []
+            }
             _refreshInteraction()
             selectionChanged()
         })
@@ -927,6 +1090,10 @@ Item {
             return !!activeBoneData
         if (selectionMode === "vertex")
             return !!activeEditableObject() && selectedVertices.length > 0
+        if (selectionMode === "edge")
+            return !!activeEditableObject() && selectedEdges.length > 0
+        if (selectionMode === "face")
+            return !!activeEditableObject() && selectedFaces.length > 0
         if (selectedObjectIds.length === 0)
             return false
         for (var i = 0; i < selectedObjectIds.length; ++i) {
@@ -943,6 +1110,12 @@ Item {
         if (selectionMode === "vertex")
             return activeEditableObject() && selectedVertices.length > 0
                    ? "" : qsTr("没有可编辑的顶点")
+        if (selectionMode === "edge")
+            return activeEditableObject() && selectedEdges.length > 0
+                   ? "" : qsTr("没有选中的边")
+        if (selectionMode === "face")
+            return activeEditableObject() && selectedFaces.length > 0
+                   ? "" : qsTr("没有选中的面")
         for (var i = 0; i < selectedObjectIds.length; ++i) {
             var object = objectById[selectedObjectIds[i]]
             if (object && object.locked)
@@ -987,6 +1160,10 @@ Item {
             _moveSelectedVertices(delta)
             return
         }
+        if (selectionMode === "edge" || selectionMode === "face") {
+            _moveSelectedComponents(delta)
+            return
+        }
         var moved = false
         for (var i = 0; i < selectedObjectIds.length; ++i) {
             var object = objectById[selectedObjectIds[i]]
@@ -1013,6 +1190,10 @@ Item {
             _rotateSelectedVertices(axis, degrees)
             return
         }
+        if (selectionMode === "edge" || selectionMode === "face") {
+            _rotateSelectedComponents(axis, degrees)
+            return
+        }
         var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
         for (var i = 0; i < selectedObjectIds.length; ++i) {
             var object = objectById[selectedObjectIds[i]]
@@ -1032,6 +1213,10 @@ Item {
             return
         if (selectionMode === "vertex") {
             _scaleSelectedVertices(factors)
+            return
+        }
+        if (selectionMode === "edge" || selectionMode === "face") {
+            _scaleSelectedComponents(factors)
             return
         }
         var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
@@ -1064,6 +1249,120 @@ Item {
             result.push(M.transformPoint(object.position, object.rotation, object.scale, local))
         }
         return result
+    }
+
+    function selectedComponentVertices() {
+        var object = activeObjectData
+        if (!object)
+            return []
+        if (selectionMode === "vertex")
+            return selectedVertices.slice()
+        var mesh = object.mesh
+        var seen = Object.create(null)
+        var result = []
+        function add(id) {
+            if (id >= 0 && !seen[id]) {
+                seen[id] = true
+                result.push(id)
+            }
+        }
+        if (selectionMode === "edge") {
+            for (var i = 0; i < selectedEdges.length; ++i) {
+                var e = selectedEdges[i] * 2
+                if (e + 1 < mesh.edges.length) {
+                    add(mesh.edges[e])
+                    add(mesh.edges[e + 1])
+                }
+            }
+        } else if (selectionMode === "face") {
+            for (var f = 0; f < selectedFaces.length; ++f) {
+                var face = mesh.faces[selectedFaces[f]]
+                if (!face)
+                    continue
+                for (var v = 0; v < face.length; ++v)
+                    add(face[v])
+            }
+        }
+        return result
+    }
+
+    function _selectedComponentWorldPoints() {
+        var object = activeObjectData
+        if (!object)
+            return []
+        var ids = selectedComponentVertices()
+        var result = []
+        for (var i = 0; i < ids.length; ++i) {
+            var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
+            result.push(M.transformPoint(object.position, object.rotation, object.scale, local))
+        }
+        return result
+    }
+
+    function _moveSelectedComponents(worldDelta) {
+        var object = activeEditableObject()
+        if (!object || (selectionMode !== "edge" && selectionMode !== "face"))
+            return
+        var ids = selectedComponentVertices()
+        if (ids.length === 0)
+            return
+        var qInv = M.quatConjugate(M.quatFromEuler(object.rotation))
+        var local = M.quatRotate(qInv, worldDelta)
+        local = [local[0] / object.scale[0], local[1] / object.scale[1],
+                 local[2] / object.scale[2]]
+        Mesh.moveUniqueVertices(object.mesh, ids, local)
+        _touchObject(object, "mesh")
+    }
+
+    function _rotateUniqueVertices(object, ids, axis, degrees) {
+        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
+        var qDelta = M.quatFromAxisAngle(axis, degrees)
+        var updates = []
+        for (var i = 0; i < ids.length; ++i) {
+            var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
+            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+            var offset = M.sub(world, pivot)
+            var rotated = M.add(pivot, M.quatRotate(qDelta, offset))
+            updates.push({ index: ids[i],
+                           position: M.inverseTransformPoint(object.position, object.rotation,
+                                                            object.scale, rotated) })
+        }
+        _writeUniquePositions(object, updates)
+    }
+
+    function _scaleUniqueVertices(object, ids, factors) {
+        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
+        var updates = []
+        for (var i = 0; i < ids.length; ++i) {
+            var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
+            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+            var offset = M.sub(world, pivot)
+            var scaled = M.add(pivot, [offset[0] * factors[0],
+                                       offset[1] * factors[1],
+                                       offset[2] * factors[2]])
+            updates.push({ index: ids[i],
+                           position: M.inverseTransformPoint(object.position, object.rotation,
+                                                            object.scale, scaled) })
+        }
+        _writeUniquePositions(object, updates)
+    }
+
+    function _rotateSelectedComponents(axis, degrees) {
+        var object = activeEditableObject()
+        if (!object || (selectionMode !== "edge" && selectionMode !== "face"))
+            return
+        var ids = selectedComponentVertices()
+        if (ids.length > 0)
+            _rotateUniqueVertices(object, ids, axis, degrees)
+    }
+
+    function _scaleSelectedComponents(factors) {
+        var object = activeEditableObject()
+        if (!object || (selectionMode !== "edge" && selectionMode !== "face"))
+            return
+        var ids = selectedComponentVertices()
+        if (ids.length > 0)
+            _scaleUniqueVertices(object, ids, factors)
     }
 
     function _writeUniquePositions(object, updates) {
@@ -1099,39 +1398,14 @@ Item {
         var object = activeEditableObject()
         if (!object || selectionMode !== "vertex" || selectedVertices.length === 0)
             return
-        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
-        var qDelta = M.quatFromAxisAngle(axis, degrees)
-        var updates = []
-        for (var i = 0; i < selectedVertices.length; ++i) {
-            var local = Mesh.uniqueVertexPosition(object.mesh, selectedVertices[i])
-            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
-            var offset = M.sub(world, pivot)
-            var rotated = M.add(pivot, M.quatRotate(qDelta, offset))
-            updates.push({ index: selectedVertices[i],
-                           position: M.inverseTransformPoint(object.position, object.rotation,
-                                                            object.scale, rotated) })
-        }
-        _writeUniquePositions(object, updates)
+        _rotateUniqueVertices(object, selectedVertices, axis, degrees)
     }
 
     function _scaleSelectedVertices(factors) {
         var object = activeEditableObject()
         if (!object || selectionMode !== "vertex" || selectedVertices.length === 0)
             return
-        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
-        var updates = []
-        for (var i = 0; i < selectedVertices.length; ++i) {
-            var local = Mesh.uniqueVertexPosition(object.mesh, selectedVertices[i])
-            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
-            var offset = M.sub(world, pivot)
-            var scaled = M.add(pivot, [offset[0] * factors[0],
-                                       offset[1] * factors[1],
-                                       offset[2] * factors[2]])
-            updates.push({ index: selectedVertices[i],
-                           position: M.inverseTransformPoint(object.position, object.rotation,
-                                                            object.scale, scaled) })
-        }
-        _writeUniquePositions(object, updates)
+        _scaleUniqueVertices(object, selectedVertices, factors)
     }
 
     function moveObjectVertices(objectId, indices, worldDelta) {
@@ -1149,6 +1423,290 @@ Item {
             _touchObject(object, "mesh")
         })
         return true
+    }
+
+    // -----------------------------------------------------------------
+    // Topology operations
+
+    function _selectedEdgePairs() {
+        var object = activeObjectData
+        var result = []
+        if (!object)
+            return result
+        var mesh = object.mesh
+        for (var i = 0; i < selectedEdges.length; ++i) {
+            var at = selectedEdges[i] * 2
+            if (at + 1 < mesh.edges.length)
+                result.push([mesh.edges[at], mesh.edges[at + 1]])
+        }
+        return result
+    }
+
+    function _extrudeDistance(object) {
+        if (!object)
+            return 0.2
+        var b = object.mesh.bounds
+        var dx = b.max[0] - b.min[0]
+        var dy = b.max[1] - b.min[1]
+        var dz = b.max[2] - b.min[2]
+        return M.clamp(Math.sqrt(dx * dx + dy * dy + dz * dz) * 0.06, 0.02, 0.6)
+    }
+
+    function _componentOperationReady(mode, count, label) {
+        if (!activeObjectData) {
+            notify(qsTr("请先选择一个网格对象"), "info")
+            return false
+        }
+        if (!activeEditableObject()) {
+            notify(qsTr("该对象已锁定或已蒙皮，无法进行拓扑编辑"), "warning")
+            return false
+        }
+        if (selectionMode !== mode) {
+            notify(qsTr("请先切换到%1模式").arg(label), "info")
+            return false
+        }
+        if (count === 0) {
+            notify(qsTr("请先选择%1").arg(label), "info")
+            return false
+        }
+        return true
+    }
+
+    function splitSelectedEdges() {
+        if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var pairs = _selectedEdgePairs()
+        var result = null
+        performEdit(qsTr("拆分边并添加顶点"), function() {
+            result = Mesh.splitEdges(mesh, pairs)
+            if (!result)
+                return
+            selectedVertices = result.newVertices.slice()
+            selectedEdges = []
+            selectedFaces = []
+            selectionMode = "vertex"
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法拆分选中的边"), "warning")
+            return false
+        }
+        notify(qsTr("已添加 %1 个顶点").arg(result.newVertices.length), "success")
+        return true
+    }
+
+    function mergeSelectedVertices() {
+        if (!_componentOperationReady("vertex", selectedVertices.length, qsTr("顶点")))
+            return false
+        if (selectedVertices.length < 2) {
+            notify(qsTr("合并至少需要选择两个顶点"), "info")
+            return false
+        }
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var result = null
+        performEdit(qsTr("合并顶点"), function() {
+            result = Mesh.mergeVertices(mesh, selectedVertices)
+            if (!result)
+                return
+            selectedVertices = result.target >= 0 ? [result.target] : []
+            selectedEdges = []
+            selectedFaces = []
+            selectionMode = "vertex"
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("合并失败：顶点所属的面会全部退化"), "warning")
+            return false
+        }
+        notify(qsTr("已合并 %1 个顶点").arg(result.mergedVertices), "success")
+        return true
+    }
+
+    function deleteSelectedVertices() {
+        if (!_componentOperationReady("vertex", selectedVertices.length, qsTr("顶点")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var count = selectedVertices.length
+        var result = null
+        performEdit(qsTr("删除顶点"), function() {
+            result = Mesh.deleteVertices(mesh, selectedVertices)
+            if (!result)
+                return
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法删除选中的顶点"), "warning")
+            return false
+        }
+        notify(qsTr("已删除 %1 个顶点和 %2 个面").arg(count).arg(result.removedFaces),
+               "success")
+        return true
+    }
+
+    function deleteSelectedFaces() {
+        if (!_componentOperationReady("face", selectedFaces.length, qsTr("面")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var result = null
+        performEdit(qsTr("删除面"), function() {
+            result = Mesh.deleteFaces(mesh, selectedFaces)
+            if (!result)
+                return
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法删除选中的面"), "warning")
+            return false
+        }
+        notify(qsTr("已删除 %1 个面").arg(result.removedFaces), "success")
+        return true
+    }
+
+    function deleteSelectedEdges() {
+        if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var pairs = _selectedEdgePairs()
+        var result = null
+        performEdit(qsTr("删除边及相邻面"), function() {
+            result = Mesh.deleteEdges(mesh, pairs)
+            if (!result)
+                return
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法删除选中的边"), "warning")
+            return false
+        }
+        notify(qsTr("已删除 %1 个面").arg(result.removedFaces), "success")
+        return true
+    }
+
+    function extrudeSelectedEdges(customDistance) {
+        if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var pairs = _selectedEdgePairs()
+        var distance = customDistance && customDistance > 0
+                       ? customDistance : _extrudeDistance(object)
+        var result = null
+        performEdit(qsTr("挤出边"), function() {
+            result = Mesh.extrudeEdges(mesh, pairs, distance)
+            if (!result)
+                return
+            selectedEdges = result.newEdges.slice()
+            selectedVertices = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法挤出选中的边"), "warning")
+            return false
+        }
+        notify(qsTr("已挤出 %1 条边").arg(result.newEdges.length), "success")
+        return true
+    }
+
+    function extrudeSelectedFaces(customDistance) {
+        if (!_componentOperationReady("face", selectedFaces.length, qsTr("面")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var distance = customDistance && customDistance > 0
+                       ? customDistance : _extrudeDistance(object)
+        var result = null
+        performEdit(qsTr("挤出面"), function() {
+            result = Mesh.extrudeFaces(mesh, selectedFaces, distance)
+            if (!result)
+                return
+            selectedFaces = result.newFaces.slice()
+            selectedVertices = []
+            selectedEdges = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法挤出选中的面"), "warning")
+            return false
+        }
+        notify(qsTr("已挤出 %1 个面").arg(result.newFaces.length), "success")
+        return true
+    }
+
+    function extrudeSelectedComponents() {
+        if (selectionMode === "edge")
+            return extrudeSelectedEdges()
+        if (selectionMode === "face")
+            return extrudeSelectedFaces()
+        notify(qsTr("请切换到边或面模式后再挤出"), "info")
+        return false
+    }
+
+    function loopCutSelectedEdge() {
+        if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
+            return false
+        var object = activeEditableObject()
+        var mesh = object.mesh
+        var pairs = _selectedEdgePairs()
+        if (pairs.length === 0)
+            return false
+        var result = null
+        performEdit(qsTr("环切"), function() {
+            result = Mesh.loopCut(mesh, pairs[0], 0.5)
+            if (!result)
+                return
+            selectedEdges = result.selectedEdges.slice()
+            selectedVertices = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("该边方向的切面没有穿过网格，请换一条边"), "warning")
+            return false
+        }
+        notify(qsTr("已添加环切边 %1 条").arg(result.selectedEdges.length), "success")
+        return true
+    }
+
+    function deleteSelectedComponents() {
+        if (selectionMode === "vertex")
+            return deleteSelectedVertices()
+        if (selectionMode === "edge")
+            return deleteSelectedEdges()
+        if (selectionMode === "face")
+            return deleteSelectedFaces()
+        return false
     }
 
     function _refreshVertexOverlay() {
@@ -1514,6 +2072,15 @@ Item {
                 pivot = M.mul(pivot, 1 / points.length)
                 visible = points.length > 0
             }
+        } else if (selectionMode === "edge" || selectionMode === "face") {
+            if (activeObjectData) {
+                var componentPoints = _selectedComponentWorldPoints()
+                for (var c = 0; c < componentPoints.length; ++c)
+                    pivot = M.add(pivot, componentPoints[c])
+                if (componentPoints.length > 0)
+                    pivot = M.mul(pivot, 1 / componentPoints.length)
+                visible = componentPoints.length > 0
+            }
         } else if (activeObjectData) {
             pivot = activeObjectData.position.slice()
             visible = true
@@ -1607,8 +2174,24 @@ Item {
             }
             return points
         }
-        if (selectionMode === "vertex") {
+        if (selectionMode === "vertex")
             return _selectedVertexWorldPoints()
+        if (selectionMode === "edge" || selectionMode === "face") {
+            var selectedComponentPoints = _selectedComponentWorldPoints()
+            if (selectedComponentPoints.length > 0)
+                return selectedComponentPoints
+            for (var a = 0; a < objects.length; ++a) {
+                if (objects[a].id === activeObjectId) {
+                    var corners2 = Mesh.boundsCorners(objects[a].mesh.bounds)
+                    var boundsPoints = []
+                    for (var cc = 0; cc < corners2.length; ++cc)
+                        boundsPoints.push(M.transformPoint(objects[a].position,
+                                                           objects[a].rotation,
+                                                           objects[a].scale, corners2[cc]))
+                    return boundsPoints
+                }
+            }
+            return []
         }
         var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
         for (var i = 0; i < source.length; ++i) {
@@ -1839,6 +2422,8 @@ Item {
         redoStack = []
         transactionActive = false
         selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
         selectionMode = "object"
         _setActiveBone("")
         var savedSelection = data.selection && data.selection.objects
@@ -1897,6 +2482,8 @@ Item {
         boneById = ({})
         selectedObjectIds = []
         selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
         selectionMode = "object"
         _setActiveObject("")
         _setActiveBone("")
@@ -2129,7 +2716,9 @@ Item {
                 activeObjectId: activeObjectId,
                 activeBoneId: activeBoneId,
                 mode: selectionMode,
-                vertices: selectedVertices.slice()
+                vertices: selectedVertices.slice(),
+                edges: selectedEdges.slice(),
+                faces: selectedFaces.slice()
             },
             camera: {
                 target: [cameraTarget.x, cameraTarget.y, cameraTarget.z],

@@ -5,7 +5,7 @@ Item {
     id: root
     property string label: ""
     property var values: [0, 0, 0]
-    property int decimals: 2
+    property int decimals: 3
     property real step: 0.05
     property real minimum: -1e9
     property real maximum: 1e9

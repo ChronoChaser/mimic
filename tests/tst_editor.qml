@@ -138,6 +138,123 @@ Item {
             compare(payload.name, "SavedAs")
         }
 
+        function test_topologyFaceExtrudeUndo() {
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("face")
+            compare(editor.selectionMode, "face")
+            var mesh = editor.objectById["obj-1"].mesh
+            var group = []
+            for (var gi = 0; gi < mesh.faces.length; ++gi) {
+                var candidate = Mesh.coplanarFaceGroup(mesh, gi)
+                if (candidate.length > group.length)
+                    group = candidate
+            }
+            verify(group.length > 1)
+            editor.selectFaces(group, false, false)
+            compare(editor.selectedFaces.length, group.length)
+            var beforeFaces = mesh.faces.length
+            verify(editor.extrudeSelectedFaces())
+            verify(editor.objectById["obj-1"].mesh.faces.length > beforeFaces)
+            verify(editor.selectedFaces.length > 0)
+            var extrudedFaces = editor.objectById["obj-1"].mesh.faces.length
+            editor.undo()
+            compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces)
+            compare(editor.selectionMode, "face")
+            editor.redo()
+            compare(editor.objectById["obj-1"].mesh.faces.length, extrudedFaces)
+        }
+
+        function test_topologySerializationRoundTrip() {
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("face")
+            var mesh = editor.objectById["obj-1"].mesh
+            var group = []
+            for (var gi = 0; gi < mesh.faces.length; ++gi) {
+                var candidate = Mesh.coplanarFaceGroup(mesh, gi)
+                if (candidate.length > group.length)
+                    group = candidate
+            }
+            verify(group.length > 0)
+            editor.selectFaces(group, false, false)
+            verify(editor.extrudeSelectedFaces())
+            var expectedFaces = editor.objectById["obj-1"].mesh.faces.length
+            var expectedVerts = editor.objectById["obj-1"].mesh.uniquePositions.length / 3
+            var text = editor.serializeScene()
+            verify(editor.loadScene(text, "/tmp/mimic-topology.mimic"))
+            compare(editor.objectById["obj-1"].mesh.faces.length, expectedFaces)
+            compare(editor.objectById["obj-1"].mesh.uniquePositions.length / 3, expectedVerts)
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("face")
+            editor.selectFaces([0], false, false)
+            verify(editor.extrudeSelectedFaces())
+        }
+
+        function test_topologySplitEdgeAndMerge() {
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("edge")
+            var mesh = editor.objectById["obj-1"].mesh
+            var beforeVerts = mesh.uniquePositions.length / 3
+            editor.selectEdge(0, false, false)
+            verify(editor.splitSelectedEdges())
+            compare(editor.selectionMode, "vertex")
+            compare(editor.selectedVertices.length, 1)
+            verify(editor.objectById["obj-1"].mesh.uniquePositions.length / 3
+                   > beforeVerts)
+            // Merge two vertices that survive the split.
+            editor.setSelectionMode("vertex")
+            editor.selectedVertices = [0, 1]
+            verify(editor.mergeSelectedVertices())
+            compare(editor.selectedVertices.length, 1)
+        }
+
+        function test_componentGizmoTransform() {
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("face")
+            var mesh = editor.objectById["obj-1"].mesh
+            var group = []
+            for (var gi = 0; gi < mesh.faces.length; ++gi) {
+                var candidate = Mesh.coplanarFaceGroup(mesh, gi)
+                if (candidate.length > group.length)
+                    group = candidate
+            }
+            editor.selectFaces(group, false, false)
+            verify(editor.canTransformSelection())
+            var beforeY = editor.gizmoPivot.y
+            editor.translateSelection([0, 0.25, 0])
+            verify(editor.gizmoPivot.y > beforeY + 0.2)
+            editor.undo()
+            editor.setSelectionMode("edge")
+            var beforeVerts = editor.objectById["obj-1"].mesh.uniquePositions.length / 3
+            editor.selectEdge(2, false, false)
+            verify(editor.canTransformSelection())
+            editor.translateSelection([0.1, 0, 0])
+            compare(editor.objectById["obj-1"].mesh.uniquePositions.length / 3, beforeVerts)
+            editor.undo()
+        }
+
+        function test_topologyLoopCut() {
+            editor.selectObject("obj-1", false, false)
+            editor.setSelectionMode("edge")
+            var mesh = editor.objectById["obj-1"].mesh
+            var cutEdge = -1
+            for (var i = 0; i < mesh.edges.length; i += 2) {
+                var a = mesh.edges[i], b = mesh.edges[i + 1]
+                var p = mesh.uniquePositions
+                if (Math.abs(p[a * 3] - p[b * 3]) < 0.0001
+                        && Math.abs(p[a * 3 + 2] - p[b * 3 + 2]) < 0.0001
+                        && Math.abs(p[a * 3 + 1] - p[b * 3 + 1]) > 0.05) {
+                    cutEdge = i / 2
+                    break
+                }
+            }
+            verify(cutEdge >= 0)
+            var beforeFaces = mesh.faces.length
+            editor.selectEdge(cutEdge, false, false)
+            verify(editor.loopCutSelectedEdge())
+            verify(editor.objectById["obj-1"].mesh.faces.length > beforeFaces)
+            verify(editor.selectedEdges.length > 0)
+        }
+
         function test_vertexModeSelection() {
             editor.selectObject("obj-1", false, false)
             editor.setSelectionMode("vertex")

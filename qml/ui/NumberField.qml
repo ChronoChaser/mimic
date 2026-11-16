@@ -13,7 +13,7 @@ Item {
     property real step: 0.01
     property real minimum: -1e9
     property real maximum: 1e9
-    property int decimals: 2
+    property int decimals: 3
     property color borderColor: Ui.borderSoft
     property color focusColor: Ui.accent
     signal edited(real value)

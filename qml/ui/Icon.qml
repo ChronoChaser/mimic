@@ -207,6 +207,18 @@ Item {
                 circle(6.9, 19.4, 1.5, true)
                 circle(12.1, 11.8, 1.35, true)
                 break
+            case "edge":
+                path([5.2, 17.8, 18.8, 6.2])
+                circle(5.2, 17.8, 2.3, true)
+                circle(18.8, 6.2, 2.3, true)
+                break
+            case "face":
+                ctx.globalAlpha = 0.18
+                path([5, 7.2, 18.8, 4.6, 19.5, 17.2, 6.2, 19.6], true)
+                ctx.fill()
+                ctx.globalAlpha = 1
+                path([5, 7.2, 18.8, 4.6, 19.5, 17.2, 6.2, 19.6], true)
+                break
             case "bone":
                 circle(6.2, 6.2, 2.6, false)
                 circle(17.4, 18.1, 2.6, false)
@@ -240,6 +252,23 @@ Item {
                 line(20, 16.3, 12, 20.8)
                 line(4, 7.4, 20, 16.3)
                 line(20, 7.4, 4, 16.3)
+                break
+            case "merge":
+                path([4.2, 7.5, 8.7, 12, 4.2, 16.5])
+                path([19.8, 7.5, 15.3, 12, 19.8, 16.5])
+                dot(12, 12, 1.6)
+                break
+            case "extrude":
+                path([4.2, 13.2, 11.4, 9.4, 19.8, 13.2, 11.4, 17], true)
+                line(12, 10.5, 12, 3.8)
+                path([8.9, 6.9, 12, 3.8, 15.1, 6.9])
+                break
+            case "loopCut":
+                ellipse(12, 12, 8.6, 5.2, 0.38, 0, Math.PI * 2)
+                ctx.stroke()
+                line(4.5, 11.6, 19.5, 15.3)
+                dot(4.5, 11.6, 1.2)
+                dot(19.5, 15.3, 1.2)
                 break
             case "plus":
                 line(12, 5, 12, 19)

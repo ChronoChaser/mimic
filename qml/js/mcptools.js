@@ -118,7 +118,7 @@ function definitions() {
                 type: "object",
                 properties: {
                     ids: { type: "array", items: { type: "string" } },
-                    mode: { type: "string", enum: ["object", "vertex", "bone"] }
+                    mode: { type: "string", enum: ["object", "vertex", "edge", "face", "bone"] }
                 },
                 required: ["ids"],
                 additionalProperties: false
@@ -137,6 +137,114 @@ function definitions() {
                              description: "World-space [x, y, z] translation in metres." }
                 },
                 required: ["objectId", "vertexIndices", "delta"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "split_edges",
+            title: "Split edges to add vertices",
+            description: "Add a welded midpoint vertex on each supplied edge, splitting adjacent triangles. Edge pairs use welded vertex indices from get_mesh(includeEdges=true). The editor switches to vertex mode and selects the new vertices.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    edges: { type: "array", minItems: 1,
+                             items: { type: "array", items: { type: "integer" },
+                                      minItems: 2, maxItems: 2 } }
+                },
+                required: ["objectId", "edges"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "merge_vertices",
+            title: "Merge vertices",
+            description: "Merge two or more welded vertices into their average position, collapsing incident faces that become degenerate. The object must not be locked or skinned.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    vertexIndices: { type: "array", items: { type: "integer" }, minItems: 2 }
+                },
+                required: ["objectId", "vertexIndices"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "delete_vertices",
+            title: "Delete vertices",
+            description: "Delete welded vertices and all faces that use them. Destructive. The object remains in vertex mode.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    vertexIndices: { type: "array", items: { type: "integer" }, minItems: 1 }
+                },
+                required: ["objectId", "vertexIndices"],
+                additionalProperties: false
+            },
+            annotations: { destructiveHint: true }
+        },
+        {
+            name: "delete_faces",
+            title: "Delete triangle faces",
+            description: "Delete triangle faces by index from get_mesh.faces. Destructive. The object remains in face mode.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    faceIndices: { type: "array", items: { type: "integer" }, minItems: 1 }
+                },
+                required: ["objectId", "faceIndices"],
+                additionalProperties: false
+            },
+            annotations: { destructiveHint: true }
+        },
+        {
+            name: "loop_cut",
+            title: "Planar edge loop cut",
+            description: "Cut the mesh with a plane through the midpoint of the supplied edge, using the edge direction as the plane normal. Edge pairs are welded vertex indices. New cut edges become selected in edge mode.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    edge: { type: "array", items: { type: "integer" },
+                            minItems: 2, maxItems: 2 }
+                },
+                required: ["objectId", "edge"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "extrude_faces",
+            title: "Extrude triangle faces",
+            description: "Extrude one or more triangle faces along their averaged normal, creating side walls and removing the original faces. Face indices come from get_mesh.faces. New top faces are selected.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    faceIndices: { type: "array", items: { type: "integer" }, minItems: 1 },
+                    distance: { type: "number", exclusiveMinimum: 0,
+                                description: "Local-space extrusion distance. Defaults to 6% of the object's diagonal." }
+                },
+                required: ["objectId", "faceIndices"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "extrude_edges",
+            title: "Extrude edges",
+            description: "Extrude one or more welded edges along the averaged adjacent-face normal, adding a ribbon of triangles. Edge pairs use welded vertex indices. New edges are selected.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    edges: { type: "array", minItems: 1,
+                             items: { type: "array", items: { type: "integer" },
+                                      minItems: 2, maxItems: 2 } },
+                    distance: { type: "number", exclusiveMinimum: 0 }
+                },
+                required: ["objectId", "edges"],
                 additionalProperties: false
             }
         },
@@ -265,6 +373,13 @@ function call(editor, name, args) {
         case "set_material": return setMaterial(editor, args)
         case "select_objects": return selectObjects(editor, args)
         case "move_vertices": return moveVertices(editor, args)
+        case "split_edges": return splitEdgesTool(editor, args)
+        case "merge_vertices": return mergeVerticesTool(editor, args)
+        case "delete_vertices": return deleteVerticesTool(editor, args)
+        case "delete_faces": return deleteFacesTool(editor, args)
+        case "loop_cut": return loopCutTool(editor, args)
+        case "extrude_faces": return extrudeFacesTool(editor, args)
+        case "extrude_edges": return extrudeEdgesTool(editor, args)
         case "create_bone": return createBone(editor, args)
         case "set_bone_transform": return setBoneTransform(editor, args)
         case "delete_bone": return deleteBone(editor, args)
@@ -400,6 +515,10 @@ function getMesh(editor, args) {
         returnedVertexCount: limit,
         truncated: limit < total,
         vertices: vertices,
+        // Logical faces/triangles are the editable topology. `triangles`
+        // remains the render triangle list for compatibility.
+        faces: mesh.faces.map(function(face) { return face.slice() }),
+        faceCount: mesh.faces.length,
         triangles: Array.prototype.slice.call(mesh.indices),
         bounds: {
             min: mesh.bounds.min.slice(),
@@ -409,13 +528,200 @@ function getMesh(editor, args) {
               ? { bound: true, bones: object.skin.boneIds.slice() }
               : { bound: false, bones: [] }
     }
-    if (args.includeEdges === true) {
+    if (args.includeEdges !== false) {
         var edges = []
         for (var e = 0; e < mesh.edges.length; ++e)
             edges.push(mesh.edges[e])
         data.edges = edges
+        data.edgeCount = edges.length / 2
     }
     return success(data)
+}
+
+// ---------------------------------------------------------------------------
+// Topology edits
+//
+// Topology tools take explicit object-local indices so agents can drive them
+// without relying on the user's current component selection.
+
+function _integerList(values, label, minimum) {
+    if (!values || values.length < (minimum || 1))
+        throw new Error(label + " needs at least " + (minimum || 1) + " values")
+    var result = []
+    for (var i = 0; i < values.length; ++i) {
+        var n = Number(values[i])
+        if (!isFinite(n) || Math.round(n) !== n)
+            throw new Error(label + " contains a non-integer: " + values[i])
+        result.push(n)
+    }
+    return result
+}
+
+function _findEdgeIndex(mesh, pair) {
+    if (!pair || pair.length !== 2)
+        throw new Error("edge must be a pair of welded vertex indices")
+    var a = Number(pair[0])
+    var b = Number(pair[1])
+    for (var i = 0; i < mesh.edges.length; i += 2) {
+        if ((mesh.edges[i] === a && mesh.edges[i + 1] === b)
+                || (mesh.edges[i] === b && mesh.edges[i + 1] === a))
+            return i / 2
+    }
+    throw new Error("edge (" + a + ", " + b + ") does not exist on this mesh")
+}
+
+function _topologyObject(editor, id, mode) {
+    var object = requireObject(editor, id)
+    if (object.locked)
+        throw new Error("Object is locked: " + object.name)
+    if (object.skin && object.skin.enabled)
+        throw new Error("Object is skinned; unbind it before topology editing")
+    editor.selectObject(object.id, false, false)
+    editor.setSelectionMode(mode)
+    if (editor.selectionMode !== mode)
+        throw new Error("Could not switch to " + mode + " mode")
+    return object
+}
+
+function _topologySummary(editor, object, extras) {
+    var data = {
+        objectId: object.id,
+        name: object.name,
+        vertexCount: object.mesh.uniqueToVertices.length,
+        edgeCount: object.mesh.edges.length / 2,
+        faceCount: object.mesh.faces.length,
+        triangleCount: object.mesh.triangleCount,
+        selection: {
+            mode: editor.selectionMode,
+            vertices: editor.selectedVertices.slice(),
+            edges: editor.selectedEdges.slice(),
+            faces: editor.selectedFaces.slice()
+        }
+    }
+    if (extras) {
+        for (var key in extras)
+            data[key] = extras[key]
+    }
+    return data
+}
+
+function splitEdgesTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "edge")
+    var mesh = object.mesh
+    if (!args.edges || args.edges.length === 0)
+        throw new Error("edges must contain at least one edge pair")
+    var indices = []
+    for (var i = 0; i < args.edges.length; ++i) {
+        var index = _findEdgeIndex(mesh, args.edges[i])
+        if (indices.indexOf(index) < 0)
+            indices.push(index)
+    }
+    editor.selectedEdges = indices
+    if (!editor.splitSelectedEdges())
+        throw new Error("Edge split failed")
+    var data = _topologySummary(editor, object, {
+        addedVertices: editor.selectedVertices.slice()
+    })
+    return success(data, "Split " + indices.length + " edge(s); selected "
+                   + editor.selectedVertices.length + " new vertex/vertices.")
+}
+
+function mergeVerticesTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "vertex")
+    var mesh = object.mesh
+    var ids = _integerList(args.vertexIndices, "vertexIndices", 2)
+    for (var i = 0; i < ids.length; ++i) {
+        if (ids[i] < 0 || ids[i] >= mesh.uniqueToVertices.length)
+            throw new Error("Invalid welded vertex index: " + ids[i])
+    }
+    editor.selectedVertices = ids
+    if (!editor.mergeSelectedVertices())
+        throw new Error("Vertex merge failed")
+    return success(_topologySummary(editor, object),
+                   "Merged vertices; selected vertex " + editor.selectedVertices[0] + ".")
+}
+
+function deleteVerticesTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "vertex")
+    var mesh = object.mesh
+    var ids = _integerList(args.vertexIndices, "vertexIndices", 1)
+    var beforeFaces = mesh.faces.length
+    for (var i = 0; i < ids.length; ++i) {
+        if (ids[i] < 0 || ids[i] >= mesh.uniqueToVertices.length)
+            throw new Error("Invalid welded vertex index: " + ids[i])
+    }
+    editor.selectedVertices = ids
+    if (!editor.deleteSelectedVertices())
+        throw new Error("Vertex deletion failed")
+    var summary = _topologySummary(editor, object, {
+        removedFaces: beforeFaces - object.mesh.faces.length
+    })
+    return success(summary, "Deleted " + ids.length + " vertex/vertices.")
+}
+
+function deleteFacesTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "face")
+    var mesh = object.mesh
+    var ids = _integerList(args.faceIndices, "faceIndices", 1)
+    var beforeFaces = mesh.faces.length
+    for (var i = 0; i < ids.length; ++i) {
+        if (ids[i] < 0 || ids[i] >= mesh.faces.length)
+            throw new Error("Invalid face index: " + ids[i])
+    }
+    editor.selectedFaces = ids
+    if (!editor.deleteSelectedFaces())
+        throw new Error("Face deletion failed")
+    return success(_topologySummary(editor, object, {
+        removedFaces: beforeFaces - object.mesh.faces.length
+    }), "Deleted " + ids.length + " face(s).")
+}
+
+function loopCutTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "edge")
+    var index = _findEdgeIndex(object.mesh, args.edge)
+    editor.selectedEdges = [index]
+    if (!editor.loopCutSelectedEdge())
+        throw new Error("Loop cut failed")
+    return success(_topologySummary(editor, object),
+                   "Loop cut created/selected " + editor.selectedEdges.length
+                   + " edge(s).")
+}
+
+function extrudeFacesTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "face")
+    var mesh = object.mesh
+    var ids = _integerList(args.faceIndices, "faceIndices", 1)
+    for (var i = 0; i < ids.length; ++i) {
+        if (ids[i] < 0 || ids[i] >= mesh.faces.length)
+            throw new Error("Invalid face index: " + ids[i])
+    }
+    var distance = args.distance === undefined ? undefined
+                   : requireNumber(args.distance, "distance", 0.000001, 1000)
+    editor.selectedFaces = ids
+    if (!editor.extrudeSelectedFaces(distance))
+        throw new Error("Face extrusion failed")
+    return success(_topologySummary(editor, object),
+                   "Extruded " + ids.length + " face(s).")
+}
+
+function extrudeEdgesTool(editor, args) {
+    var object = _topologyObject(editor, args.objectId, "edge")
+    var mesh = object.mesh
+    if (!args.edges || args.edges.length === 0)
+        throw new Error("edges must contain at least one edge pair")
+    var indices = []
+    for (var i = 0; i < args.edges.length; ++i) {
+        var index = _findEdgeIndex(mesh, args.edges[i])
+        if (indices.indexOf(index) < 0)
+            indices.push(index)
+    }
+    var distance = args.distance === undefined ? undefined
+                   : requireNumber(args.distance, "distance", 0.000001, 1000)
+    editor.selectedEdges = indices
+    if (!editor.extrudeSelectedEdges(distance))
+        throw new Error("Edge extrusion failed")
+    return success(_topologySummary(editor, object),
+                   "Extruded " + indices.length + " edge(s).")
 }
 
 // ---------------------------------------------------------------------------
@@ -530,8 +836,9 @@ function selectObjects(editor, args) {
     }
     editor.selectObjects(existing)
     if (args.mode) {
-        if (args.mode !== "object" && args.mode !== "vertex" && args.mode !== "bone")
-            throw new Error("mode must be object, vertex or bone")
+        if (args.mode !== "object" && args.mode !== "vertex"
+                && args.mode !== "edge" && args.mode !== "face" && args.mode !== "bone")
+            throw new Error("mode must be object, vertex, edge, face or bone")
         editor.setSelectionMode(args.mode)
     }
     return success({

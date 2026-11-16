@@ -65,7 +65,7 @@ Column {
         value: root.editor ? root.editor.exposure : 1
         from: 0.25
         to: 2
-        valueText: "×" + (root.editor ? root.editor.exposure.toFixed(2) : "1.00")
+        valueText: "×" + (root.editor ? root.editor.exposure.toFixed(3) : "1.00")
         onEdited: function(value) { root.editor.exposure = value }
     }
 
@@ -75,7 +75,7 @@ Column {
         value: root.editor ? root.editor.keyLightIntensity : 1.25
         from: 0
         to: 2.5
-        valueText: (root.editor ? root.editor.keyLightIntensity.toFixed(2) : "1.25")
+        valueText: (root.editor ? root.editor.keyLightIntensity.toFixed(3) : "1.25")
         onEdited: function(value) { root.editor.keyLightIntensity = value }
     }
 

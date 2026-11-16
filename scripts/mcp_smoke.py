@@ -107,7 +107,7 @@ def check_health(url: str) -> None:
     require(health.get("tools", 0) >= 15, "MCP server exposes too few tools")
 
 
-def run_smoke(url: str) -> int:
+def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     check_health(url)
 
     initialized = rpc(url, "initialize", {
@@ -125,12 +125,17 @@ def run_smoke(url: str) -> int:
         "set_transform", "set_material", "select_objects", "move_vertices",
         "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
+        "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
+        "loop_cut", "extrude_faces", "extrude_edges",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
     require(isinstance(scene.get("bones"), list), "scene has no bone list")
+    if expect_blank_start:
+        require(scene["objects"] == [], "a fresh Mimic instance should start blank")
+        require(scene["bones"] == [], "a fresh Mimic instance should have no joints")
 
     created = call_tool(url, "create_primitive", {
         "kind": "box",
@@ -167,6 +172,8 @@ def run_smoke(url: str) -> int:
     require(len(mesh["vertices"]) == mesh["returnedVertexCount"] * 3,
             "mesh vertex buffer length mismatch")
     require("edges" in mesh, "edges were not returned")
+    require("faces" in mesh and len(mesh["faces"]) > 0, "faces were not returned")
+    require(mesh["faceCount"] == len(mesh["faces"]), "face count mismatch")
 
     before = mesh["vertices"][:3]
     moved = call_tool(url, "move_vertices", {
@@ -197,6 +204,67 @@ def run_smoke(url: str) -> int:
     bound = call_tool(url, "bind_skin", {"objectIds": [cube_id]})
     require(bound["objects"][0]["skin"]["bound"] is True, "skin was not bound")
     call_tool(url, "unbind_skin", {"objectIds": [cube_id]})
+
+    # Topology tools -----------------------------------------------------
+    mesh = call_tool(url, "get_mesh", {"objectId": cube_id, "includeEdges": True})
+    base_face_count = mesh["faceCount"]
+    base_vertex_count = mesh["vertexCount"]
+    base_edge_pair = mesh["edges"][:2]
+
+    extruded = call_tool(url, "extrude_faces", {
+        "objectId": cube_id, "faceIndices": [0], "distance": 0.1,
+    })
+    require(extruded["faceCount"] > base_face_count, "extrude_faces added no faces")
+    call_tool(url, "undo")
+    restored = call_tool(url, "get_mesh", {"objectId": cube_id})
+    require(restored["faceCount"] == base_face_count,
+            "undo did not restore face topology")
+
+    split = call_tool(url, "split_edges", {
+        "objectId": cube_id, "edges": [base_edge_pair],
+    })
+    require(split["vertexCount"] == base_vertex_count + 1,
+            "split_edges did not add exactly one vertex")
+    require(split["selection"]["mode"] == "vertex", "split_edges did not enter vertex mode")
+    require(len(split["selection"]["vertices"]) == 1, "split_edges did not select its vertex")
+    call_tool(url, "undo")
+    restored = call_tool(url, "get_mesh", {"objectId": cube_id})
+    require(restored["vertexCount"] == base_vertex_count,
+            "undo did not restore split topology")
+
+    merged = call_tool(url, "merge_vertices", {
+        "objectId": cube_id, "vertexIndices": [0, 1],
+    })
+    require(merged["vertexCount"] < base_vertex_count, "merge_vertices did not reduce vertices")
+    call_tool(url, "undo")
+
+    cut = call_tool(url, "loop_cut", {
+        "objectId": cube_id, "edge": base_edge_pair,
+    })
+    require(cut["faceCount"] > base_face_count, "loop_cut added no faces")
+    require(len(cut["selection"]["edges"]) > 0, "loop_cut selected no edges")
+    call_tool(url, "undo")
+
+    edge_extruded = call_tool(url, "extrude_edges", {
+        "objectId": cube_id, "edges": [base_edge_pair], "distance": 0.1,
+    })
+    require(edge_extruded["faceCount"] > base_face_count,
+            "extrude_edges added no faces")
+    call_tool(url, "undo")
+
+    deleted = call_tool(url, "delete_vertices", {
+        "objectId": cube_id, "vertexIndices": [0],
+    })
+    require(deleted["vertexCount"] == base_vertex_count - 1,
+            "delete_vertices did not remove one vertex")
+    call_tool(url, "undo")
+
+    removed_faces = call_tool(url, "delete_faces", {
+        "objectId": cube_id, "faceIndices": [0],
+    })
+    require(removed_faces["faceCount"] < base_face_count,
+            "delete_faces did not remove a face")
+    call_tool(url, "undo")
 
     call_tool(url, "set_camera", {
         "target": [1, 1, 0], "yaw": 25, "pitch": 12, "distance": 7, "fov": 40,
@@ -235,6 +303,7 @@ def run_smoke(url: str) -> int:
     print(f"  endpoint: {url}")
     print(f"  tools:    {len(tool_names)}")
     print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
+    print("  topology (split/merge/delete/loop cut/extrude): OK")
     return 0
 
 
@@ -270,7 +339,7 @@ def main() -> int:
             wait_for_health(url, process, log_path)
         else:
             url = args.url
-        return run_smoke(url)
+        return run_smoke(url, expect_blank_start=process is not None)
     finally:
         if log_file is not None:
             log_file.close()

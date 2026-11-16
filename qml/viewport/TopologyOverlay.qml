@@ -1,0 +1,216 @@
+import QtQuick
+import QtQuick3D
+import Mimic.Core 1.0
+import "../js/math3d.js" as M
+import "../js/mesh.js" as Mesh
+import "../js/theme.js" as Ui
+
+// Selected edges and faces are drawn in the transparent overlay View3D so
+// they stay legible over the shaded mesh, independently of depth testing.
+Node {
+    id: root
+    property var editor: null
+    property var edgePointData: []
+
+    function componentMode() {
+        return editor && (editor.selectionMode === "edge"
+                          || editor.selectionMode === "face")
+    }
+
+    function worldPoint(object, local) {
+        return M.transformPoint(object.position, object.rotation, object.scale, local)
+    }
+
+    function rebuild() {
+        edgeModel.visible = false
+        faceModel.visible = false
+        edgePointData = []
+        if (!editor || !componentMode() || !editor.activeObjectData)
+            return
+        var object = editor.activeObjectData
+        var mesh = object.mesh
+        if (!mesh)
+            return
+
+        var edgePositions = []
+        var edgeIndices = []
+        if (editor.selectionMode === "edge") {
+            var pointIds = Object.create(null)
+            var points = []
+            for (var i = 0; i < editor.selectedEdges.length; ++i) {
+                var at = editor.selectedEdges[i] * 2
+                if (at + 1 >= mesh.edges.length)
+                    continue
+                var ia = mesh.edges[at]
+                var ib = mesh.edges[at + 1]
+                var a = Mesh.uniqueVertexPosition(mesh, ia)
+                var b = Mesh.uniqueVertexPosition(mesh, ib)
+                var wa = worldPoint(object, a)
+                var wb = worldPoint(object, b)
+                var base = edgePositions.length / 3
+                edgePositions.push(wa[0], wa[1], wa[2], wb[0], wb[1], wb[2])
+                edgeIndices.push(base, base + 1)
+                if (!pointIds[ia]) {
+                    pointIds[ia] = true
+                    points.push({ x: wa[0], y: wa[1], z: wa[2] })
+                }
+                if (!pointIds[ib]) {
+                    pointIds[ib] = true
+                    points.push({ x: wb[0], y: wb[1], z: wb[2] })
+                }
+            }
+            edgePointData = points
+        } else if (editor.selectionMode === "face" && editor.selectedFaces.length > 0) {
+            var selectedSet = Object.create(null)
+            for (var sf = 0; sf < editor.selectedFaces.length; ++sf)
+                selectedSet[editor.selectedFaces[sf]] = true
+            var edgeCount = Object.create(null)
+            var edgeLookup = Object.create(null)
+            for (var f = 0; f < editor.selectedFaces.length; ++f) {
+                var face = mesh.faces[editor.selectedFaces[f]]
+                if (!face)
+                    continue
+                for (var e = 0; e < face.length; ++e) {
+                    var ea = face[e]
+                    var eb = face[(e + 1) % face.length]
+                    var key = Mesh.edgeKey(ea, eb)
+                    edgeCount[key] = (edgeCount[key] || 0) + 1
+                    edgeLookup[key] = [ea, eb]
+                }
+            }
+            for (var ek in edgeCount) {
+                if (edgeCount[ek] !== 1)
+                    continue
+                var pair = edgeLookup[ek]
+                var pa = worldPoint(object, Mesh.uniqueVertexPosition(mesh, pair[0]))
+                var pb = worldPoint(object, Mesh.uniqueVertexPosition(mesh, pair[1]))
+                var eb0 = edgePositions.length / 3
+                edgePositions.push(pa[0], pa[1], pa[2], pb[0], pb[1], pb[2])
+                edgeIndices.push(eb0, eb0 + 1)
+            }
+        }
+
+        if (edgePositions.length > 0) {
+            var edgeData = Mesh.lineData(edgePositions, null, null)
+            var edgeBounds = Mesh.positionsBounds(edgePositions)
+            edgeGeometry.setLineData(edgeData.buffer,
+                                     new Uint32Array(edgeIndices).buffer,
+                                     Qt.vector3d(edgeBounds.min[0], edgeBounds.min[1],
+                                                 edgeBounds.min[2]),
+                                     Qt.vector3d(edgeBounds.max[0], edgeBounds.max[1],
+                                                 edgeBounds.max[2]))
+            edgeModel.visible = true
+        }
+
+        if (editor.selectionMode === "face" && editor.selectedFaces.length > 0) {
+            var positions = []
+            var indices = []
+            var count = 0
+            var rotation = M.quatFromEuler(object.rotation)
+            for (var f = 0; f < editor.selectedFaces.length; ++f) {
+                var faceIndex = editor.selectedFaces[f]
+                var face = mesh.faces[faceIndex]
+                if (!face || face.length < 3)
+                    continue
+                var normal = Mesh.faceNormal(mesh, faceIndex)
+                var worldNormal = M.quatRotate(rotation, normal)
+                for (var v = 0; v < face.length; ++v) {
+                    var local = Mesh.uniqueVertexPosition(mesh, face[v])
+                    var world = worldPoint(object, local)
+                    positions.push(world[0], world[1], world[2],
+                                   worldNormal[0], worldNormal[1], worldNormal[2])
+                }
+                for (var t = 1; t + 1 < face.length; ++t) {
+                    indices.push(count, count + t, count + t + 1)
+                }
+                count += face.length
+            }
+            if (indices.length > 0) {
+                var triangleData = new Float32Array(positions)
+                var bounds = Mesh.positionsBounds(positions)
+                faceGeometry.setTriangleData(triangleData.buffer,
+                                             new Uint32Array(indices).buffer,
+                                             Qt.vector3d(bounds.min[0], bounds.min[1],
+                                                         bounds.min[2]),
+                                             Qt.vector3d(bounds.max[0], bounds.max[1],
+                                                         bounds.max[2]))
+                faceModel.visible = true
+            }
+        }
+    }
+
+    Component.onCompleted: rebuild()
+    onEditorChanged: rebuild()
+
+    Connections {
+        target: root.editor
+        enabled: root.editor !== null
+        function onSelectionChanged() { root.rebuild() }
+        function onSelectionModeChanged() { root.rebuild() }
+        function onActiveObjectIdChanged() { root.rebuild() }
+        function onDataRevisionChanged() { root.rebuild() }
+        function onSceneReloaded() { root.rebuild() }
+        function onObjectChanged(id, aspect) {
+            if (id === root.editor.activeObjectId
+                    && (aspect === "transform" || aspect === "mesh"))
+                root.rebuild()
+        }
+    }
+
+    Model {
+        id: faceModel
+        visible: false
+        geometry: MeshGeometry { id: faceGeometry }
+        materials: PrincipledMaterial {
+            baseColor: Ui.accent
+            lighting: PrincipledMaterial.NoLighting
+            opacity: 0.30
+            alphaMode: PrincipledMaterial.Blend
+            cullMode: PrincipledMaterial.NoCulling
+        }
+        pickable: false
+        castsShadows: false
+        receivesShadows: false
+        depthBias: -2.0
+    }
+
+    Node {
+        visible: root.edgePointData.length > 0
+        Repeater3D {
+            model: root.edgePointData
+            delegate: Model {
+                source: "#Sphere"
+                position: Qt.vector3d(modelData.x, modelData.y, modelData.z)
+                scale: Qt.vector3d(0.0003, 0.0003, 0.0003)
+                materials: PrincipledMaterial {
+                    baseColor: Ui.accentBright
+                    lighting: PrincipledMaterial.NoLighting
+                    opacity: 1.0
+                    alphaMode: PrincipledMaterial.Blend
+                }
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                depthBias: -3.0
+            }
+        }
+    }
+
+    Model {
+        id: edgeModel
+        visible: false
+        geometry: MeshGeometry { id: edgeGeometry }
+        materials: PrincipledMaterial {
+            baseColor: Ui.accentBright
+            lighting: PrincipledMaterial.NoLighting
+            opacity: 1.0
+            alphaMode: PrincipledMaterial.Blend
+            cullMode: PrincipledMaterial.NoCulling
+            lineWidth: 3
+        }
+        pickable: false
+        castsShadows: false
+        receivesShadows: false
+        depthBias: -3.0
+    }
+}

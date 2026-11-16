@@ -17,10 +17,12 @@
 - **Qt 6.12 + QML + Quick3D**；不要引入 QWidget 或 Qt3D。
 - **尽量减少 C++**。C++ 只放渲染缓冲、文件 I/O、网络传输等桥接；不要在 C++ 里实现场景、网格或 MCP 工具语义。
 - **无动画**。当前阶段不实现时间线、关键帧、播放；骨骼只用于静态绑定姿态。
+- **空白启动**。启动不得自动加载示例；示例只能从欢迎页/文件菜单/MCP/测试显式加载。
 - **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
 - **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F/A 等不要随意更改；新增快捷键时避免冲突，并同步 README 的帮助。
 - **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
 - **对象变换和蒙皮不叠加**。蒙皮对象目前锁定对象变换；若未来实现 Armature/父级层级，必须同时重写蒙皮坐标空间和文档。
+- **拓扑以三角面为基础**。`mesh.faces` 是逻辑拓扑；面选择是“共面三角形组”。修改拓扑后必须用 auto-smooth 重建渲染缓冲，并压缩孤立顶点。
 - **文档属于接口**。新增/修改 MCP 工具、数据字段、快捷键、构建步骤，必须在同一个改动中更新文档与测试。
 
 ## 3. 目录与职责
@@ -34,10 +36,12 @@
 | `qml/viewport/MeshNode.qml` | 单个对象的材质与几何同步 | 几何重算在 `syncGeometry`；材质在 `syncAppearance` |
 | `qml/viewport/TransformGizmo.qml` | 屏幕空间 Gizmo | 命中检测不能依赖 3D pick；开始/结束必须闭合撤销事务 |
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
-| `qml/panels/inspector/*` | 四类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
+| `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
+| `qml/viewport/TopologyOverlay.qml` | 选中边/面的叠加绘制 | 世界坐标；面填充+边界线；监听 selection/dataRevision |
+| `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
 | `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
-| `tests/` | QML 测试 | 改数据模型/撤销/蒙皮时加断言 |
+| `tests/` | QML 测试（editor/mesh/topology） | 改数据模型/撤销/蒙皮/拓扑时加断言 |
 | `scripts/mcp_smoke.py` | 黑盒 MCP 回归 | 新工具应加入覆盖 |
 
 ## 4. 构建与验证
@@ -97,6 +101,15 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 3. 确保 `beginDrag` 时检查 `canTransformSelection()`，结束拖动调用 `endUserEdit()`。
 4. 手动检查：无移动的单击不能产生撤销节点（当前实现开始在第一次有效位移）。
 
+### 新增拓扑算子
+
+1. 在 `qml/js/mesh.js` 的拓扑层实现纯函数：输入 `mesh.uniquePositions` 与 `mesh.faces` 的拷贝，输出新数组；不要直接操作渲染顶点。
+2. 调 `_applyTopology(mesh, positions, faces)` 重建渲染数据。确保没有孤立顶点（可用 `_compactTopology`）。
+3. 在 `Editor.qml` 包装 `performEdit`，操作后设置正确模式/选择并调用 `_touchObject` + `selectionChanged`。一次操作只能有一个撤销节点。
+4. 在 `ModelingPage.qml` 增加按钮（按模式/选择数禁用），补快捷键并在 `HelpDialog.qml` 中列出。
+5. 若对同一对象重复编辑，验证保存 → 加载后的拓扑仍可继续操作。
+6. 增加 `tst_topology.qml` 纯算法测试和 `tst_editor.qml` 状态/撤销测试；MCP 工具加入 `mcptools.js` 与 `mcp_smoke.py`。
+
 ### 新增骨骼/蒙皮能力
 
 1. 修改 `Editor` 的骨骼递归传播函数，**同时**修改 `skin.js` 的绑定坐标转换。
@@ -114,6 +127,14 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 6. 更新 `scripts/mcp_smoke.py` 的期望工具集合并添加行为测试。
 7. README 中的工具数量。
 
+### 新增组件选择/叠加
+
+- 组件索引约定：顶点=焊接顶点；边=`mesh.edges/2` 的索引；面=`mesh.faces` 的索引。
+- 拓扑变化会改变索引；任何拓扑操作后必须清空并重建选择，不能沿用旧索引。
+- 面点击先用 `Mesh.faceAtPoint()` 找三角面，再用 `Mesh.coplanarFaceGroup()` 扩展。
+- 叠加层使用世界坐标；普通 `MeshNode` 内是局部坐标，不要混用。
+- 组件 Gizmo 的枢轴由 `selectedComponentVertices()` 计算，变换统一走 `_writeUniquePositions`。
+
 ### 新增 UI 文案 / 属性页
 
 - 文案用 `qsTr()`；不要直接写中文到 Text 的硬编码值（品牌名、MCP 等专有名词除外）。
@@ -124,16 +145,19 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 ## 6. QML / Quick3D 常见坑（重要）
 
 1. **内置基元是 100 单位大**。`source: "#Sphere"`/`#Cube` 的尺寸是 100，不是 1。顶点/骨骼叠加层用 `scale = radius / 100`。
-2. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
-3. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
-4. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
-5. **快照必须深拷贝**。`Mesh.clone`、`Skin.clone` 会复制 typed array；不要在快照里共享网格。
-6. **gizmo/骨架/顶点必须在叠加 View3D**。主场景深度测试会遮挡它们；两个 View3D 的 Camera 参数必须一致。
-7. **Canvas 图标使用 `Canvas.Immediate`**。在 Xvfb/llvmpipe 上 Cooperative 会在截图中出现空黑块。
-8. **QML 文件中的 `qsTr` 来自加载上下文**；`.pragma library` JS 中的 `qsTr` 也可以被 lupdate 提取，但不要在 JS 模块顶层执行依赖 UI 的副作用。
-9. **加载资源与源模式**。默认从 `qrc:/qml/Main.qml`；`--dev` 从源码目录加载。新增 QML 文件会自动通过 CMake glob 嵌入，但需要重新配置。
-10. **热重载**：目前没有；编辑 QML 后重启。
-11. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
+2. **拓扑面与渲染三角形不是同一索引域**。`faces` 使用焊接顶点；`indices`/`triangles` 使用渲染顶点。跨层操作必须显式映射，或重建。
+3. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
+4. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
+5. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
+6. **快照必须深拷贝**。`Mesh.clone`、`Skin.clone` 会复制 typed array；不要在快照里共享网格。
+7. **gizmo/骨架/顶点必须在叠加 View3D**。主场景深度测试会遮挡它们；两个 View3D 的 Camera 参数必须一致。
+8. **Canvas 图标使用 `Canvas.Immediate`**。在 Xvfb/llvmpipe 上 Cooperative 会在截图中出现空黑块。
+9. **QML 文件中的 `qsTr` 来自加载上下文**；`.pragma library` JS 中的 `qsTr` 也可以被 lupdate 提取，但不要在 JS 模块顶层执行依赖 UI 的副作用。
+10. **加载资源与源模式**。默认从 `qrc:/qml/Main.qml`；`--dev` 从源码目录加载。新增 QML 文件会自动通过 CMake glob 嵌入，但需要重新配置。
+11. **热重载**：目前没有；编辑 QML 后重启。
+12. **QML 属性绑定的数值精度通过 `decimals` 控制**；位置/缩放 3 位、旋转 2 位、PBR/渲染 3 位。不要用 `toFixed` 再截断。
+13. **WelcomeOverlay 只存在于启动空场景**；任何 `sceneReloaded`/`objectAdded` 都要关闭它，New 之后也不应再次出现。
+14. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
 
 ## 7. 测试基线
 
@@ -145,22 +169,26 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/蒙皮/序列化/选择等 11 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重等 6 个测试函数）。
-- `mimic_mcp_smoke` 通过（17 个工具）。
-- 当前默认示例场景 9 个对象、1 个关节。
+- `mimic_editor_qml` 全部通过（场景/撤销/组件选择/拓扑/蒙皮/序列化等 16 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重等 8 个测试函数）。
+- `mimic_topology_qml` 全部通过（拆分/合并/挤出/环切/拓扑查询等 8 个测试函数）。
+- `mimic_mcp_smoke` 通过（24 个工具，含拓扑）。
+- 启动为空场景；示例场景 9 个对象、1 个关节。
 
 做视觉/交互变更时额外检查：
 
-1. 启动示意图与 `docs/images/overview.png` 是否需要更新。
-2. 对象选择、Shift/Ctrl 多选、空处取消。
-3. Alt+左/中/右键的相机操作与 F/A。
-4. 移动/旋转/缩放 Gizmo，顶点拖动，撤销/重做。
-5. 材质预设、滑杆和颜色弹窗。
-6. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
-7. 新建/关闭的未保存提示。
-8. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）。
-9. MCP smoke。
+1. 启动欢迎页、示例场景或建模面板截图是否需要更新（`docs/images/welcome.png`、`overview.png`、`modeling.png`）。
+2. 启动欢迎页的空白/示例/打开入口；示例加载后欢迎层消失。
+3. 对象选择、Shift/Ctrl 多选、空处取消。
+4. 顶点/边/面选择；选中边、选中面叠加与 Gizmo。
+5. 添加顶点、合并、删除、环切、边/面挤出及撤销/重做。
+6. Alt+左/中/右键的相机操作与 F/A。
+7. 移动/旋转/缩放 Gizmo，顶点拖动。
+8. 材质预设、滑杆和颜色弹窗；数值字段精度。
+9. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
+10. 新建/关闭的未保存提示。
+11. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）。
+12. MCP smoke。
 
 ## 8. 代码风格
 

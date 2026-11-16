@@ -23,6 +23,7 @@ ApplicationWindow {
 
     property bool textEntryActive: false
     property bool forceClose: false
+    property bool welcomeActive: true
     property string pendingAction: ""
     property int startupMcpPort: MIMIC_MCP_PORT
     property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
@@ -135,6 +136,13 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 editor: editor
+                welcomeActive: window.welcomeActive
+                onWelcomeDismissed: window.welcomeActive = false
+                onWelcomeExampleRequested: {
+                    window.welcomeActive = false
+                    window.requestAction("example")
+                }
+                onWelcomeOpenRequested: window.requestAction("open")
             }
 
             InspectorPanel {
@@ -296,7 +304,32 @@ ApplicationWindow {
     Shortcut {
         sequence: "3"
         enabled: window.shortcutsEnabled
+        onActivated: editor.setSelectionMode("edge")
+    }
+    Shortcut {
+        sequence: "4"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setSelectionMode("face")
+    }
+    Shortcut {
+        sequence: "5"
+        enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("bone")
+    }
+    Shortcut {
+        sequence: "M"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.mergeSelectedVertices()
+    }
+    Shortcut {
+        sequence: "Ctrl+E"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.extrudeSelectedComponents()
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.loopCutSelectedEdge()
     }
     Shortcut {
         sequence: "F"
@@ -314,8 +347,13 @@ ApplicationWindow {
         onActivated: window.escapeAction()
     }
 
+    Connections {
+        target: editor
+        function onSceneReloaded() { window.welcomeActive = false }
+        function onObjectAdded(id) { window.welcomeActive = false }
+    }
+
     Component.onCompleted: {
-        editor.loadDemo()
         mcp.toolDefinitions = McpTools.definitions()
         if (startupMcpPort > 0) {
             if (!mcp.start(startupMcpPort))
@@ -357,6 +395,7 @@ ApplicationWindow {
         pendingAction = ""
         if (action === "new") {
             editor.newScene()
+            window.welcomeActive = false
             outliner.tab = 0
             inspector.tab = 0
             editor.notify(qsTr("已新建空白场景"), "info")
@@ -364,6 +403,7 @@ ApplicationWindow {
             openDialog.open()
         } else if (action === "example") {
             editor.loadDemo()
+            window.welcomeActive = false
             outliner.tab = 0
             inspector.tab = 0
             editor.notify(qsTr("已加载宝箱怪示例场景"), "info")
@@ -432,8 +472,10 @@ ApplicationWindow {
         if (editor.selectionMode === "bone") {
             if (editor.activeBoneId !== "")
                 editor.deleteBone(editor.activeBoneId)
-        } else if (editor.selectionMode === "vertex") {
-            editor.notify(qsTr("目前通过 Gizmo 或数值编辑顶点；拓扑删除尚未提供"), "info")
+        } else if (editor.selectionMode === "vertex"
+                   || editor.selectionMode === "edge"
+                   || editor.selectionMode === "face") {
+            editor.deleteSelectedComponents()
         } else {
             editor.deleteSelectedObjects()
         }
@@ -444,11 +486,19 @@ ApplicationWindow {
             editor.selectAllObjects()
         else if (editor.selectionMode === "vertex")
             editor.selectAllVertices()
+        else if (editor.selectionMode === "edge")
+            editor.selectAllEdges()
+        else if (editor.selectionMode === "face")
+            editor.selectAllFaces()
     }
 
     function escapeAction() {
         if (editor.selectionMode === "vertex")
             editor.clearVertexSelection()
+        else if (editor.selectionMode === "edge")
+            editor.clearEdgeSelection()
+        else if (editor.selectionMode === "face")
+            editor.clearFaceSelection()
         else if (editor.selectionMode === "bone")
             editor.selectBone("")
         else
