@@ -202,14 +202,16 @@ function definitions() {
         },
         {
             name: "loop_cut",
-            title: "Planar edge loop cut",
-            description: "Cut the mesh with a plane through the midpoint of the supplied edge, using the edge direction as the plane normal. Edge pairs are welded vertex indices. New cut edges become selected in edge mode.",
+            title: "Positionable edge loop cut",
+            description: "Cut the mesh with a plane whose normal follows the supplied edge. The optional offset places that plane along the edge instead of always using the midpoint; 0 and 1 are the edge ends. Edge pairs are welded vertex indices. New cut edges become selected in edge mode.",
             inputSchema: {
                 type: "object",
                 properties: {
                     objectId: { type: "string" },
                     edge: { type: "array", items: { type: "integer" },
-                            minItems: 2, maxItems: 2 }
+                            minItems: 2, maxItems: 2 },
+                    offset: { type: "number", exclusiveMinimum: 0, exclusiveMaximum: 1,
+                              description: "Position along the edge from 0 to 1. Defaults to 0.5." }
                 },
                 required: ["objectId", "edge"],
                 additionalProperties: false
@@ -701,11 +703,14 @@ function deleteFacesTool(editor, args) {
 function loopCutTool(editor, args) {
     var object = _topologyObject(editor, args.objectId, "edge")
     var index = _findEdgeIndex(object.mesh, args.edge)
+    var offset = args.offset === undefined ? 0.5
+                 : requireNumber(args.offset, "offset", 0.001, 0.999)
     editor.selectedEdges = [index]
-    if (!editor.loopCutSelectedEdge())
+    if (!editor.loopCutSelectedEdge(offset))
         throw new Error("Loop cut failed")
     return success(_topologySummary(editor, object),
-                   "Loop cut created/selected " + editor.selectedEdges.length
+                   "Loop cut at " + Math.round(offset * 100)
+                   + "% created/selected " + editor.selectedEdges.length
                    + " edge(s).")
 }
 

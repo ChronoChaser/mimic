@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick3D
 import Mimic.Core 1.0
 import "../js/mesh.js" as Mesh
-import "../js/theme.js" as Ui
 
 Node {
     id: root
@@ -15,36 +14,22 @@ Node {
     function build() {
         if (!editor || ready)
             return
-        var floor = Mesh.buildGroundPlaneData(220)
-        floorGeometry.setTriangleData(floor.data, floor.indices, floor.min, floor.max)
         var grid = Mesh.buildGridData(48, 1)
         gridGeometry.setLineData(grid.data, grid.indices, grid.min, grid.max)
         ready = true
     }
 
-    MeshGeometry { id: floorGeometry }
     MeshGeometry { id: gridGeometry }
 
-    Model {
-        geometry: floorGeometry
-        pickable: false
-        castsShadows: false
-        receivesShadows: true
-        y: -0.006
-        materials: PrincipledMaterial {
-            baseColor: "#171B21"
-            roughness: 0.94
-            metalness: 0.0
-            specularAmount: 0.08
-            lighting: PrincipledMaterial.FragmentLighting
-        }
-    }
-
+    // Grid only: the old opaque y=0 floor hid geometry below the ground.
+    // Keeping the grid as lines preserves spatial reference without occluding
+    // the model from above or below.
     Model {
         geometry: gridGeometry
         pickable: false
         castsShadows: false
         receivesShadows: false
+        y: -0.001
         visible: root.editor ? root.editor.showGrid : true
         materials: PrincipledMaterial {
             baseColor: "#FFFFFF"

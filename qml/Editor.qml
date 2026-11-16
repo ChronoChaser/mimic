@@ -33,6 +33,13 @@ Item {
     property var selectedEdges: []      // indices into mesh.edges / 2
     property var selectedFaces: []      // indices into mesh.faces
     property bool faceCreateActive: false
+    property bool loopCutActive: false
+    property real loopCutOffset: 0.5
+    property var loopCutStart: [0, 0, 0]
+    property var loopCutEnd: [0, 0, 0]
+    property var loopCutNormal: [0, 1, 0]
+    property var loopCutPreviewSegments: []
+    property int loopCutApplied: 0
     property var vertexPointData: []
     property var boneVisuals: []
 
@@ -307,6 +314,8 @@ Item {
         activeObjectData = activeObjectId ? (objectById[activeObjectId] || null) : null
         if (previous !== activeObjectId) {
             faceCreateActive = false
+            loopCutActive = false
+            loopCutPreviewSegments = []
             selectedVertices = []
             selectedEdges = []
             selectedFaces = []
@@ -394,6 +403,8 @@ Item {
 
         if (selectionMode !== "object") {
             faceCreateActive = false
+            loopCutActive = false
+            loopCutPreviewSegments = []
             selectionMode = "object"
             selectedVertices = []
             selectedEdges = []
@@ -409,6 +420,8 @@ Item {
                 clean.push(ids[i])
         }
         faceCreateActive = false
+        loopCutActive = false
+        loopCutPreviewSegments = []
         selectionMode = "object"
         selectedVertices = []
         selectedEdges = []
@@ -425,6 +438,8 @@ Item {
 
     function clearSelection() {
         faceCreateActive = false
+        loopCutActive = false
+        loopCutPreviewSegments = []
         selectedVertices = []
         selectedEdges = []
         selectedFaces = []
@@ -489,6 +504,8 @@ Item {
             selectionRevision++
             _refreshInteraction()
             selectionChanged()
+            if (list.length === 4)
+                finishFaceCreation()
             return
         }
         if (toggle) {
@@ -648,6 +665,8 @@ Item {
         if (!additive && !toggle)
             list = ids.filter(function(id) { return !!objectById[id] })
         faceCreateActive = false
+        loopCutActive = false
+        loopCutPreviewSegments = []
         selectionMode = "object"
         selectedVertices = []
         selectedEdges = []
@@ -743,6 +762,10 @@ Item {
             faceCreateActive = false
             selectedVertices = []
         }
+        if (loopCutActive && mode !== "edge") {
+            loopCutActive = false
+            loopCutPreviewSegments = []
+        }
         if (mode === "vertex" || mode === "edge" || mode === "face")
             lastComponentMode = mode
         selectionMode = mode
@@ -802,6 +825,7 @@ Item {
             activeBoneId: activeBoneId,
             selectionMode: selectionMode,
             lastComponentMode: lastComponentMode,
+            faceCreateActive: faceCreateActive,
             selectedVertices: selectedVertices.slice(),
             selectedEdges: selectedEdges.slice(),
             selectedFaces: selectedFaces.slice(),
@@ -876,7 +900,9 @@ Item {
 
         selectionMode = state.selectionMode || "object"
         lastComponentMode = state.lastComponentMode || "vertex"
-        faceCreateActive = false
+        faceCreateActive = state.faceCreateActive === true
+        loopCutActive = false
+        loopCutPreviewSegments = []
         var savedObjects = state.selectedObjectIds || []
         var clean = []
         for (var s = 0; s < savedObjects.length; ++s) {
@@ -1500,9 +1526,14 @@ Item {
     function _writeUniquePositions(object, updates) {
         var mesh = object.mesh
         for (var i = 0; i < updates.length; ++i) {
-            var group = mesh.uniqueToVertices[updates[i].index]
+            var id = updates[i].index
+            var group = mesh.uniqueToVertices[id]
             if (!group)
                 continue
+            var u = id * 3
+            mesh.uniquePositions[u] = updates[i].position[0]
+            mesh.uniquePositions[u + 1] = updates[i].position[1]
+            mesh.uniquePositions[u + 2] = updates[i].position[2]
             for (var g = 0; g < group.length; ++g) {
                 var vi = group[g] * 3
                 mesh.vertices[vi] = updates[i].position[0]
@@ -1605,6 +1636,8 @@ Item {
     }
 
     function splitSelectedEdges() {
+        if (loopCutActive)
+            endLoopCut()
         if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
             return false
         var object = activeEditableObject()
@@ -1748,6 +1781,8 @@ Item {
     }
 
     function extrudeSelectedEdges(customDistance) {
+        if (loopCutActive)
+            endLoopCut()
         if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
             return false
         var object = activeEditableObject()
@@ -1771,11 +1806,13 @@ Item {
             notify(qsTr("无法挤出选中的边"), "warning")
             return false
         }
-        notify(qsTr("已挤出 %1 条边").arg(result.newEdges.length), "success")
+        notify(qsTr("已挤出 %1 条边，可继续 Ctrl+E").arg(result.newEdges.length), "success")
         return true
     }
 
     function extrudeSelectedFaces(customDistance) {
+        if (loopCutActive)
+            endLoopCut()
         if (!_componentOperationReady("face", selectedFaces.length, qsTr("面")))
             return false
         var object = activeEditableObject()
@@ -1798,7 +1835,7 @@ Item {
             notify(qsTr("无法挤出选中的面"), "warning")
             return false
         }
-        notify(qsTr("已挤出 %1 个面").arg(result.newFaces.length), "success")
+        notify(qsTr("已挤出 %1 个面，可继续 Ctrl+E").arg(result.newFaces.length), "success")
         return true
     }
 
@@ -1811,7 +1848,9 @@ Item {
         return false
     }
 
-    function loopCutSelectedEdge() {
+    function loopCutSelectedEdge(offset) {
+        if (loopCutActive)
+            endLoopCut()
         if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
             return false
         var object = activeEditableObject()
@@ -1819,9 +1858,11 @@ Item {
         var pairs = _selectedEdgePairs()
         if (pairs.length === 0)
             return false
+        var t = (typeof offset === "number" && isFinite(offset))
+                ? Math.max(0.001, Math.min(0.999, offset)) : 0.5
         var result = null
         performEdit(qsTr("环切"), function() {
-            result = Mesh.loopCut(mesh, pairs[0], 0.5)
+            result = Mesh.loopCut(mesh, pairs[0], t)
             if (!result)
                 return
             selectedEdges = result.selectedEdges.slice()
@@ -1839,7 +1880,130 @@ Item {
         return true
     }
 
+    // Interactive Multi-Cut: the seed edge defines a plane family; the user
+    // moves the plane along that edge, sees a live cut preview, and can click
+    // repeatedly to add more parallel cuts before ending the tool.
+    function _loopCutOrigin() {
+        return [loopCutStart[0] + (loopCutEnd[0] - loopCutStart[0]) * loopCutOffset,
+                loopCutStart[1] + (loopCutEnd[1] - loopCutStart[1]) * loopCutOffset,
+                loopCutStart[2] + (loopCutEnd[2] - loopCutStart[2]) * loopCutOffset]
+    }
+
+    function _refreshLoopCutPreview() {
+        var object = activeObjectData
+        if (!loopCutActive || !object) {
+            loopCutPreviewSegments = []
+            return
+        }
+        var result = Mesh.previewSlice(object.mesh, _loopCutOrigin(), loopCutNormal)
+        loopCutPreviewSegments = result ? result.segments : []
+    }
+
+    function beginLoopCut() {
+        if (faceCreateActive) {
+            notify(qsTr("请先完成或取消生成面"), "info")
+            return false
+        }
+        if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
+            return false
+        var object = activeEditableObject()
+        var pairs = _selectedEdgePairs()
+        if (!object || pairs.length === 0)
+            return false
+        var mesh = object.mesh
+        var e = selectedEdges[0] * 2
+        if (e + 1 >= mesh.edges.length)
+            return false
+        var a = Mesh.uniqueVertexPosition(mesh, mesh.edges[e])
+        var b = Mesh.uniqueVertexPosition(mesh, mesh.edges[e + 1])
+        var dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+        var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+        if (dl < 1e-8) {
+            notify(qsTr("选中边太短，无法环切"), "warning")
+            return false
+        }
+        loopCutStart = a
+        loopCutEnd = b
+        loopCutNormal = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
+        loopCutOffset = 0.5
+        loopCutApplied = 0
+        loopCutActive = true
+        _refreshLoopCutPreview()
+        _refreshInteraction()
+        selectionChanged()
+        notify(qsTr("移动鼠标选择切入位置，点击添加切面；可连续切多刀，Esc 结束"), "info")
+        return true
+    }
+
+    function setLoopCutOffset(value) {
+        if (!loopCutActive)
+            return
+        var t = Math.max(0.02, Math.min(0.98, value))
+        if (Math.abs(t - loopCutOffset) < 1e-6)
+            return
+        loopCutOffset = t
+        _refreshLoopCutPreview()
+    }
+
+    function applyLoopCut() {
+        if (!loopCutActive)
+            return false
+        var object = activeEditableObject()
+        if (!object) {
+            notify(qsTr("该对象已锁定或已蒙皮，无法进行拓扑编辑"), "warning")
+            return false
+        }
+        var origin = _loopCutOrigin()
+        var normal = loopCutNormal.slice()
+        var probe = Mesh.clone(object.mesh)
+        if (!Mesh.sliceByPlane(probe, origin, normal)) {
+            notify(qsTr("这个位置没有可切的面，请移动切入位置"), "warning")
+            return false
+        }
+        var result = null
+        performEdit(qsTr("环切"), function() {
+            result = Mesh.sliceByPlane(object.mesh, origin, normal)
+            if (!result)
+                return
+            selectionMode = "edge"
+            selectedEdges = result.selectedEdges.slice()
+            selectedVertices = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法在这个位置完成环切"), "warning")
+            return false
+        }
+        loopCutApplied++
+        _refreshLoopCutPreview()
+        notify(qsTr("已添加环切边 %1 条，可继续移动并点击；Esc 结束")
+               .arg(result.selectedEdges.length), "success")
+        return true
+    }
+
+    function endLoopCut() {
+        if (!loopCutActive)
+            return false
+        loopCutActive = false
+        loopCutPreviewSegments = []
+        loopCutApplied = 0
+        _refreshInteraction()
+        selectionChanged()
+        return true
+    }
+
+    function toggleLoopCut() {
+        if (loopCutActive)
+            return endLoopCut()
+        return beginLoopCut()
+    }
+
     function deleteSelectedComponents() {
+        if (loopCutActive)
+            endLoopCut()
         if (selectionMode === "vertex")
             return deleteSelectedVertices()
         if (selectionMode === "edge")
@@ -1853,6 +2017,8 @@ Item {
     // Face creation
 
     function beginFaceCreation() {
+        if (loopCutActive)
+            endLoopCut()
         var object = activeEditableObject()
         if (!object) {
             notify(qsTr("请先选择一个未锁定、未蒙皮的网格对象"), "warning")
@@ -1870,8 +2036,30 @@ Item {
         selectionRevision++
         _refreshInteraction()
         selectionChanged()
-        notify(qsTr("依次点击 3–4 个顶点，按 Enter 生成面，Esc 取消"), "info")
+        notify(qsTr("点击 3–4 个顶点，选满 4 个自动生成；空白处点击可创建新顶点，Esc 取消"), "info")
         return true
+    }
+
+    function addFaceVertex(localPosition) {
+        if (!faceCreateActive)
+            return -1
+        var object = activeEditableObject()
+        if (!object || selectedVertices.length >= 4)
+            return -1
+        var index = -1
+        performEdit(qsTr("添加顶点"), function() {
+            index = Mesh.addVertex(object.mesh, localPosition)
+            if (index < 0)
+                return
+            if (selectedVertices.indexOf(index) < 0)
+                selectedVertices = selectedVertices.concat([index])
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (index >= 0 && selectedVertices.length === 4)
+            finishFaceCreation()
+        return index
     }
 
     function cancelFaceCreation() {
@@ -2348,7 +2536,7 @@ Item {
         if (selectionMode === "object" && selectedObjectIds.length > 0
                 && !canTransformSelection())
             visible = false
-        if (faceCreateActive)
+        if (faceCreateActive || loopCutActive)
             visible = false
         gizmoVisible = visible && transformTool !== "select"
         overlayRevision++
@@ -2687,6 +2875,8 @@ Item {
         selectionMode = "object"
         lastComponentMode = "vertex"
         faceCreateActive = false
+        loopCutActive = false
+        loopCutPreviewSegments = []
         _setActiveBone("")
         var savedSelection = data.selection && data.selection.objects
         var clean = []
@@ -2749,6 +2939,8 @@ Item {
         selectionMode = "object"
         lastComponentMode = "vertex"
         faceCreateActive = false
+        loopCutActive = false
+        loopCutPreviewSegments = []
         _setActiveObject("")
         _setActiveBone("")
         objectModel.clear()

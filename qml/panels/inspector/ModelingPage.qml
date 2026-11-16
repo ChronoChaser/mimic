@@ -77,7 +77,8 @@ Item {
                 text: qsTr("添加顶点")
                 icon: "plus"
                 compact: true
-                enabled: root.edgeMode && root.edges > 0
+                enabled: !(root.editor && root.editor.loopCutActive)
+                         && root.edgeMode && root.edges > 0
                 onClicked: root.editor.splitSelectedEdges()
             }
             FlatButton {
@@ -129,16 +130,44 @@ Item {
             }
             FlatButton {
                 width: (parent.width - 6) / 2
-                text: qsTr("环切")
+                text: root.editor && root.editor.loopCutActive
+                      ? qsTr("结束环切") : qsTr("环切")
                 icon: "loopCut"
                 compact: true
-                enabled: root.edgeMode && root.edges > 0
-                onClicked: root.editor.loopCutSelectedEdge()
+                enabled: root.editor && root.editor.loopCutActive
+                         ? true : (root.edgeMode && root.edges > 0)
+                onClicked: {
+                    if (root.editor.loopCutActive)
+                        root.editor.endLoopCut()
+                    else
+                        root.editor.beginLoopCut()
+                }
             }
+        }
+        SliderField {
+            visible: root.editor && root.editor.loopCutActive
+            width: parent.width
+            label: qsTr("切入位置")
+            value: root.editor ? root.editor.loopCutOffset : 0.5
+            from: 0.02
+            to: 0.98
+            valueText: (root.editor ? Math.round(root.editor.loopCutOffset * 100) : 50) + "%"
+            onEdited: function(value) { root.editor.setLoopCutOffset(value) }
+        }
+        FlatButton {
+            visible: root.editor && root.editor.loopCutActive
+            width: parent.width
+            text: qsTr("应用当前切面")
+            icon: "loopCut"
+            compact: true
+            enabled: root.editor.loopCutPreviewSegments.length > 0
+            onClicked: root.editor.applyLoopCut()
         }
         Text {
             width: parent.width
-            text: qsTr("环切以选中边的方向作为切面法线，穿过整张网格。挤出后可用 Gizmo 继续调整。")
+            text: root.editor && root.editor.loopCutActive
+                  ? qsTr("移动鼠标或拖动滑杆定位，点击视口即可连续切多刀；Esc / Enter 结束。")
+                  : qsTr("选中一条边后进入环切，切入位置由鼠标或滑杆指定；挤出会保留新选择，可继续 Ctrl+E。")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10
@@ -226,8 +255,8 @@ Item {
         Text {
             width: parent.width
             text: root.editor && root.editor.faceCreateActive
-                  ? qsTr("依次点击 3–4 个顶点；顶点顺序决定面的绕向。按 Backspace 撤回上一个顶点。")
-                  : qsTr("从现有顶点生成三角面或四边面；选择顺序即面的边界顺序。")
+                  ? qsTr("点选 3–4 个顶点，选满 4 个自动生成；空白处点击会按视线创建新顶点。Backspace 撤回上一个。")
+                  : qsTr("从现有顶点生成三角面或四边面；空白处点击可快速创建顶点。")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10

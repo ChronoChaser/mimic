@@ -48,6 +48,43 @@ Item {
                    "box face normal should point outwards")
         }
 
+        function test_isolatedVertex() {
+            var mesh = Mesh.create("box")
+            var before = mesh.uniquePositions.length / 3
+            var index = Mesh.addVertex(mesh, [1.25, 1.3, -0.7])
+            compare(index, before)
+            compare(mesh.uniquePositions.length / 3, before + 1)
+            compare(mesh.uniqueToVertices[index].length, 0)
+            var p = Mesh.uniqueVertexPosition(mesh, index)
+            fuzzyCompare(p[0], 1.25, 0.0001)
+            verify(mesh.bounds.max[0] >= 1.2499)
+            Mesh.moveUniqueVertices(mesh, [index], [0.5, 0, 0])
+            p = Mesh.uniqueVertexPosition(mesh, index)
+            fuzzyCompare(p[0], 1.75, 0.0001)
+            Mesh.setUniqueVertexPosition(mesh, index, [-2, 0.25, 1])
+            p = Mesh.uniqueVertexPosition(mesh, index)
+            fuzzyCompare(p[0], -2, 0.0001)
+            fuzzyCompare(p[1], 0.25, 0.0001)
+            var removed = Mesh.deleteVertices(mesh, [index])
+            verify(removed !== null)
+            compare(mesh.uniquePositions.length / 3, before)
+        }
+
+        function test_isolatedRoundTrip() {
+            var mesh = Mesh.create("box")
+            var index = Mesh.addVertex(mesh, [0.75, 0.8, -0.4])
+            verify(index >= 0)
+            var beforeUnique = mesh.uniquePositions.length / 3
+            var loaded = Mesh.fromSerialized(Mesh.toSerialized(mesh))
+            verify(loaded !== null)
+            compare(loaded.uniquePositions.length / 3, beforeUnique)
+            compare(loaded.uniqueToVertices.length, beforeUnique)
+            var p = Mesh.uniqueVertexPosition(loaded, index)
+            fuzzyCompare(p[0], 0.75, 0.0001)
+            fuzzyCompare(p[1], 0.8, 0.0001)
+            fuzzyCompare(p[2], -0.4, 0.0001)
+        }
+
         function test_eulerRoundTrip() {
             var samples = [[0, 0, 0], [20, -35, 12], [-40, 15, 70], [5, 80, -10]]
             for (var i = 0; i < samples.length; ++i) {

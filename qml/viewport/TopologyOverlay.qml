@@ -15,7 +15,8 @@ Node {
     function componentMode() {
         return editor && (editor.selectionMode === "edge"
                           || editor.selectionMode === "face"
-                          || editor.faceCreateActive)
+                          || editor.faceCreateActive
+                          || editor.loopCutActive)
     }
 
     function worldPoint(object, local) {
@@ -35,7 +36,47 @@ Node {
 
         var edgePositions = []
         var edgeIndices = []
-        if (editor.faceCreateActive) {
+        if (editor.loopCutActive) {
+            for (var se = 0; se < editor.selectedEdges.length; ++se) {
+                var edgeAt = editor.selectedEdges[se] * 2
+                if (edgeAt + 1 >= mesh.edges.length)
+                    continue
+                var seA = worldPoint(object,
+                    Mesh.uniqueVertexPosition(mesh, mesh.edges[edgeAt]))
+                var seB = worldPoint(object,
+                    Mesh.uniqueVertexPosition(mesh, mesh.edges[edgeAt + 1]))
+                var seBase = edgePositions.length / 3
+                edgePositions.push(seA[0], seA[1], seA[2],
+                                   seB[0], seB[1], seB[2])
+                edgeIndices.push(seBase, seBase + 1)
+            }
+            var seedA = worldPoint(object, editor.loopCutStart)
+            var seedB = worldPoint(object, editor.loopCutEnd)
+            var seedBase = edgePositions.length / 3
+            edgePositions.push(seedA[0], seedA[1], seedA[2],
+                               seedB[0], seedB[1], seedB[2])
+            edgeIndices.push(seedBase, seedBase + 1)
+            var cutPoint = [editor.loopCutStart[0]
+                            + (editor.loopCutEnd[0] - editor.loopCutStart[0])
+                              * editor.loopCutOffset,
+                            editor.loopCutStart[1]
+                            + (editor.loopCutEnd[1] - editor.loopCutStart[1])
+                              * editor.loopCutOffset,
+                            editor.loopCutStart[2]
+                            + (editor.loopCutEnd[2] - editor.loopCutStart[2])
+                              * editor.loopCutOffset]
+            var cutWorld = worldPoint(object, cutPoint)
+            edgePointData = [{ x: cutWorld[0], y: cutWorld[1], z: cutWorld[2] }]
+            for (var lc = 0; lc < editor.loopCutPreviewSegments.length; ++lc) {
+                var segment = editor.loopCutPreviewSegments[lc]
+                var lwa = worldPoint(object, segment.a)
+                var lwb = worldPoint(object, segment.b)
+                var lbase = edgePositions.length / 3
+                edgePositions.push(lwa[0], lwa[1], lwa[2],
+                                   lwb[0], lwb[1], lwb[2])
+                edgeIndices.push(lbase, lbase + 1)
+            }
+        } else if (editor.faceCreateActive) {
             if (editor.selectedVertices.length > 1) {
                 for (var pv = 0; pv < editor.selectedVertices.length; ++pv) {
                     var pa = Mesh.uniqueVertexPosition(mesh, editor.selectedVertices[pv])
@@ -201,6 +242,9 @@ Node {
         function onSelectionChanged() { root.rebuild() }
         function onSelectionModeChanged() { root.rebuild() }
         function onFaceCreateActiveChanged() { root.rebuild() }
+        function onLoopCutActiveChanged() { root.rebuild() }
+        function onLoopCutOffsetChanged() { root.rebuild() }
+        function onLoopCutPreviewSegmentsChanged() { root.rebuild() }
         function onActiveObjectIdChanged() { root.rebuild() }
         function onDataRevisionChanged() { root.rebuild() }
         function onSceneReloaded() { root.rebuild() }

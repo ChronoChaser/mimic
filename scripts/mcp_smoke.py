@@ -239,7 +239,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     call_tool(url, "undo")
 
     cut = call_tool(url, "loop_cut", {
-        "objectId": cube_id, "edge": base_edge_pair,
+        "objectId": cube_id, "edge": base_edge_pair, "offset": 0.25,
     })
     require(cut["faceCount"] > base_face_count, "loop_cut added no faces")
     require(len(cut["selection"]["edges"]) > 0, "loop_cut selected no edges")

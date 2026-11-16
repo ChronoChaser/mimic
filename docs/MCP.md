@@ -88,7 +88,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `merge_vertices` | 写 | `objectId`, `vertexIndices[]`（≥2） |
 | `delete_vertices` | 写 / 破坏性 | `objectId`, `vertexIndices[]` |
 | `delete_faces` | 写 / 破坏性 | `objectId`, `faceIndices[]` |
-| `loop_cut` | 写 | `objectId`, `edge`（焊接顶点对） |
+| `loop_cut` | 写 | `objectId`, `edge`（焊接顶点对）, `offset?`（0–1，默认 0.5） |
 | `extrude_faces` | 写 | `objectId`, `faceIndices[]`, `distance?` |
 | `extrude_edges` | 写 | `objectId`, `edges[]`, `distance?` |
 | `create_face` | 写 | `objectId`, `vertexIndices[]`（3–4 个焊接顶点） |
@@ -109,7 +109,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - **边**用焊接顶点对 `[a, b]` 指定，例如 `[[0,1], [2,3]]`。从 `get_mesh` 的 `edges` 数组每两个数字取一条边，或自行从 `faces` 推导。
 - **面**用 `get_mesh.faces` 的下标指定；面以四边形为主，也允许三角形/高阶多边形。面点击只选择单面，不再自动扩展共面组。
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
-- `loop_cut` 的切面通过边的中点，法线方向沿该边；选择另一条边可得到不同方向的环切。四边形被平面切开后保持为四边形，不会切开渲染三角化对角线。
+- `loop_cut` 的法线方向沿给定边；`offset` 控制切面在边上的位置（0–1，默认中点）。选择另一条边可得到不同方向。四边形被平面切开后保持为四边形，不会切开渲染三角化对角线。编辑器 UI 的环切工具把同一能力做成可移动切面的连续 Multi-Cut。
 - `extrude_faces` 是区域挤出：相邻选中面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。侧壁与顶面优先保持四边形。
 - `extrude_edges` 沿相邻面平均法线复制边，生成四边形侧带，返回新边的选择。
 - `create_face` 用现有焊接顶点生成三角面/四边面；顶点顺序即绕向，不能与已有面重叠或重复。
@@ -221,7 +221,8 @@ mesh = call_tool(url, "get_mesh", {"objectId": cube_id})
 edge = mesh["edges"][:2]                  # [a, b]
 call_tool(url, "split_edges", {"objectId": cube_id, "edges": [edge]})
 call_tool(url, "undo")
-call_tool(url, "loop_cut", {"objectId": cube_id, "edge": edge})
+call_tool(url, "loop_cut", {
+    "objectId": cube_id, "edge": edge, "offset": 0.25})
 call_tool(url, "extrude_faces", {
     "objectId": cube_id, "faceIndices": [0], "distance": 0.15})
 # Create a new quad after deleting/opening a face:

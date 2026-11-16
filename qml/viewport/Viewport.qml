@@ -32,9 +32,13 @@ Item {
     function refreshLabels() {
         if (!editor)
             return
-        if (editor.faceCreateActive) {
+        if (editor.loopCutActive) {
+            modeLabel = qsTr("环切")
+            detailLabel = qsTr("位置 %1% · 点击切面 · Esc 结束")
+                          .arg(Math.round(editor.loopCutOffset * 100))
+        } else if (editor.faceCreateActive) {
             modeLabel = qsTr("生成面")
-            detailLabel = qsTr("已指定 %1 / 4 个顶点 · Enter 生成 · Esc 取消")
+            detailLabel = qsTr("已指定 %1/4 · 满 4 自动生成 · Esc 取消")
                           .arg(editor.selectedVertices.length)
         } else if (editor.selectionMode === "vertex") {
             modeLabel = qsTr("顶点模式")
@@ -72,7 +76,11 @@ Item {
         }
 
         var object = editor.activeObjectData
-        if (editor.faceCreateActive)
+        if (editor.loopCutActive)
+            statsLabel = qsTr("环切 · 已添加 %1 刀 · 位置 %2%")
+                         .arg(editor.loopCutApplied)
+                         .arg(Math.round(editor.loopCutOffset * 100))
+        else if (editor.faceCreateActive)
             statsLabel = qsTr("生成面 · 已指定 %1 个顶点（3–4 个）")
                          .arg(editor.selectedVertices.length)
         else if (editor.selectionMode === "vertex" && object)
@@ -109,6 +117,9 @@ Item {
         function onSelectionChanged() { viewport.refreshLabels() }
         function onSelectionModeChanged() { viewport.refreshLabels() }
         function onFaceCreateActiveChanged() { viewport.refreshLabels() }
+        function onLoopCutActiveChanged() { viewport.refreshLabels() }
+        function onLoopCutOffsetChanged() { viewport.refreshLabels() }
+        function onLoopCutAppliedChanged() { viewport.refreshLabels() }
         function onActiveObjectIdChanged() { viewport.refreshLabels() }
         function onActiveBoneIdChanged() { viewport.refreshLabels() }
         function onDataRevisionChanged() { viewport.refreshLabels() }
@@ -218,6 +229,138 @@ Item {
             else if (!additive && !toggle)
                 editor.selectBone("")
         }
+    }
+
+    function _viewRay(mx, my) {
+        if (!editor || !overlayView)
+            return null
+        // Let Quick3D build the exact screen-to-world ray; this also respects
+        // the camera's actual field-of-view orientation and viewport aspect.
+        var near = overlayView.mapTo3DScene(Qt.vector3d(mx, my, 0))
+        var far = overlayView.mapTo3DScene(Qt.vector3d(mx, my, 1))
+        var origin = [near.x, near.y, near.z]
+        var farPoint = [far.x, far.y, far.z]
+        var dir = M.normalize(M.sub(farPoint, origin))
+        if (M.lengthSquared(dir) < 1e-12)
+            return null
+        return { origin: origin, dir: dir }
+    }
+
+    function _rayPlanePoint(ray, point, normal) {
+        if (!ray || !point || !normal)
+            return null
+        var denom = M.dot(ray.dir, normal)
+        if (Math.abs(denom) < 1e-6)
+            return null
+        var t = M.dot(M.sub(point, ray.origin), normal) / denom
+        if (!isFinite(t) || t <= 0.001)
+            return null
+        return M.add(ray.origin, M.mul(ray.dir, t))
+    }
+
+    function _surfaceHitWorld(mx, my, object) {
+        var hit = view3d.pick(mx, my)
+        if (!hit || !hit.objectHit)
+            return null
+        if ((hit.objectHit.objectName || "") !== "mesh:" + object.id)
+            return null
+        var p = hit.scenePosition
+        return [p.x, p.y, p.z]
+    }
+
+    function faceConstructionPoint(mx, my) {
+        if (!editor || !editor.faceCreateActive || !editor.activeObjectData)
+            return null
+        var object = editor.activeObjectData
+        if (!editor.isEditable(object))
+            return null
+        var ray = _viewRay(mx, my)
+        if (!ray)
+            return null
+        var selectedWorld = []
+        for (var i = 0; i < editor.selectedVertices.length; ++i) {
+            var lp = Mesh.uniqueVertexPosition(object.mesh, editor.selectedVertices[i])
+            selectedWorld.push(M.transformPoint(object.position, object.rotation,
+                                                object.scale, lp))
+        }
+        var size = Mesh.boundsCorners(object.mesh.bounds)
+        var min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9]
+        for (var c = 0; c < size.length; ++c) {
+            for (var a = 0; a < 3; ++a) {
+                min[a] = Math.min(min[a], size[c][a])
+                max[a] = Math.max(max[a], size[c][a])
+            }
+        }
+        var center = M.mul(M.add(min, max), 0.5)
+        var centerWorld = M.transformPoint(object.position, object.rotation,
+                                           object.scale, center)
+        var objectSize = Math.max(0.1, M.length(M.sub(max, min)))
+        var point = null
+        // Three selected vertices define the polygon's plane; a new fourth
+        // vertex should lie on it so the generated quad stays planar.
+        if (selectedWorld.length >= 3) {
+            var normal = [0, 0, 0]
+            for (var n = 0; n < selectedWorld.length; ++n) {
+                var p0 = selectedWorld[n]
+                var p1 = selectedWorld[(n + 1) % selectedWorld.length]
+                normal[0] += (p0[1] - p1[1]) * (p0[2] + p1[2])
+                normal[1] += (p0[2] - p1[2]) * (p0[0] + p1[0])
+                normal[2] += (p0[0] - p1[0]) * (p0[1] + p1[1])
+            }
+            var nl = M.length(normal)
+            if (nl > 1e-8) {
+                normal = M.mul(normal, 1 / nl)
+                var planeCenter = [0, 0, 0]
+                for (var j = 0; j < selectedWorld.length; ++j)
+                    planeCenter = M.add(planeCenter, selectedWorld[j])
+                planeCenter = M.mul(planeCenter, 1 / selectedWorld.length)
+                point = _rayPlanePoint(ray, planeCenter, normal)
+            }
+        }
+        // With fewer than three points, a click on the active mesh is the
+        // most predictable visible location. Empty-space clicks use a
+        // camera-facing construction plane through the selection/object.
+        if (!point)
+            point = _surfaceHitWorld(mx, my, object)
+        if (!point) {
+            var planePoint = centerWorld
+            if (selectedWorld.length > 0) {
+                planePoint = [0, 0, 0]
+                for (var sw = 0; sw < selectedWorld.length; ++sw)
+                    planePoint = M.add(planePoint, selectedWorld[sw])
+                planePoint = M.mul(planePoint, 1 / selectedWorld.length)
+            }
+            point = _rayPlanePoint(ray, planePoint, ray.dir)
+        }
+        if (!point)
+            return null
+        // Reject wildly distant intersections (grazing construction planes).
+        var camDistance = M.length(M.sub(point, ray.origin))
+        if (camDistance > editor.cameraDistance * 12 + objectSize * 12) {
+            point = _surfaceHitWorld(mx, my, object)
+            if (!point)
+                return null
+        }
+        return M.inverseTransformPoint(object.position, object.rotation, object.scale, point)
+    }
+
+    function updateLoopCutFromMouse(mx, my) {
+        if (!editor || !editor.loopCutActive || !editor.activeObjectData)
+            return
+        var object = editor.activeObjectData
+        var wa = M.transformPoint(object.position, object.rotation, object.scale,
+                                  editor.loopCutStart)
+        var wb = M.transformPoint(object.position, object.rotation, object.scale,
+                                  editor.loopCutEnd)
+        var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
+        var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
+        var dx = sb.x - sa.x
+        var dy = sb.y - sa.y
+        var len2 = dx * dx + dy * dy
+        if (len2 < 16)
+            return
+        var t = ((mx - sa.x) * dx + (my - sa.y) * dy) / len2
+        editor.setLoopCutOffset(t)
     }
 
     function hitObjectId(mx, my) {
@@ -365,13 +508,22 @@ Item {
     }
 
     function handleClick(mx, my, modifiers) {
+        if (editor.loopCutActive) {
+            editor.applyLoopCut()
+            return
+        }
         var additive = (modifiers & Qt.ShiftModifier) !== 0
         var toggle = (modifiers & Qt.ControlModifier) !== 0
         if (editor.selectionMode === "vertex") {
             var vertex = nearestVertex(mx, my)
             if (editor.faceCreateActive) {
-                if (vertex >= 0)
+                if (vertex >= 0) {
                     editor.selectVertex(vertex, false, false)
+                } else {
+                    var construction = faceConstructionPoint(mx, my)
+                    if (construction)
+                        editor.addFaceVertex(construction)
+                }
                 return
             }
             if (vertex >= 0)
@@ -621,6 +773,8 @@ Item {
                 return Qt.SizeVerCursor
             if (dragMode === "marquee")
                 return Qt.CrossCursor
+            if (editor && editor.loopCutActive)
+                return Qt.CrossCursor
             if (gizmo.hoverAxis === "screen")
                 return Qt.SizeAllCursor
             if (gizmo.hoverAxis !== "")
@@ -642,6 +796,19 @@ Item {
             marqueeEndX = mouse.x
             marqueeEndY = mouse.y
             var alt = (mouse.modifiers & Qt.AltModifier) !== 0
+            if (editor && editor.loopCutActive && !alt
+                    && mouse.button === Qt.RightButton) {
+                editor.endLoopCut()
+                dragMode = ""
+                return
+            }
+            if (editor && editor.loopCutActive && !alt
+                    && mouse.button === Qt.LeftButton) {
+                updateLoopCutFromMouse(mouse.x, mouse.y)
+                dragMode = "click"
+                gizmo.hoverAxis = ""
+                return
+            }
             if (alt && mouse.button === Qt.LeftButton) {
                 dragMode = "orbit"
                 gizmo.hoverAxis = ""
@@ -663,6 +830,10 @@ Item {
         onPositionChanged: function(mouse) {
             var dx = mouse.x - lastX
             var dy = mouse.y - lastY
+            if (editor && editor.loopCutActive
+                    && dragMode !== "orbit" && dragMode !== "pan"
+                    && dragMode !== "dolly" && dragMode !== "gizmo")
+                updateLoopCutFromMouse(mouse.x, mouse.y)
             if (dragMode === "orbit") {
                 editor.orbitCamera(dx, dy)
             } else if (dragMode === "pan") {
@@ -675,7 +846,7 @@ Item {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
                 if ((mouse.buttons & Qt.LeftButton) && moved > 4
-                        && editor && !editor.faceCreateActive) {
+                        && editor && !editor.faceCreateActive && !editor.loopCutActive) {
                     dragMode = "marquee"
                     marqueeActive = true
                     marqueeEndX = Math.max(0, Math.min(width, mouse.x))
@@ -704,7 +875,9 @@ Item {
             } else if (dragMode === "click") {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
-                if (moved < 5)
+                if (editor && editor.loopCutActive)
+                    editor.applyLoopCut()
+                else if (moved < 5)
                     handleClick(mouse.x, mouse.y, pressModifiers)
             }
             dragMode = ""

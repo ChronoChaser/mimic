@@ -341,15 +341,54 @@ function computeEdges(mesh) {
     mesh.featureEdges = new Uint32Array(feature)
 }
 
+function addVertex(mesh, position) {
+    if (!mesh || !position || position.length < 3)
+        return -1
+    var positions = mesh.uniquePositions
+    var count = positions.length / 3
+    for (var i = 0; i < count; ++i) {
+        var dx = positions[i * 3] - position[0]
+        var dy = positions[i * 3 + 1] - position[1]
+        var dz = positions[i * 3 + 2] - position[2]
+        if (dx * dx + dy * dy + dz * dz < 1e-12)
+            return i
+    }
+    var next = new Float32Array(positions.length + 3)
+    next.set(positions)
+    next[positions.length] = position[0]
+    next[positions.length + 1] = position[1]
+    next[positions.length + 2] = position[2]
+    mesh.uniquePositions = next
+    mesh.uniqueToVertices.push([])
+    var b = mesh.bounds
+    if (b) {
+        b.min[0] = Math.min(b.min[0], position[0])
+        b.min[1] = Math.min(b.min[1], position[1])
+        b.min[2] = Math.min(b.min[2], position[2])
+        b.max[0] = Math.max(b.max[0], position[0])
+        b.max[1] = Math.max(b.max[1], position[1])
+        b.max[2] = Math.max(b.max[2], position[2])
+    }
+    return count
+}
+
 function computeBounds(mesh) {
     var vertices = mesh.vertices
     var count = mesh.vertexCount
-    if (count === 0) {
+    var unique = mesh.uniquePositions
+    var uniqueCount = unique ? unique.length / 3 : 0
+    if (count === 0 && uniqueCount === 0) {
         mesh.bounds = { min: [0, 0, 0], max: [0, 0, 0] }
         return
     }
-    var min = [vertices[0], vertices[1], vertices[2]]
-    var max = [vertices[0], vertices[1], vertices[2]]
+    var min, max
+    if (count > 0) {
+        min = [vertices[0], vertices[1], vertices[2]]
+        max = [vertices[0], vertices[1], vertices[2]]
+    } else {
+        min = [unique[0], unique[1], unique[2]]
+        max = [unique[0], unique[1], unique[2]]
+    }
     for (var i = 1; i < count; ++i) {
         var x = vertices[i * 3]
         var y = vertices[i * 3 + 1]
@@ -360,6 +399,18 @@ function computeBounds(mesh) {
         if (x > max[0]) max[0] = x
         if (y > max[1]) max[1] = y
         if (z > max[2]) max[2] = z
+    }
+    // Include isolated vertices created while building a face.
+    for (var u = 0; u < uniqueCount; ++u) {
+        var ux = unique[u * 3]
+        var uy = unique[u * 3 + 1]
+        var uz = unique[u * 3 + 2]
+        if (ux < min[0]) min[0] = ux
+        if (uy < min[1]) min[1] = uy
+        if (uz < min[2]) min[2] = uz
+        if (ux > max[0]) max[0] = ux
+        if (uy > max[1]) max[1] = uy
+        if (uz > max[2]) max[2] = uz
     }
     mesh.bounds = { min: min, max: max }
 }
@@ -416,6 +467,8 @@ function refreshAfterVertexEdit(mesh) {
     var groups = mesh.uniqueToVertices
     var unique = mesh.uniquePositions
     for (var i = 0; i < groups.length; ++i) {
+        if (groups[i].length === 0)
+            continue
         var vi = groups[i][0] * 3
         unique[i * 3] = mesh.vertices[vi]
         unique[i * 3 + 1] = mesh.vertices[vi + 1]
@@ -431,9 +484,14 @@ function refreshAfterVertexEdit(mesh) {
 function moveUniqueVertices(mesh, uniqueIndices, delta) {
     var groups = mesh.uniqueToVertices
     for (var n = 0; n < uniqueIndices.length; ++n) {
-        var group = groups[uniqueIndices[n]]
+        var id = uniqueIndices[n]
+        var group = groups[id]
         if (!group)
             continue
+        var u = id * 3
+        mesh.uniquePositions[u] += delta[0]
+        mesh.uniquePositions[u + 1] += delta[1]
+        mesh.uniquePositions[u + 2] += delta[2]
         for (var i = 0; i < group.length; ++i) {
             var vi = group[i] * 3
             mesh.vertices[vi] += delta[0]
@@ -448,6 +506,10 @@ function setUniqueVertexPosition(mesh, uniqueIndex, position) {
     var group = mesh.uniqueToVertices[uniqueIndex]
     if (!group)
         return
+    var u = uniqueIndex * 3
+    mesh.uniquePositions[u] = position[0]
+    mesh.uniquePositions[u + 1] = position[1]
+    mesh.uniquePositions[u + 2] = position[2]
     for (var i = 0; i < group.length; ++i) {
         var vi = group[i] * 3
         mesh.vertices[vi] = position[0]
@@ -479,10 +541,10 @@ function averageUniqueVertices(mesh, uniqueIndices) {
 // ---------------------------------------------------------------------------
 // Topology editing
 //
-// `mesh.faces` is the authoritative editable topology: triangles of logical
-// (welded) vertex indices. Render vertices are regenerated from it after a
-// topological change using auto-smooth groups, so duplicated seam vertices do
-// not make edge/face editing ambiguous.
+// `mesh.faces` is the authoritative editable topology: polygons of logical
+// (welded) vertex indices, usually quads. Render vertices are regenerated from
+// it after a topological change using auto-smooth groups, so duplicated seam
+// vertices do not make edge/face editing ambiguous.
 
 var SMOOTH_ANGLE = 40
 var TOPO_EPSILON = 1e-8
@@ -1356,38 +1418,33 @@ function extrudeEdges(mesh, edgePairs, distance) {
     return { newEdges: selected, direction: direction, distance: distance }
 }
 
-function loopCut(mesh, edgePair, offset) {
-    if (!mesh || !edgePair || edgePair.length < 2)
+// Slice a mesh by an arbitrary plane and return the resulting topology
+// without touching the source mesh. `cutPairs` are the edges created where
+// the plane crosses the mesh; they are used for both preview and selection.
+function _sliceByPlaneData(mesh, origin, normal) {
+    if (!mesh || !mesh.faces || !mesh.faces.length || !origin || !normal)
         return null
-    var a = edgePair[0]
-    var b = edgePair[1]
-    if (a === b || a < 0 || b < 0 || a * 3 >= mesh.uniquePositions.length
-            || b * 3 >= mesh.uniquePositions.length)
+    var nl = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1]
+                       + normal[2] * normal[2])
+    if (nl < 1e-10)
         return null
+    var nx = normal[0] / nl
+    var ny = normal[1] / nl
+    var nz = normal[2] / nl
     var positions = Array.prototype.slice.call(mesh.uniquePositions)
-    var t = offset === undefined ? 0.5 : Math.max(0.001, Math.min(0.999, offset))
-    var pa = [positions[a * 3], positions[a * 3 + 1], positions[a * 3 + 2]]
-    var pb = [positions[b * 3], positions[b * 3 + 1], positions[b * 3 + 2]]
-    var dir = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]]
-    var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
-    if (dl < 1e-8)
-        return null
-    dir = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
-    var origin = [pa[0] + (pb[0] - pa[0]) * t,
-                  pa[1] + (pb[1] - pa[1]) * t,
-                  pa[2] + (pb[2] - pa[2]) * t]
     var eps = 1e-6
     var distances = new Float32Array(positions.length / 3)
     var planeVertices = Object.create(null)
     for (var i = 0; i < positions.length / 3; ++i) {
-        var d = (positions[i * 3] - origin[0]) * dir[0]
-                + (positions[i * 3 + 1] - origin[1]) * dir[1]
-                + (positions[i * 3 + 2] - origin[2]) * dir[2]
+        var d = (positions[i * 3] - origin[0]) * nx
+                + (positions[i * 3 + 1] - origin[1]) * ny
+                + (positions[i * 3 + 2] - origin[2]) * nz
         distances[i] = d
         if (Math.abs(d) <= eps)
             planeVertices[i] = true
     }
     var intersectionCache = Object.create(null)
+    var newPoints = Object.create(null)
     function cutPoint(i0, i1) {
         var key = edgeKey(i0, i1)
         if (intersectionCache[key] !== undefined)
@@ -1404,6 +1461,7 @@ function loopCut(mesh, edgePair, offset) {
                        positions[i0 * 3 + 2] + (positions[i1 * 3 + 2] - positions[i0 * 3 + 2]) * u)
         intersectionCache[key] = id
         planeVertices[id] = true
+        newPoints[id] = true
         return id
     }
     function clipFace(face, side) {
@@ -1441,10 +1499,10 @@ function loopCut(mesh, edgePair, offset) {
         var hasPositive = false
         var hasNegative = false
         for (var k = 0; k < face.length; ++k) {
-            var d = distances[face[k]]
-            if (d > eps)
+            var fd = distances[face[k]]
+            if (fd > eps)
                 hasPositive = true
-            else if (d < -eps)
+            else if (fd < -eps)
                 hasNegative = true
         }
         if (!hasPositive || !hasNegative) {
@@ -1461,13 +1519,122 @@ function loopCut(mesh, edgePair, offset) {
     }
     if (splitFaces === 0)
         return null
-    _applyTopology(mesh, positions, newFaces)
-    var selected = []
-    for (var e = 0; e < mesh.edges.length; e += 2) {
-        if (planeVertices[mesh.edges[e]] && planeVertices[mesh.edges[e + 1]])
-            selected.push(e / 2)
+    newFaces = _filterFaces(positions, newFaces)
+    if (!newFaces.length)
+        return null
+
+    var seenCut = Object.create(null)
+    var cutPairs = []
+    for (var nf = 0; nf < newFaces.length; ++nf) {
+        var outFace = newFaces[nf]
+        for (var oe = 0; oe < outFace.length; ++oe) {
+            var a = outFace[oe]
+            var b = outFace[(oe + 1) % outFace.length]
+            if (!planeVertices[a] || !planeVertices[b])
+                continue
+            if (!newPoints[a] && !newPoints[b])
+                continue
+            var key = edgeKey(a, b)
+            if (seenCut[key])
+                continue
+            seenCut[key] = true
+            cutPairs.push([Math.min(a, b), Math.max(a, b)])
+        }
     }
-    return { selectedEdges: selected, splitFaces: splitFaces }
+    return {
+        positions: positions,
+        faces: newFaces,
+        splitFaces: splitFaces,
+        cutPairs: cutPairs
+    }
+}
+
+function sliceByPlane(mesh, origin, normal) {
+    var data = _sliceByPlaneData(mesh, origin, normal)
+    if (!data)
+        return null
+    _applyTopology(mesh, data.positions, data.faces)
+    var lookup = Object.create(null)
+    for (var e = 0; e < mesh.edges.length; e += 2)
+        lookup[edgeKey(mesh.edges[e], mesh.edges[e + 1])] = e / 2
+    var selected = []
+    var seen = Object.create(null)
+    for (var c = 0; c < data.cutPairs.length; ++c) {
+        var index = lookup[edgeKey(data.cutPairs[c][0], data.cutPairs[c][1])]
+        if (index !== undefined && !seen[index]) {
+            seen[index] = true
+            selected.push(index)
+        }
+    }
+    return {
+        selectedEdges: selected,
+        splitFaces: data.splitFaces,
+        cutPairs: data.cutPairs
+    }
+}
+
+function previewSlice(mesh, origin, normal) {
+    var data = _sliceByPlaneData(mesh, origin, normal)
+    if (!data)
+        return null
+    var segments = []
+    for (var i = 0; i < data.cutPairs.length; ++i) {
+        var a = data.cutPairs[i][0] * 3
+        var b = data.cutPairs[i][1] * 3
+        segments.push({
+            a: [data.positions[a], data.positions[a + 1], data.positions[a + 2]],
+            b: [data.positions[b], data.positions[b + 1], data.positions[b + 2]]
+        })
+    }
+    return { segments: segments, splitFaces: data.splitFaces }
+}
+
+function loopCut(mesh, edgePair, offset) {
+    if (!mesh || !edgePair || edgePair.length < 2)
+        return null
+    var a = edgePair[0]
+    var b = edgePair[1]
+    if (a === b || a < 0 || b < 0 || a * 3 >= mesh.uniquePositions.length
+            || b * 3 >= mesh.uniquePositions.length)
+        return null
+    var t = offset === undefined ? 0.5 : Math.max(0.001, Math.min(0.999, offset))
+    var pa = [mesh.uniquePositions[a * 3], mesh.uniquePositions[a * 3 + 1],
+              mesh.uniquePositions[a * 3 + 2]]
+    var pb = [mesh.uniquePositions[b * 3], mesh.uniquePositions[b * 3 + 1],
+              mesh.uniquePositions[b * 3 + 2]]
+    var dir = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]]
+    var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+    if (dl < 1e-8)
+        return null
+    dir = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
+    var origin = [pa[0] + (pb[0] - pa[0]) * t,
+                  pa[1] + (pb[1] - pa[1]) * t,
+                  pa[2] + (pb[2] - pa[2]) * t]
+    return sliceByPlane(mesh, origin, dir)
+}
+
+function previewLoopCut(mesh, edgePair, offset) {
+    if (!mesh || !edgePair || edgePair.length < 2)
+        return null
+    var a = edgePair[0]
+    var b = edgePair[1]
+    if (a === b || a < 0 || b < 0 || a * 3 >= mesh.uniquePositions.length
+            || b * 3 >= mesh.uniquePositions.length)
+        return null
+    var t = offset === undefined ? 0.5 : Math.max(0.001, Math.min(0.999, offset))
+    var pa = [mesh.uniquePositions[a * 3], mesh.uniquePositions[a * 3 + 1],
+              mesh.uniquePositions[a * 3 + 2]]
+    var pb = [mesh.uniquePositions[b * 3], mesh.uniquePositions[b * 3 + 1],
+              mesh.uniquePositions[b * 3 + 2]]
+    var dir = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]]
+    var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+    if (dl < 1e-8)
+        return null
+    dir = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
+    var origin = [pa[0] + (pb[0] - pa[0]) * t,
+                  pa[1] + (pb[1] - pa[1]) * t,
+                  pa[2] + (pb[2] - pa[2]) * t]
+    return previewSlice(mesh, origin, dir)
 }
 
 function faceAreaForPositions(positions, face) {
@@ -2027,17 +2194,6 @@ function buildGridData(extent, spacing) {
         indices: new Uint32Array(indices).buffer,
         min: Qt.vector3d(-half, 0, -half),
         max: Qt.vector3d(half, 0, half)
-    }
-}
-
-function buildGroundPlaneData(size) {
-    var mesh = buildPlane(size, 1)
-    // Rotate is unnecessary: buildPlane already lies in XZ at y=0.
-    return {
-        data: triangleVertexData(mesh).buffer,
-        indices: mesh.indices.buffer,
-        min: boundsMin3(mesh.bounds),
-        max: boundsMax3(mesh.bounds)
     }
 }
 

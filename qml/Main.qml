@@ -295,8 +295,14 @@ ApplicationWindow {
     // Maya component editing and display shortcuts.
     Shortcut {
         sequence: "Return"
-        enabled: window.shortcutsEnabled && editor.faceCreateActive
-        onActivated: editor.finishFaceCreation()
+        enabled: window.shortcutsEnabled
+                 && (editor.faceCreateActive || editor.loopCutActive)
+        onActivated: {
+            if (editor.loopCutActive)
+                editor.endLoopCut()
+            else
+                editor.finishFaceCreation()
+        }
     }
     Shortcut {
         sequence: "F1"
@@ -351,7 +357,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+R"
         enabled: window.shortcutsEnabled
-        onActivated: editor.loopCutSelectedEdge()
+        onActivated: editor.toggleLoopCut()
     }
     Shortcut {
         sequence: "F"
@@ -496,6 +502,10 @@ ApplicationWindow {
     }
 
     function deleteSelection() {
+        if (editor.loopCutActive) {
+            editor.endLoopCut()
+            return
+        }
         if (editor.faceCreateActive) {
             editor.removeLastFaceVertex()
             return
@@ -513,7 +523,7 @@ ApplicationWindow {
     }
 
     function selectAllAction() {
-        if (editor.faceCreateActive)
+        if (editor.faceCreateActive || editor.loopCutActive)
             return
         if (editor.selectionMode === "object")
             editor.selectAllObjects()
@@ -526,6 +536,10 @@ ApplicationWindow {
     }
 
     function escapeAction() {
+        if (editor.loopCutActive) {
+            editor.endLoopCut()
+            return
+        }
         if (editor.faceCreateActive) {
             editor.cancelFaceCreation()
             return

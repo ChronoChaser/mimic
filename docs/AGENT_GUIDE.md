@@ -22,7 +22,7 @@
 - **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步 README/帮助。后续新功能默认沿用这一原则。
 - **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
 - **对象变换和蒙皮不叠加**。蒙皮对象目前锁定对象变换；若未来实现 Armature/父级层级，必须同时重写蒙皮坐标空间和文档。
-- **Quad-first 拓扑**。`mesh.faces` 是 3/4 边多边形，方形面必须保存为一个四边形；渲染三角形只是三角化结果，三角化对角线不能进入 `mesh.edges` 或选择逻辑。修改拓扑后必须用 auto-smooth 重建渲染缓冲，并压缩孤立顶点。
+- **Quad-first 拓扑**。`mesh.faces` 是 3/4 边多边形，方形面必须保存为一个四边形；渲染三角形只是三角化结果，三角化对角线不能进入 `mesh.edges` 或选择逻辑。修改拓扑后必须用 auto-smooth 重建渲染缓冲。生成面工具创建的孤立顶点允许存在空 `uniqueToVertices` 组，移动/序列化/撤销必须支持它们；其他拓扑操作可以压缩未使用顶点。
 - **文档属于接口**。新增/修改 MCP 工具、数据字段、快捷键、构建步骤，必须在同一个改动中更新文档与测试。
 
 ## 3. 目录与职责
@@ -104,7 +104,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 ### 新增拓扑算子
 
 1. 在 `qml/js/mesh.js` 的拓扑层实现纯函数：输入 `mesh.uniquePositions` 与 `mesh.faces` 的拷贝，输出新数组；`faces` 中每个面是 3/4（或更高阶）顶点数组，不要直接操作渲染顶点。
-2. 调 `_applyTopology(mesh, positions, faces)` 重建渲染数据。保留四边形；不要为了三角化把对角线写回 `faces`。确保没有孤立顶点（可用 `_compactTopology`）。
+2. 调 `_applyTopology(mesh, positions, faces)` 重建渲染数据。保留四边形；不要为了三角化把对角线写回 `faces`。注意生成面工具可能留下合法的孤立顶点；不要无条件假设每个 `uniqueToVertices` 组非空。
 3. 在 `Editor.qml` 包装 `performEdit`，操作后设置正确模式/选择并调用 `_touchObject` + `selectionChanged`。一次操作只能有一个撤销节点。
 4. 在 `ModelingPage.qml` 增加按钮（按模式/选择数禁用），补快捷键并在 `HelpDialog.qml` 中列出。
 5. 若对同一对象重复编辑，验证保存 → 加载后的 quad 拓扑仍可继续操作；场景保存必须包含 logicalPositions/faces。
@@ -131,6 +131,8 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 
 - 组件索引约定：顶点=焊接顶点；边=`mesh.edges/2` 的索引；面=`mesh.faces` 的索引。
 - 拓扑变化会改变索引；任何拓扑操作后必须清空并重建选择，不能沿用旧索引。
+- 环切预览由 `Mesh.previewSlice()` 提供；实际写入只走 `Mesh.sliceByPlane()`，预览不能改网格或撤销栈。
+- 生成面空白点击的构造平面/表面逻辑在 `Viewport.faceConstructionPoint()`；新顶点通过 `Editor.addFaceVertex()` 进入撤销栈。
 - 面点击用 `Mesh.faceAtPoint()` 找多边形面并只选择该面；框选按面中心选择。
 - 框选在 `Viewport.applyMarqueeSelection()` 中完成；对象按屏幕包围盒相交，组件按投影点/边中点/面中心。
 - 叠加层使用世界坐标；普通 `MeshNode` 内是局部坐标，不要混用。
@@ -160,10 +162,13 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 12. **热重载**：目前没有；编辑 QML 后重启。
 13. **QML 属性绑定的数值精度通过 `decimals` 控制**；位置/缩放 3 位、旋转 2 位、PBR/渲染 3 位。不要用 `toFixed` 再截断。
 14. **WelcomeOverlay 只存在于启动空场景**；任何 `sceneReloaded`/`objectAdded` 都要关闭它，New 之后也不应再次出现。
-15. **生成面是临时交互状态**。`faceCreateActive` 时左键点击只追加/移除顶点，禁用框选、Gizmo 和顶点合并/删除；Backspace 撤回最后一个顶点，Enter 完成，Esc 取消。
-16. **框选与点击共享左键**：移动超过 4 px 进入框选，原点击逻辑不再执行；修改交互时要同时验证点击选择和拖拽框选。
-17. **保存格式升级**：场景 v2 同时保存 `logicalPositions` 与 `faces`；加载器必须兼容 v1（无拓扑字段，回退三角面）。不要只保存渲染三角形，否则 quad 会丢失。
-18. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
+15. **生成面是临时交互状态**。`faceCreateActive` 时左键点击只追加/移除顶点，禁用框选、Gizmo 和顶点合并/删除；第 4 个顶点自动确认，Backspace 撤回，Esc 取消。空白点击会创建孤立顶点；优先调用 `nearestVertex`，不要反过来让构造平面抢走现有顶点。
+16. **生成面空白点必须来自真实视线**。`Viewport._viewRay()` 使用 `mapTo3DScene`；`_surfaceHitWorld()` 返回世界坐标，最后只做一次逆变换。误把局部坐标再逆变换一次会把顶点放到地面以下（本轮修过）。
+17. **环切工具是连续会话**。`loopCutActive` 时鼠标移动更新 `loopCutOffset`/`loopCutPreviewSegments`，点击只应用切面而不选择边；应用后工具保持开启。选择模式切走、对象切换、Esc/Enter/右键、删除和撤销都要结束工具。`loopCutSelectedEdge(offset)` 仍是一次性 MCP/测试入口。
+18. **框选与点击共享左键**：移动超过 4 px 进入框选，原点击逻辑不再执行；修改交互时要同时验证点击选择和拖拽框选；生成面/环切工具期间禁用框选。
+19. **地面只画网格线**。不要恢复不透明 y=0 地板；它会遮挡位于下方或与地面相交的模型。需要地面阴影时应使用不参与模型遮挡的替代方案，而不是重新加实心平面。
+20. **保存格式升级**：场景 v2 同时保存 `logicalPositions` 与 `faces`；加载器必须兼容 v1（无拓扑字段，回退三角面）。不要只保存渲染三角形，否则 quad 会丢失。
+21. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
 
 ## 7. 测试基线
 
@@ -175,9 +180,9 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/批量选择/生成面/拓扑/蒙皮/序列化等 18 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边等 6 个测试函数）。
-- `mimic_topology_qml` 全部通过（quad 初始化/拆分/合并/挤出/环切/生成面等 9 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/批量选择/连续环切/生成面/孤立顶点/拓扑/蒙皮/序列化等 22 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/孤立顶点等 8 个测试函数）。
+- `mimic_topology_qml` 全部通过（quad 初始化/拆分/合并/挤出/指定位置环切/锥体环切/生成面等 11 个测试函数）。
 - `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
 
@@ -188,16 +193,18 @@ ctest --test-dir build --output-on-failure
 3. 对象选择、Shift/Ctrl 多选、空处取消；左键拖拽框选对象。
 4. 顶点/边/面选择；点击面只选单面；选中边/面叠加与 Gizmo；F8–F11 与 4/5/6。
 5. Quad 显示：线框不出现三角化对角线；环切四边面后仍为四边形。
-6. 生成面：按钮进入、连续选 3–4 个顶点、Backspace 撤回、Enter 完成、Esc 取消；生成后选中新面。
-7. 添加顶点、合并、删除、环切、边/面挤出及撤销/重做。
-8. 顶点/面框选；Shift 添加、Ctrl 切换。
-9. Alt+左/中/右键的相机操作与 F/A。
-10. 移动/旋转/缩放 Gizmo，顶点拖动。
-11. 材质预设、滑杆和颜色弹窗；数值字段精度。
-12. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
-13. 新建/关闭的未保存提示。
-14. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v2 拓扑保存/加载。
-15. MCP smoke（25 个工具）。
+6. Multi-Cut：选中边 → Ctrl+R；移动鼠标/拖动滑杆切面位置变化；点击连续切多刀；Esc/Enter 结束；试一下锥体等斜边。
+7. 生成面：按钮进入、选 3–4 个顶点、第 4 个自动完成；空白点击创建新顶点且靠近已有顶点时优先吸附；Backspace/Esc；生成后选中新面。
+8. 添加顶点、合并、删除、边/面挤出及撤销/重做；连续按 Ctrl+E。
+9. 顶点/面框选；Shift 添加、Ctrl 切换。
+10. 地面网格不遮挡位于 y=0 下方或与地面相交的模型。
+11. Alt+左/中/右键的相机操作与 F/A。
+12. 移动/旋转/缩放 Gizmo，顶点拖动。
+13. 材质预设、滑杆和颜色弹窗；数值字段精度。
+14. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
+15. 新建/关闭的未保存提示。
+16. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v2 拓扑/孤立顶点保存加载。
+17. MCP smoke（25 个工具，含 loop_cut offset）。
 
 ## 8. 代码风格
 

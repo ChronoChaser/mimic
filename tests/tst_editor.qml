@@ -267,17 +267,120 @@ Item {
             verify(editor.beginFaceCreation())
             verify(editor.faceCreateActive)
             compare(editor.selectionMode, "vertex")
-            for (var i = 0; i < removedFace.length; ++i)
-                editor.selectVertex(removedFace[i], false, false)
-            compare(editor.selectedVertices.length, 4)
-            editor.removeLastFaceVertex()
+            editor.selectVertex(removedFace[0], false, false)
+            editor.selectVertex(removedFace[1], false, false)
+            editor.selectVertex(removedFace[2], false, false)
             compare(editor.selectedVertices.length, 3)
+            editor.removeLastFaceVertex()
+            compare(editor.selectedVertices.length, 2)
+            editor.selectVertex(removedFace[2], false, false)
+            compare(editor.selectedVertices.length, 3)
+            // The fourth vertex auto-confirms the face.
             editor.selectVertex(removedFace[3], false, false)
-            verify(editor.finishFaceCreation())
             verify(!editor.faceCreateActive)
             compare(editor.selectionMode, "face")
             compare(editor.selectedFaces.length, 1)
             compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces)
+        }
+
+        function test_autoQuadFromBlankVertices() {
+            var cube = editor.addPrimitive("box")
+            verify(cube !== null)
+            editor.selectObject(cube.id, false, false)
+            editor.setSelectionMode("vertex")
+            verify(editor.beginFaceCreation())
+            var mesh = editor.objectById[cube.id].mesh
+            var beforeFaces = mesh.faces.length
+            var beforeVerts = mesh.uniquePositions.length / 3
+            editor.addFaceVertex([1.2, 1.2, 0.6])
+            editor.addFaceVertex([1.2, 1.2, -0.6])
+            editor.addFaceVertex([1.2, -1.2, -0.6])
+            verify(editor.faceCreateActive)
+            // The fourth blank vertex auto-confirms the quad.
+            editor.addFaceVertex([1.2, -1.2, 0.6])
+            verify(!editor.faceCreateActive)
+            compare(editor.selectionMode, "face")
+            compare(editor.selectedFaces.length, 1)
+            compare(editor.objectById[cube.id].mesh.faces.length, beforeFaces + 1)
+            compare(editor.objectById[cube.id].mesh.uniquePositions.length / 3,
+                    beforeVerts + 4)
+        }
+
+        function test_loopCutToolContinuous() {
+            var cube = editor.addPrimitive("box")
+            verify(cube !== null)
+            editor.selectObject(cube.id, false, false)
+            editor.setSelectionMode("edge")
+            var mesh = editor.objectById[cube.id].mesh
+            var cutIndex = -1
+            for (var i = 0; i < mesh.edges.length; i += 2) {
+                var ia = mesh.edges[i]
+                var ib = mesh.edges[i + 1]
+                var p = mesh.uniquePositions
+                if (Math.abs(p[ia * 3] - p[ib * 3]) < 0.0001
+                        && Math.abs(p[ia * 3 + 2] - p[ib * 3 + 2]) < 0.0001
+                        && Math.abs(p[ia * 3 + 1] - p[ib * 3 + 1]) > 0.05) {
+                    cutIndex = i / 2
+                    break
+                }
+            }
+            verify(cutIndex >= 0)
+            editor.selectEdge(cutIndex, false, false)
+            verify(editor.beginLoopCut())
+            verify(editor.loopCutActive)
+            verify(editor.loopCutPreviewSegments.length > 0)
+            var startFaces = mesh.faces.length
+            editor.setLoopCutOffset(0.25)
+            fuzzyCompare(editor.loopCutOffset, 0.25, 0.0001)
+            verify(editor.applyLoopCut())
+            verify(editor.loopCutActive)
+            compare(editor.loopCutApplied, 1)
+            verify(mesh.faces.length > startFaces)
+            var afterFirst = mesh.faces.length
+            editor.setLoopCutOffset(0.75)
+            verify(editor.loopCutPreviewSegments.length > 0)
+            verify(editor.applyLoopCut())
+            compare(editor.loopCutApplied, 2)
+            verify(mesh.faces.length > afterFirst)
+            verify(editor.endLoopCut())
+            verify(!editor.loopCutActive)
+            for (var f = 0; f < mesh.faces.length; ++f)
+                compare(mesh.faces[f].length, 4)
+        }
+
+        function test_repeatExtrude() {
+            var cube = editor.addPrimitive("box")
+            verify(cube !== null)
+            editor.selectObject(cube.id, false, false)
+            editor.setSelectionMode("face")
+            editor.selectFaces([0], false, false)
+            var mesh = editor.objectById[cube.id].mesh
+            var before = mesh.faces.length
+            verify(editor.extrudeSelectedFaces())
+            var first = mesh.faces.length
+            verify(first > before)
+            verify(editor.selectedFaces.length > 0)
+            verify(editor.extrudeSelectedFaces())
+            verify(mesh.faces.length > first)
+            verify(editor.selectedFaces.length > 0)
+        }
+
+        function test_blankFaceVertex() {
+            editor.selectObject("obj-1", false, false)
+            verify(editor.beginFaceCreation())
+            var mesh = editor.objectById["obj-1"].mesh
+            var before = mesh.uniquePositions.length / 3
+            var index = editor.addFaceVertex([1.25, 1.3, 0.2])
+            verify(index >= 0)
+            compare(mesh.uniquePositions.length / 3, before + 1)
+            compare(editor.selectedVertices.length, 1)
+            compare(editor.selectedVertices[0], index)
+            var p = Mesh.uniqueVertexPosition(mesh, index)
+            fuzzyCompare(p[0], 1.25, 0.0001)
+            editor.undo()
+            compare(editor.objectById["obj-1"].mesh.uniquePositions.length / 3, before)
+            verify(editor.faceCreateActive)
+            editor.cancelFaceCreation()
         }
 
         function test_topologyLoopCut() {

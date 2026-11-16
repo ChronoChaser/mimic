@@ -148,15 +148,15 @@
 <context>
     <name>Editor</name>
     <message>
-        <location filename="../qml/Editor.qml" line="+39"/>
-        <location line="+2686"/>
-        <location line="+36"/>
+        <location filename="../qml/Editor.qml" line="+46"/>
+        <location line="+2869"/>
+        <location line="+38"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2590"/>
+        <location line="-2775"/>
         <source>箱盖网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -171,18 +171,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+293"/>
+        <location line="+301"/>
         <source>一个面最多使用 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+245"/>
-        <location line="+861"/>
+        <location line="+249"/>
+        <location line="+873"/>
         <source>请先选择一个网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-857"/>
+        <location line="-869"/>
         <source>该对象已绑定蒙皮，请先解除绑定后再编辑网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -192,12 +192,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+40"/>
         <source>骨骼不支持缩放，请使用移动或旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+168"/>
         <source>没有可撤销的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -323,7 +323,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+281"/>
+        <location line="+286"/>
         <source>对象不存在、已锁定或已蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -334,11 +334,12 @@
     </message>
     <message>
         <location line="+44"/>
+        <location line="+329"/>
         <source>该对象已锁定或已蒙皮，无法进行拓扑编辑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-325"/>
         <source>请先切换到%1模式</source>
         <translation type="unfinished"></translation>
     </message>
@@ -348,15 +349,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <location line="+117"/>
-        <location line="+26"/>
-        <location line="+64"/>
+        <location line="+28"/>
+        <location line="+68"/>
+        <location line="+53"/>
         <source>边</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-201"/>
+        <location line="-260"/>
         <source>拆分边并添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -373,11 +375,12 @@
     <message>
         <location line="+6"/>
         <location line="+34"/>
+        <location line="+201"/>
         <source>请先完成或取消生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="-232"/>
         <location line="+34"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
@@ -419,12 +422,12 @@
     </message>
     <message>
         <location line="+6"/>
-        <location line="+79"/>
+        <location line="+83"/>
         <source>面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-74"/>
+        <location line="-78"/>
         <source>删除面</source>
         <translation type="unfinished"></translation>
     </message>
@@ -450,7 +453,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>挤出边</source>
         <translation type="unfinished"></translation>
     </message>
@@ -461,11 +464,26 @@
     </message>
     <message>
         <location line="+3"/>
-        <source>已挤出 %1 条边</source>
+        <source>已挤出 %1 条边，可继续 Ctrl+E</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+29"/>
+        <source>已挤出 %1 个面，可继续 Ctrl+E</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+201"/>
+        <source>点击 3–4 个顶点，选满 4 个自动生成；空白处点击可创建新顶点，Esc 取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>添加顶点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-227"/>
         <source>挤出面</source>
         <translation type="unfinished"></translation>
     </message>
@@ -475,22 +493,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>已挤出 %1 个面</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>请切换到边或面模式后再挤出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+17"/>
+        <location line="+100"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-88"/>
         <source>该边方向的切面没有穿过网格，请换一条边</source>
         <translation type="unfinished"></translation>
     </message>
@@ -500,17 +514,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+43"/>
+        <source>选中边太短，无法环切</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>移动鼠标选择切入位置，点击添加切面；可连续切多刀，Esc 结束</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>这个位置没有可切的面，请移动切入位置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>无法在这个位置完成环切</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>已添加环切边 %1 条，可继续移动并点击；Esc 结束</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+42"/>
         <source>请先选择一个未锁定、未蒙皮的网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>依次点击 3–4 个顶点，按 Enter 生成面，Esc 取消</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+29"/>
+        <location line="+66"/>
         <source>对象不存在</source>
         <translation type="unfinished"></translation>
     </message>
@@ -686,7 +720,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+120"/>
         <source>宝箱怪 · 示例</source>
         <translation type="unfinished"></translation>
     </message>
@@ -787,12 +821,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+179"/>
+        <location line="+180"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-143"/>
+        <location line="-144"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -833,7 +867,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>沿选中边方向环切</source>
+        <source>进入/结束环切；移动鼠标定位，点击连续切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -849,6 +883,11 @@
     <message>
         <location line="+1"/>
         <source>生成面时完成 / 撤回顶点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>生成面时按视线创建新顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1030,31 +1069,31 @@
     </message>
     <message>
         <location line="+105"/>
-        <location line="+224"/>
+        <location line="+230"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-223"/>
-        <location line="+224"/>
+        <location line="-229"/>
+        <location line="+230"/>
         <source>“%1”有尚未保存的更改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-223"/>
-        <location line="+224"/>
+        <location line="-229"/>
+        <location line="+230"/>
         <source>保存并继续</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-223"/>
-        <location line="+224"/>
+        <location line="-229"/>
+        <location line="+230"/>
         <source>取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-223"/>
-        <location line="+224"/>
+        <location line="-229"/>
+        <location line="+230"/>
         <source>不保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1184,18 +1223,18 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+47"/>
-        <location line="+38"/>
+        <location line="+48"/>
+        <location line="+66"/>
         <source>已选 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-106"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>合并顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1220,17 +1259,47 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>环切以选中边的方向作为切面法线，穿过整张网格。挤出后可用 Gizmo 继续调整。</source>
+        <location line="+0"/>
+        <source>结束环切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+16"/>
+        <source>切入位置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>应用当前切面</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>移动鼠标或拖动滑杆定位，点击视口即可连续切多刀；Esc / Enter 结束。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>选中一条边后进入环切，切入位置由鼠标或滑杆指定；挤出会保留新选择，可继续 Ctrl+E。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+88"/>
+        <source>点选 3–4 个顶点，选满 4 个自动生成；空白处点击会按视线创建新顶点。Backspace 撤回上一个。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>从现有顶点生成三角面或四边面；空白处点击可快速创建顶点。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-77"/>
         <source>面</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1271,17 +1340,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>依次点击 3–4 个顶点；顶点顺序决定面的绕向。按 Backspace 撤回上一个顶点。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>从现有顶点生成三角面或四边面；选择顺序即面的边界顺序。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+17"/>
+        <location line="+27"/>
         <source>提示：按 F9 / F10 / F11 进入顶点、边、面模式。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1932,7 +1991,7 @@
 <context>
     <name>Viewport</name>
     <message>
-        <location filename="../qml/viewport/Viewport.qml" line="+40"/>
+        <location filename="../qml/viewport/Viewport.qml" line="+44"/>
         <source>顶点模式</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1999,7 +2058,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>%1 顶点 · %2 面 · %3 个已选</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2009,13 +2068,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-52"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="-4"/>
+        <source>环切</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+1"/>
-        <source>已指定 %1 / 4 个顶点 · Enter 生成 · Esc 取消</source>
+        <source>位置 %1% · 点击切面 · Esc 结束</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>已指定 %1/4 · 满 4 自动生成 · Esc 取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2025,6 +2094,11 @@
     </message>
     <message>
         <location line="+22"/>
+        <source>环切 · 已添加 %1 刀 · 位置 %2%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>生成面 · 已指定 %1 个顶点（3–4 个）</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2049,7 +2123,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+706"/>
+        <location line="+871"/>
         <source>着色方式 (4 / 5 / 6)</source>
         <translation type="unfinished"></translation>
     </message>

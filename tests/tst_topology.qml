@@ -158,6 +158,62 @@ Item {
             checkMeshValid(mesh, "add face")
         }
 
+        function test_loopCutOnCone() {
+            var mesh = Mesh.create("cone")
+            var a = mesh.edges[0]
+            var b = mesh.edges[1]
+            var preview = Mesh.previewLoopCut(mesh, [a, b], 0.35)
+            verify(preview !== null)
+            verify(preview.segments.length > 0)
+            var beforeFaces = mesh.faces.length
+            var result = Mesh.loopCut(mesh, [a, b], 0.35)
+            verify(result !== null)
+            verify(result.selectedEdges.length > 0)
+            verify(mesh.faces.length > beforeFaces)
+            checkMeshValid(mesh, "cone loop cut")
+        }
+
+        function test_loopCutPosition() {
+            var mesh = makeBox()
+            var cutIndex = -1
+            var a = -1
+            var b = -1
+            for (var i = 0; i < mesh.edges.length; i += 2) {
+                var ia = mesh.edges[i]
+                var ib = mesh.edges[i + 1]
+                var p = mesh.uniquePositions
+                if (Math.abs(p[ia * 3] - p[ib * 3]) < 0.0001
+                        && Math.abs(p[ia * 3 + 2] - p[ib * 3 + 2]) < 0.0001
+                        && Math.abs(p[ia * 3 + 1] - p[ib * 3 + 1]) > 0.05) {
+                    cutIndex = i / 2
+                    a = ia
+                    b = ib
+                    break
+                }
+            }
+            verify(cutIndex >= 0)
+            var ya = mesh.uniquePositions[a * 3 + 1]
+            var yb = mesh.uniquePositions[b * 3 + 1]
+            var expectedY = ya + (yb - ya) * 0.25
+            var preview = Mesh.previewLoopCut(mesh, [a, b], 0.25)
+            verify(preview !== null)
+            verify(preview.segments.length > 0)
+            fuzzyCompare(preview.segments[0].a[1], expectedY, 0.01)
+            var result = Mesh.loopCut(mesh, [a, b], 0.25)
+            verify(result !== null)
+            verify(result.selectedEdges.length > 0)
+            for (var e = 0; e < result.selectedEdges.length; ++e) {
+                var at = result.selectedEdges[e] * 2
+                var ea = mesh.edges[at]
+                var eb = mesh.edges[at + 1]
+                fuzzyCompare(mesh.uniquePositions[ea * 3 + 1], expectedY, 0.01)
+                fuzzyCompare(mesh.uniquePositions[eb * 3 + 1], expectedY, 0.01)
+            }
+            for (var f = 0; f < mesh.faces.length; ++f)
+                compare(mesh.faces[f].length, 4)
+            checkMeshValid(mesh, "loop cut at 25 percent")
+        }
+
         function test_faceAtPoint() {
             var mesh = makeBox()
             var hit = Mesh.faceAtPoint(mesh, [0, 0.5, 0])
