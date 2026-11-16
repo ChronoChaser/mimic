@@ -1,0 +1,34 @@
+#pragma once
+
+#include <QtQml/qqmlregistration.h>
+
+#include <QObject>
+#include <QUrl>
+
+// Tiny filesystem bridge. QML owns all project (de)serialisation; this class
+// only handles UTF-8 file IO and exposes errors to the UI.
+class FileIo : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+public:
+    explicit FileIo(QObject *parent = nullptr);
+
+    Q_INVOKABLE QString readText(const QUrl &url) const;
+    Q_INVOKABLE bool writeText(const QUrl &url, const QString &contents) const;
+    Q_INVOKABLE QString toLocalPath(const QUrl &url) const;
+    Q_INVOKABLE QUrl fromLocalPath(const QString &path) const;
+    Q_INVOKABLE QString fileName(const QUrl &url) const;
+
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
+    QString lastError() const { return m_lastError; }
+
+Q_SIGNALS:
+    void lastErrorChanged();
+
+private:
+    void setError(const QString &error) const;
+
+    mutable QString m_lastError;
+};

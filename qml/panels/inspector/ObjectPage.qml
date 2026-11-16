@@ -1,0 +1,288 @@
+import QtQuick
+import "../../ui"
+import "../../js/theme.js" as Ui
+
+Column {
+    id: root
+    property var editor: null
+    property int rev: editor ? editor.dataRevision + editor.selectionRevision : 0
+    readonly property var obj: editor ? editor.activeObjectData : null
+    readonly property bool skinned: obj && obj.skin && obj.skin.enabled
+    readonly property bool editable: obj && !obj.locked && !skinned
+    readonly property var position: { rev; return obj ? obj.position.slice() : [0, 0, 0] }
+    readonly property var eulerRotation: { rev; return obj ? obj.rotation.slice() : [0, 0, 0] }
+    readonly property var objectScale: { rev; return obj ? obj.scale.slice() : [1, 1, 1] }
+    readonly property int uniqueVerts: obj ? obj.mesh.uniqueToVertices.length : 0
+    readonly property int tris: obj ? obj.mesh.triangleCount : 0
+    readonly property int renderVerts: obj ? obj.mesh.vertexCount : 0
+    readonly property string typeLabel: editor ? editor.objectTypeLabel(obj) : ""
+
+    // The inspector is a fixed 306 px side panel; content column is 278 px.
+    width: 278
+    x: 0
+    spacing: 10
+
+    function setVec(kind, axis, value) {
+        if (!obj || !editable)
+            return
+        var arr = (obj[kind] || [0, 0, 0]).slice()
+        arr[axis] = value
+        var patch = {}
+        patch[kind] = arr
+        editor.setObjectTransform(obj.id, patch)
+    }
+
+    // ------------------------------------------------------------------
+    // Empty state
+
+    Rectangle {
+        visible: !root.obj
+        width: parent.width
+        height: 142
+        radius: 8
+        color: Ui.bgSoft
+        border.width: 1
+        border.color: Ui.borderSoft
+
+        Column {
+            anchors.centerIn: parent
+            width: parent.width - 30
+            spacing: 7
+            Icon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: "select"
+                size: 22
+                color: Ui.textFaint
+            }
+            Text {
+                width: parent.width
+                text: qsTr("没有选中的对象")
+                color: Ui.textMuted
+                font.family: Ui.fontFamily
+                font.pixelSize: 11
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Text {
+                width: parent.width
+                text: editor && editor.objectCount === 0
+                      ? qsTr("从视口中央开始，或在大纲中添加一个基础体。")
+                      : qsTr("在视口或大纲中选择对象来编辑它。")
+                color: Ui.textFaint
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
+            FlatButton {
+                anchors.horizontalCenter: parent.horizontalCenter
+                compact: true
+                text: qsTr("添加立方体")
+                icon: "plus"
+                visible: editor && editor.objectCount === 0
+                onClicked: editor.addPrimitive("box")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Object meta
+
+    Rectangle {
+        visible: !!root.obj
+        width: parent.width
+        height: 64
+        radius: 8
+        color: Ui.bgSoft
+        border.width: 1
+        border.color: Ui.borderSoft
+
+        Rectangle {
+            x: 10
+            y: 10
+            width: 42
+            height: 42
+            radius: 7
+            color: root.obj && root.obj.mesh ? Ui.alpha(root.obj.material.color, 0.22)
+                                             : Ui.surfaceHigh
+            border.width: 1
+            border.color: Ui.alpha(root.obj ? root.obj.material.color : "#FFFFFF", 0.35)
+            Icon {
+                anchors.centerIn: parent
+                name: root.obj && editor ? editor.kindIcon(root.obj.kind) : "mesh"
+                size: 21
+                color: Ui.text
+            }
+        }
+
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: 62
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            TextInputField {
+                width: parent.width
+                text: root.obj ? root.obj.name : ""
+                enabled: !!root.obj && !root.obj.locked
+                textPixelSize: 12
+                onEdited: function(text) {
+                    if (root.obj)
+                        root.editor.renameObject(root.obj.id, text)
+                }
+            }
+            Text {
+                text: root.obj
+                      ? root.typeLabel + "  ·  " + root.uniqueVerts + " " + qsTr("顶点")
+                        + "  ·  " + root.tris + " " + qsTr("面")
+                      : ""
+                color: Ui.textFaint
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Transform
+
+    SectionHeader {
+        visible: !!root.obj
+        width: parent.width
+        title: qsTr("变换")
+        hint: qsTr("世界坐标")
+        line: true
+    }
+
+    TransformRow {
+        visible: !!root.obj
+        width: parent.width
+        label: qsTr("位置")
+        values: root.position
+        decimals: 2
+        step: 0.05
+        enabled: root.editable
+        onEdited: function(axis, value) { root.setVec("position", axis, value) }
+    }
+    TransformRow {
+        visible: !!root.obj
+        width: parent.width
+        label: qsTr("旋转")
+        values: root.eulerRotation
+        decimals: 1
+        step: 0.5
+        minimum: -3600
+        maximum: 3600
+        enabled: root.editable
+        onEdited: function(axis, value) { root.setVec("rotation", axis, value) }
+    }
+    TransformRow {
+        visible: !!root.obj
+        width: parent.width
+        label: qsTr("缩放")
+        values: root.objectScale
+        decimals: 2
+        step: 0.05
+        minimum: 0.001
+        enabled: root.editable
+        onEdited: function(axis, value) { root.setVec("scale", axis, value) }
+    }
+
+    Rectangle {
+        visible: !!root.obj && root.skinned
+        width: parent.width
+        height: skinHint.implicitHeight + 16
+        radius: 6
+        color: Ui.alpha(Ui.accent, 0.08)
+        border.width: 1
+        border.color: Ui.alpha(Ui.accent, 0.22)
+        Text {
+            id: skinHint
+            anchors.fill: parent
+            anchors.margins: 8
+            text: qsTr("该对象已蒙皮，对象的变换被锁定。请在“骨骼”标签调整关节，或先解除蒙皮。")
+            color: Ui.accent
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+            wrapMode: Text.WordWrap
+            lineHeight: 1.35
+        }
+    }
+
+    Row {
+        visible: !!root.obj
+        width: parent.width
+        spacing: 12
+        ToggleSwitch {
+            width: Math.floor((parent.width - 12) / 2)
+            label: qsTr("可见")
+            checked: root.obj ? root.obj.visible : true
+            onToggled: function(value) {
+                if (root.obj)
+                    root.editor.setObjectVisible(root.obj.id, value)
+            }
+        }
+        ToggleSwitch {
+            width: Math.floor((parent.width - 12) / 2)
+            label: qsTr("锁定")
+            checked: root.obj ? root.obj.locked : false
+            onToggled: function(value) {
+                if (root.obj)
+                    root.editor.setObjectLocked(root.obj.id, value)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Mesh
+
+    SectionHeader {
+        visible: !!root.obj
+        width: parent.width
+        title: qsTr("网格")
+        hint: root.obj && root.obj.skin && root.obj.skin.enabled
+              ? qsTr("蒙皮已绑定") : qsTr("可编辑")
+        line: true
+    }
+
+    Row {
+        visible: !!root.obj
+        width: parent.width
+        spacing: 6
+        FlatButton {
+            text: qsTr("编辑顶点")
+            icon: "vertex"
+            compact: true
+            enabled: root.editable
+            onClicked: root.editor.setSelectionMode("vertex")
+        }
+        FlatButton {
+            text: qsTr("复制")
+            icon: "duplicate"
+            compact: true
+            onClicked: root.editor.duplicateSelectedObjects()
+        }
+        FlatButton {
+            text: qsTr("删除")
+            icon: "trash"
+            compact: true
+            danger: true
+            onClicked: root.editor.deleteSelectedObjects()
+        }
+    }
+
+    Text {
+        visible: !!root.obj
+        width: parent.width
+        text: qsTr("网格数据：%1 个渲染顶点，%2 个焊接顶点，%3 个三角面")
+              .arg(root.renderVerts).arg(root.uniqueVerts).arg(root.tris)
+        color: Ui.textFaint
+        font.family: Ui.monoFamily
+        font.pixelSize: 9
+        wrapMode: Text.WordWrap
+        lineHeight: 1.3
+    }
+
+    Item { width: 1; height: 4 }
+}

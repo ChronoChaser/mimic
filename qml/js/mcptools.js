@@ -1,0 +1,736 @@
+.pragma library
+
+.import "mesh.js" as Mesh
+.import "materials.js" as Materials
+.import "math3d.js" as M
+
+// MCP tool catalog for Mimic. This file is the only place that maps JSON tool
+// calls onto the QML editor model. The C++ McpServer knows nothing about the
+// tool semantics, which keeps transport and editor concerns cleanly separated.
+//
+// Conventions exposed to agents:
+//   * metres, right-handed Y-up scene, +Z is the default front.
+//   * Euler rotations use XYZ degrees (Mimic convention: R = Rz*Ry*Rx).
+//   * vertex indices refer to the welded vertex list returned by get_mesh.
+
+var MAX_RETURNED_VERTICES = 5000
+
+function definitions() {
+    return [
+        {
+            name: "get_scene",
+            title: "Inspect Mimic scene",
+            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this before editing. Coordinates are metres; rotations are XYZ Euler degrees.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false },
+            annotations: { readOnlyHint: true, idempotentHint: true }
+        },
+        {
+            name: "get_mesh",
+            title: "Read editable mesh data",
+            description: "Return a mesh in object-local space: welded vertices, triangle indices and bounds. Triangle indices refer to render vertices; use the welded vertex list for move_vertices indices. Vertex data may be truncated for very large meshes.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string", description: "Object id from get_scene." },
+                    includeEdges: { type: "boolean", description: "Include welded edge pairs." }
+                },
+                required: ["objectId"],
+                additionalProperties: false
+            },
+            annotations: { readOnlyHint: true, idempotentHint: true }
+        },
+        {
+            name: "create_primitive",
+            title: "Create a mesh object",
+            description: "Add a primitive mesh to the scene. Available kinds: box, sphere, cylinder, cone, torus, plane, roundedBox. The new object becomes selected.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    kind: { type: "string", enum: ["box", "sphere", "cylinder", "cone", "torus", "plane", "roundedBox"] },
+                    name: { type: "string" },
+                    position: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    rotation: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3,
+                                description: "XYZ Euler degrees." },
+                    scale: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    color: { type: "string", description: "Optional base colour, e.g. #C48D68." },
+                    roughness: { type: "number", minimum: 0, maximum: 1 },
+                    metalness: { type: "number", minimum: 0, maximum: 1 }
+                },
+                required: ["kind"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "delete_objects",
+            title: "Delete objects",
+            description: "Delete one or more mesh objects by id. Destructive. Bone bindings on other objects are unaffected; skins attached only to deleted objects disappear with them.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    ids: { type: "array", items: { type: "string" }, minItems: 1 }
+                },
+                required: ["ids"],
+                additionalProperties: false
+            },
+            annotations: { destructiveHint: true }
+        },
+        {
+            name: "set_transform",
+            title: "Set object transform",
+            description: "Set the world position, XYZ Euler rotation and/or scale of an object. Objects that are locked or skinned reject object transforms; use bone tools for skinned meshes.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    position: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    rotation: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3,
+                                description: "XYZ Euler degrees." },
+                    scale: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 }
+                },
+                required: ["objectId"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "set_material",
+            title: "Edit object material",
+            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity and emission strength/colour. Changes apply to one object; use the UI or duplicate objects to share a look.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    color: { type: "string", description: "Base colour in #RRGGBB or #AARRGGBB form." },
+                    roughness: { type: "number", minimum: 0, maximum: 1 },
+                    metalness: { type: "number", minimum: 0, maximum: 1 },
+                    opacity: { type: "number", minimum: 0, maximum: 1 },
+                    emissive: { type: "number", minimum: 0, maximum: 10 },
+                    emissiveColor: { type: "string" }
+                },
+                required: ["objectId"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "select_objects",
+            title: "Select objects",
+            description: "Replace the object selection with the given ids. The last id becomes the active object. Optionally switch selection mode.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    ids: { type: "array", items: { type: "string" } },
+                    mode: { type: "string", enum: ["object", "vertex", "bone"] }
+                },
+                required: ["ids"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "move_vertices",
+            title: "Move welded vertices",
+            description: "Translate selected welded vertices of a mesh by a world-space delta. The object must not be skinned or locked. Use get_mesh to obtain indices and the welded vertex list.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    vertexIndices: { type: "array", items: { type: "integer" }, minItems: 1 },
+                    delta: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3,
+                             description: "World-space [x, y, z] translation in metres." }
+                },
+                required: ["objectId", "vertexIndices", "delta"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "create_bone",
+            title: "Create a joint",
+            description: "Add a joint. parentId=\"\" creates a root joint. When head is omitted it is derived from the parent or the active object. Pass parentId explicitly when building chains.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    name: { type: "string" },
+                    parentId: { type: "string", description: "Empty string for a root joint." },
+                    head: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    length: { type: "number", minimum: 0.01 }
+                },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "set_bone_transform",
+            title: "Pose a joint",
+            description: "Set a joint's world head position and/or absolute XYZ Euler rotation in degrees. Child joints follow. Bound meshes deform immediately. Does not create animation.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    boneId: { type: "string" },
+                    head: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    rotation: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 }
+                },
+                required: ["boneId"],
+                additionalProperties: false
+            }
+        },
+        {
+            name: "delete_bone",
+            title: "Delete a joint",
+            description: "Delete a joint and all of its descendants. Any object skin referencing removed joints is unbound. Destructive.",
+            inputSchema: {
+                type: "object",
+                properties: { boneId: { type: "string" } },
+                required: ["boneId"],
+                additionalProperties: false
+            },
+            annotations: { destructiveHint: true }
+        },
+        {
+            name: "bind_skin",
+            title: "Bind mesh skin",
+            description: "Bind one or more mesh objects to the current skeleton, capturing the current pose. Weights are generated automatically using up to two joints per vertex. Objects must have uniform scale. This locks their object transforms.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectIds: { type: "array", items: { type: "string" }, minItems: 1 }
+                },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "unbind_skin",
+            title: "Unbind mesh skin",
+            description: "Remove skinning from one or more objects, returning them to their rest mesh.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectIds: { type: "array", items: { type: "string" }, minItems: 1 }
+                },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "set_camera",
+            title: "Move the editor camera",
+            description: "Set the orbit camera target, yaw/pitch in degrees, distance in metres and vertical field of view. Optional preset: persp, front, back, left, right, top, bottom.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    preset: { type: "string", enum: ["persp", "front", "back", "left", "right", "top", "bottom"] },
+                    target: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    yaw: { type: "number" },
+                    pitch: { type: "number", minimum: -89, maximum: 89 },
+                    distance: { type: "number", minimum: 0.35 },
+                    fov: { type: "number", minimum: 10, maximum: 110 }
+                },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "focus_view",
+            title: "Frame the scene",
+            description: "Frame the current selection, or the whole scene when all is true.",
+            inputSchema: {
+                type: "object",
+                properties: { all: { type: "boolean" } },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "undo",
+            title: "Undo last edit",
+            description: "Undo the most recent scene edit in Mimic's global history.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false }
+        },
+        {
+            name: "redo",
+            title: "Redo last edit",
+            description: "Redo the most recently undone edit.",
+            inputSchema: { type: "object", properties: {}, additionalProperties: false }
+        }
+    ]
+}
+
+// ---------------------------------------------------------------------------
+// Tool dispatch
+
+function call(editor, name, args) {
+    if (!editor)
+        return errorResult("Mimic editor is not ready.")
+    args = args || {}
+    try {
+        switch (name) {
+        case "get_scene": return getScene(editor)
+        case "get_mesh": return getMesh(editor, args)
+        case "create_primitive": return createPrimitive(editor, args)
+        case "delete_objects": return deleteObjects(editor, args)
+        case "set_transform": return setTransform(editor, args)
+        case "set_material": return setMaterial(editor, args)
+        case "select_objects": return selectObjects(editor, args)
+        case "move_vertices": return moveVertices(editor, args)
+        case "create_bone": return createBone(editor, args)
+        case "set_bone_transform": return setBoneTransform(editor, args)
+        case "delete_bone": return deleteBone(editor, args)
+        case "bind_skin": return bindSkin(editor, args)
+        case "unbind_skin": return unbindSkin(editor, args)
+        case "set_camera": return setCamera(editor, args)
+        case "focus_view": return focusView(editor, args)
+        case "undo": return undoEdit(editor)
+        case "redo": return redoEdit(editor)
+        default:
+            return errorResult("Unknown tool: " + name)
+        }
+    } catch (exception) {
+        return errorResult(exception && exception.message ? exception.message : String(exception))
+    }
+}
+
+function success(data, text) {
+    return {
+        content: [{ type: "text", text: text || JSON.stringify(data, null, 2) }],
+        structuredContent: data,
+        isError: false
+    }
+}
+
+function errorResult(message) {
+    return {
+        content: [{ type: "text", text: message }],
+        structuredContent: { error: message },
+        isError: true
+    }
+}
+
+function requireObject(editor, id) {
+    if (!id)
+        throw new Error("objectId is required")
+    var object = editor.objectById[id]
+    if (!object)
+        throw new Error("No object with id: " + id)
+    return object
+}
+
+function requireBone(editor, id) {
+    if (!id)
+        throw new Error("boneId is required")
+    var bone = editor.boneById[id]
+    if (!bone)
+        throw new Error("No joint with id: " + id)
+    return bone
+}
+
+function requireVec3(value, label) {
+    if (value === undefined || value === null)
+        return null
+    if (!value || value.length !== 3)
+        throw new Error(label + " must be an array of three numbers")
+    var result = []
+    for (var i = 0; i < 3; ++i) {
+        var n = Number(value[i])
+        if (!isFinite(n))
+            throw new Error(label + " contains a non-finite number")
+        result.push(n)
+    }
+    return result
+}
+
+function requireNumber(value, label, minimum, maximum) {
+    var n = Number(value)
+    if (!isFinite(n))
+        throw new Error(label + " must be a number")
+    if (minimum !== undefined && n < minimum)
+        throw new Error(label + " is below the minimum " + minimum)
+    if (maximum !== undefined && n > maximum)
+        throw new Error(label + " is above the maximum " + maximum)
+    return n
+}
+
+function arraysEqual(a, b) {
+    return a && b && a.length === b.length && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+
+function getScene(editor) {
+    var summary = editor.sceneSummary()
+    var data = {
+        scene: summary.scene,
+        dirty: summary.dirty,
+        objects: summary.objects,
+        bones: summary.bones,
+        selection: summary.selection,
+        camera: summary.camera,
+        viewport: {
+            shadingMode: editor.shadingMode,
+            gridVisible: editor.showGrid,
+            skeletonVisible: editor.showSkeleton,
+            transformTool: editor.transformTool,
+            snapEnabled: editor.snapEnabled
+        },
+        history: {
+            canUndo: editor.undoStack.length > 0,
+            canRedo: editor.redoStack.length > 0
+        },
+        conventions: {
+            units: "metres",
+            upAxis: "+Y",
+            rotation: "XYZ Euler degrees (R = Rz * Ry * Rx)",
+            toolCount: definitions().length
+        }
+    }
+    return success(data)
+}
+
+function getMesh(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    var mesh = object.mesh
+    var total = mesh.uniqueToVertices.length
+    var limit = Math.min(total, MAX_RETURNED_VERTICES)
+    var vertices = []
+    for (var i = 0; i < limit * 3; ++i)
+        vertices.push(mesh.uniquePositions[i])
+    var data = {
+        objectId: object.id,
+        name: object.name,
+        transform: {
+            position: object.position.slice(),
+            rotation: object.rotation.slice(),
+            scale: object.scale.slice()
+        },
+        coordinateSpace: "object-local",
+        vertexCount: total,
+        returnedVertexCount: limit,
+        truncated: limit < total,
+        vertices: vertices,
+        triangles: Array.prototype.slice.call(mesh.indices),
+        bounds: {
+            min: mesh.bounds.min.slice(),
+            max: mesh.bounds.max.slice()
+        },
+        skin: object.skin && object.skin.enabled
+              ? { bound: true, bones: object.skin.boneIds.slice() }
+              : { bound: false, bones: [] }
+    }
+    if (args.includeEdges === true) {
+        var edges = []
+        for (var e = 0; e < mesh.edges.length; ++e)
+            edges.push(mesh.edges[e])
+        data.edges = edges
+    }
+    return success(data)
+}
+
+// ---------------------------------------------------------------------------
+// Objects
+
+function createPrimitive(editor, args) {
+    if (!Mesh.primitiveDef(args.kind))
+        throw new Error("Unknown primitive kind: " + args.kind)
+    var material = Materials.defaultMaterial()
+    if (args.color !== undefined) {
+        validateColor(args.color)
+        material.color = args.color
+    }
+    if (args.roughness !== undefined)
+        material.roughness = requireNumber(args.roughness, "roughness", 0, 1)
+    if (args.metalness !== undefined)
+        material.metalness = requireNumber(args.metalness, "metalness", 0, 1)
+    var options = {
+        name: args.name,
+        position: requireVec3(args.position, "position"),
+        rotation: requireVec3(args.rotation, "rotation"),
+        scale: requireVec3(args.scale, "scale"),
+        material: material
+    }
+    var object = editor.addPrimitive(args.kind, options)
+    if (!object)
+        throw new Error("Failed to create primitive")
+    return success(editor.objectSummary(object.id, false),
+                   "Created " + object.name + " (" + object.id + ").")
+}
+
+function deleteObjects(editor, args) {
+    if (!args.ids || args.ids.length === 0)
+        throw new Error("ids must contain at least one object id")
+    var existing = []
+    for (var i = 0; i < args.ids.length; ++i) {
+        if (editor.objectById[args.ids[i]])
+            existing.push(args.ids[i])
+    }
+    if (existing.length === 0)
+        throw new Error("None of the supplied object ids exist")
+    editor.deleteObjects(existing)
+    return success({ deleted: existing },
+                   "Deleted " + existing.length + " object(s).")
+}
+
+function setTransform(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    var patch = {}
+    var position = requireVec3(args.position, "position")
+    var rotation = requireVec3(args.rotation, "rotation")
+    var scale = requireVec3(args.scale, "scale")
+    if (position) patch.position = position
+    if (rotation) patch.rotation = rotation
+    if (scale) {
+        for (var i = 0; i < 3; ++i) {
+            if (scale[i] <= 0)
+                throw new Error("scale components must be greater than zero")
+        }
+        patch.scale = scale
+    }
+    if (!patch.position && !patch.rotation && !patch.scale)
+        throw new Error("Provide at least one of position, rotation or scale")
+    var changed = editor.setObjectTransform(object.id, patch)
+    if (!changed)
+        throw new Error("Object transform could not be changed (locked or skinned).")
+    return success(editor.objectSummary(object.id, false))
+}
+
+function setMaterial(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    if (object.locked)
+        throw new Error("Object is locked")
+    var patch = {}
+    if (args.color !== undefined) {
+        validateColor(args.color)
+        patch.color = String(args.color)
+        patch.preset = ""
+    }
+    if (args.roughness !== undefined)
+        patch.roughness = requireNumber(args.roughness, "roughness", 0, 1)
+    if (args.metalness !== undefined)
+        patch.metalness = requireNumber(args.metalness, "metalness", 0, 1)
+    if (args.opacity !== undefined)
+        patch.opacity = requireNumber(args.opacity, "opacity", 0, 1)
+    if (args.emissive !== undefined)
+        patch.emissive = requireNumber(args.emissive, "emissive", 0, 10)
+    if (args.emissiveColor !== undefined) {
+        validateColor(args.emissiveColor)
+        patch.emissiveColor = String(args.emissiveColor)
+    }
+    if (Object.keys(patch).length === 0)
+        throw new Error("Provide at least one material property")
+    editor.setObjectMaterial(object.id, patch)
+    return success(editor.objectSummary(object.id, false))
+}
+
+function validateColor(value) {
+    if (typeof value !== "string" || !/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value))
+        throw new Error("Colors must be #RRGGBB or #AARRGGBB")
+}
+
+function selectObjects(editor, args) {
+    if (!args.ids || args.ids.length === 0) {
+        editor.selectObjects([])
+        return success({ selected: [] })
+    }
+    var existing = []
+    for (var i = 0; i < args.ids.length; ++i) {
+        if (editor.objectById[args.ids[i]])
+            existing.push(args.ids[i])
+    }
+    editor.selectObjects(existing)
+    if (args.mode) {
+        if (args.mode !== "object" && args.mode !== "vertex" && args.mode !== "bone")
+            throw new Error("mode must be object, vertex or bone")
+        editor.setSelectionMode(args.mode)
+    }
+    return success({
+        selected: editor.selectedObjectIds.slice(),
+        activeObjectId: editor.activeObjectId,
+        mode: editor.selectionMode
+    })
+}
+
+function moveVertices(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    if (!args.vertexIndices || args.vertexIndices.length === 0)
+        throw new Error("vertexIndices must contain at least one index")
+    var count = object.mesh.uniqueToVertices.length
+    var indices = []
+    for (var i = 0; i < args.vertexIndices.length; ++i) {
+        var index = Number(args.vertexIndices[i])
+        if (!isFinite(index) || Math.round(index) !== index
+                || index < 0 || index >= count)
+            throw new Error("Invalid welded vertex index: " + args.vertexIndices[i])
+        indices.push(index)
+    }
+    var delta = requireVec3(args.delta, "delta")
+    if (!delta)
+        throw new Error("delta is required")
+    var moved = editor.moveObjectVertices(object.id, indices, delta)
+    if (!moved)
+        throw new Error(editor.lastError || "Could not move vertices")
+    return success({
+        objectId: object.id,
+        movedVertices: indices.length,
+        delta: delta,
+        stats: {
+            vertices: object.mesh.vertexCount,
+            uniqueVertices: object.mesh.uniqueToVertices.length,
+            triangles: object.mesh.triangleCount
+        }
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton
+
+function createBone(editor, args) {
+    var parentId = args.parentId === undefined ? "" : args.parentId
+    if (parentId && !editor.boneById[parentId])
+        throw new Error("No parent joint with id: " + parentId)
+    var options = {
+        parentId: parentId,
+        name: args.name,
+        head: requireVec3(args.head, "head")
+    }
+    if (args.length !== undefined)
+        options.length = requireNumber(args.length, "length", 0.01, 100)
+    var bone = editor.addBone(options)
+    if (!bone)
+        throw new Error("Failed to create joint")
+    return success({
+        id: bone.id,
+        name: bone.name,
+        parentId: bone.parentId,
+        head: bone.head.slice(),
+        rotation: editor.boneEuler(bone.id)
+    }, "Created joint " + bone.name + " (" + bone.id + ").")
+}
+
+function setBoneTransform(editor, args) {
+    var bone = requireBone(editor, args.boneId)
+    var head = requireVec3(args.head, "head")
+    var rotation = requireVec3(args.rotation, "rotation")
+    if (!head && !rotation)
+        throw new Error("Provide head and/or rotation")
+    editor.beginUserEdit("MCP: 姿态")
+    try {
+        if (head)
+            editor.setBoneHead(bone.id, head)
+        if (rotation)
+            editor.setBoneRotationEuler(bone.id, rotation)
+    } finally {
+        editor.endUserEdit()
+    }
+    return success({
+        id: bone.id,
+        head: bone.head.slice(),
+        rotation: editor.boneEuler(bone.id),
+        children: editor._allDescendants(bone.id).map(function(b) { return b.id })
+    })
+}
+
+function deleteBone(editor, args) {
+    var bone = requireBone(editor, args.boneId)
+    var descendants = editor._allDescendants(bone.id)
+    editor.deleteBone(bone.id)
+    return success({
+        deleted: bone.id,
+        deletedDescendants: descendants.map(function(b) { return b.id })
+    }, "Deleted joint " + bone.name + " and its descendants.")
+}
+
+function bindSkin(editor, args) {
+    if (editor.boneCount === 0)
+        throw new Error("Create at least one joint before binding skin")
+    if (args.objectIds && args.objectIds.length > 0) {
+        var existing = []
+        for (var i = 0; i < args.objectIds.length; ++i) {
+            if (editor.objectById[args.objectIds[i]])
+                existing.push(args.objectIds[i])
+        }
+        if (existing.length === 0)
+            throw new Error("None of the supplied objects exist")
+        editor.selectObjects(existing)
+    }
+    if (editor.selectedObjectIds.length === 0)
+        throw new Error("Select at least one mesh object to bind")
+    var result = editor.bindSkin()
+    if (!result)
+        throw new Error("Skin binding failed")
+    var summaries = []
+    for (var j = 0; j < editor.selectedObjectIds.length; ++j) {
+        var summary = editor.objectSummary(editor.selectedObjectIds[j], false)
+        if (summary)
+            summaries.push(summary)
+    }
+    return success({ objects: summaries, boneCount: editor.boneCount })
+}
+
+function unbindSkin(editor, args) {
+    if (args.objectIds && args.objectIds.length > 0) {
+        var existing = []
+        for (var i = 0; i < args.objectIds.length; ++i) {
+            if (editor.objectById[args.objectIds[i]])
+                existing.push(args.objectIds[i])
+        }
+        if (existing.length === 0)
+            throw new Error("None of the supplied objects exist")
+        editor.selectObjects(existing)
+    }
+    if (editor.selectedObjectIds.length === 0)
+        throw new Error("Select at least one mesh object to unbind")
+    editor.unbindSkin()
+    return success({
+        selected: editor.selectedObjectIds.slice(),
+        note: "Skin removed from the selected objects."
+    })
+}
+
+// ---------------------------------------------------------------------------
+// View
+
+function setCamera(editor, args) {
+    if (args.preset) {
+        editor.setCameraPreset(args.preset)
+    }
+    var options = {}
+    var target = requireVec3(args.target, "target")
+    if (target) options.target = target
+    if (args.yaw !== undefined) options.yaw = requireNumber(args.yaw, "yaw", -3600, 3600)
+    if (args.pitch !== undefined) options.pitch = requireNumber(args.pitch, "pitch", -89, 89)
+    if (args.distance !== undefined) options.distance = requireNumber(args.distance, "distance", 0.35, 500)
+    if (args.fov !== undefined) options.fov = requireNumber(args.fov, "fov", 10, 110)
+    editor.setCamera(options)
+    return success({
+        target: [editor.cameraTarget.x, editor.cameraTarget.y, editor.cameraTarget.z],
+        yaw: editor.cameraYaw,
+        pitch: editor.cameraPitch,
+        distance: editor.cameraDistance,
+        fov: editor.cameraFov
+    })
+}
+
+function focusView(editor, args) {
+    if (args.all === true)
+        editor.frameAll()
+    else
+        editor.frameSelection()
+    return success({
+        target: [editor.cameraTarget.x, editor.cameraTarget.y, editor.cameraTarget.z],
+        distance: editor.cameraDistance
+    })
+}
+
+function undoEdit(editor) {
+    if (editor.undoStack.length === 0)
+        throw new Error("Nothing to undo")
+    editor.undo()
+    return success({
+        canUndo: editor.undoStack.length > 0,
+        canRedo: editor.redoStack.length > 0,
+        scene: editor.sceneSummary()
+    }, "Undone. Current scene state is included in structuredContent.scene.")
+}
+
+function redoEdit(editor) {
+    if (editor.redoStack.length === 0)
+        throw new Error("Nothing to redo")
+    editor.redo()
+    return success({
+        canUndo: editor.undoStack.length > 0,
+        canRedo: editor.redoStack.length > 0,
+        scene: editor.sceneSummary()
+    }, "Redone. Current scene state is included in structuredContent.scene.")
+}

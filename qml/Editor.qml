@@ -1,0 +1,2157 @@
+import QtQuick
+import "js/math3d.js" as M
+import "js/mesh.js" as Mesh
+import "js/skin.js" as Skin
+import "js/materials.js" as Materials
+
+// Editor is Mimic's document + interaction model. It intentionally lives in
+// QML: the C++ side only owns render buffers, file IO and the MCP transport.
+Item {
+    id: editor
+    visible: false
+    width: 0
+    height: 0
+
+    // -----------------------------------------------------------------
+    // Document state
+
+    property var objects: []
+    property var objectById: ({})
+    property var selectedObjectIds: []
+    property string activeObjectId: ""
+    property var activeObjectData: null
+    property alias objectList: objectModel
+    readonly property int objectCount: objects.length
+
+    property var bones: []
+    property var boneById: ({})
+    property string activeBoneId: ""
+    property var activeBoneData: null
+    property alias boneList: boneModel
+    readonly property int boneCount: bones.length
+    property var selectedVertices: []
+    property var vertexPointData: []
+    property var boneVisuals: []
+
+    property string sceneName: qsTr("未命名场景")
+    property string filePath: ""
+    property bool dirty: false
+    property string lastError: ""
+
+    // -----------------------------------------------------------------
+    // Interaction state
+
+    property string selectionMode: "object" // object | vertex | bone
+    property string transformTool: "move"   // select | move | rotate | scale
+    property string transformSpace: "world"
+    property string shadingMode: "material" // material | solid | wireframe
+
+    property bool showGrid: true
+    property bool showSkeleton: true
+    property bool wireframeOverlay: false
+    property bool snapEnabled: false
+    property real snapTranslate: 0.25
+    property real snapRotate: 15
+    property real snapScale: 0.1
+
+    property vector3d gizmoPivot: Qt.vector3d(0, 0, 0)
+    property bool gizmoVisible: false
+    property int dataRevision: 0
+    property int skeletonRevision: 0
+    property int overlayRevision: 0
+    property int selectionRevision: 0
+
+    // -----------------------------------------------------------------
+    // Camera and render settings
+
+    property vector3d cameraTarget: Qt.vector3d(0, 1.05, 0)
+    property real cameraYaw: 33
+    property real cameraPitch: 17
+    property real cameraDistance: 6.4
+    property real cameraFov: 38
+    property real viewportAspect: 1.7
+
+    property color backgroundColor: "#15191F"
+    property real exposure: 1.0
+    property real keyLightIntensity: 1.25
+    property bool shadows: true
+    property bool ambientOcclusion: true
+
+    // -----------------------------------------------------------------
+    // History
+
+    property var undoStack: []
+    property var redoStack: []
+    property bool transactionActive: false
+    property var transactionLabel: ""
+    readonly property string undoLabel: undoStack.length > 0
+                                           ? undoStack[undoStack.length - 1].label : ""
+    readonly property string redoLabel: redoStack.length > 0
+                                           ? redoStack[redoStack.length - 1].label : ""
+
+    property int nextObjectSerial: 1
+    property int nextBoneSerial: 1
+
+    ListModel { id: objectModel }
+    ListModel { id: boneModel }
+
+    // -----------------------------------------------------------------
+    // Small utilities
+
+    function cloneMaterial(material) {
+        return Materials.clone(material || {})
+    }
+
+    function cloneObject(object) {
+        return {
+            id: object.id,
+            name: object.name,
+            kind: object.kind,
+            visible: object.visible !== false,
+            locked: object.locked === true,
+            position: (object.position || [0, 0, 0]).slice(),
+            rotation: (object.rotation || [0, 0, 0]).slice(),
+            scale: (object.scale || [1, 1, 1]).slice(),
+            material: cloneMaterial(object.material),
+            mesh: Mesh.clone(object.mesh),
+            skin: Skin.clone(object.skin)
+        }
+    }
+
+    function cloneBone(bone) {
+        return {
+            id: bone.id,
+            name: bone.name,
+            parentId: bone.parentId || "",
+            head: bone.head.slice(),
+            quat: bone.quat.slice(),
+            length: bone.length === undefined ? 0.5 : bone.length
+        }
+    }
+
+    function selectedObjects() {
+        var result = []
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (object)
+                result.push(object)
+        }
+        return result
+    }
+
+    function isObjectSelected(id) {
+        return selectedObjectIds.indexOf(id) !== -1
+    }
+
+    function isSkinned(object) {
+        return !!(object && object.skin && object.skin.enabled)
+    }
+
+    function isEditable(object) {
+        return !!(object && !object.locked && !isSkinned(object))
+    }
+
+    function activeEditableObject() {
+        if (!activeObjectData)
+            return null
+        return isEditable(activeObjectData) ? activeObjectData : null
+    }
+
+    function materialPresetName(object) {
+        if (!object || !object.material)
+            return ""
+        var preset = Materials.byId(object.material.preset)
+        return preset ? preset.name : ""
+    }
+
+    function kindIcon(kind) {
+        var def = Mesh.primitiveDef(kind)
+        if (def)
+            return def.icon
+        if (kind === "barrelLid")
+            return "roundedCube"
+        if (kind === "eyePair")
+            return "sphere"
+        return "mesh"
+    }
+
+    function objectTypeLabel(object) {
+        if (!object)
+            return ""
+        if (object.kind === "barrelLid")
+            return qsTr("箱盖网格")
+        if (object.kind === "eyePair")
+            return qsTr("组合网格")
+        var def = Mesh.primitiveDef(object.kind)
+        return def ? def.name : qsTr("自定义网格")
+    }
+
+    function uniqueObjectName(base) {
+        var taken = Object.create(null)
+        for (var i = 0; i < objects.length; ++i)
+            taken[objects[i].name] = true
+        if (!taken[base])
+            return base
+        var n = 2
+        while (taken[base + " " + n])
+            ++n
+        return base + " " + n
+    }
+
+    function uniqueBoneName(base) {
+        var taken = Object.create(null)
+        for (var i = 0; i < bones.length; ++i)
+            taken[bones[i].name] = true
+        if (!taken[base])
+            return base
+        var n = 2
+        while (taken[base + " " + n])
+            ++n
+        return base + " " + n
+    }
+
+    function objectRow(id) {
+        for (var i = 0; i < objectModel.count; ++i) {
+            if (objectModel.get(i).objectId === id)
+                return i
+        }
+        return -1
+    }
+
+    function boneRow(id) {
+        for (var i = 0; i < boneModel.count; ++i) {
+            if (boneModel.get(i).boneId === id)
+                return i
+        }
+        return -1
+    }
+
+    function _rowData(object) {
+        return {
+            objectId: object.id,
+            name: object.name,
+            kind: object.kind,
+            icon: kindIcon(object.kind),
+            isVisible: object.visible !== false,
+            locked: object.locked === true,
+            hasSkin: isSkinned(object),
+            swatch: object.material ? object.material.color : "#C48D68"
+        }
+    }
+
+    function _appendObjectRow(object) {
+        objectModel.append(_rowData(object))
+    }
+
+    function _updateObjectRow(object) {
+        var row = objectRow(object.id)
+        if (row < 0)
+            return
+        var value = _rowData(object)
+        objectModel.setProperty(row, "name", value.name)
+        objectModel.setProperty(row, "icon", value.icon)
+        objectModel.setProperty(row, "isVisible", value.isVisible)
+        objectModel.setProperty(row, "locked", value.locked)
+        objectModel.setProperty(row, "hasSkin", value.hasSkin)
+        objectModel.setProperty(row, "swatch", value.swatch)
+    }
+
+    function _rebuildObjectModel() {
+        objectModel.clear()
+        for (var i = 0; i < objects.length; ++i)
+            _appendObjectRow(objects[i])
+    }
+
+    function _rebuildBoneModel() {
+        boneModel.clear()
+        var depthById = Object.create(null)
+        for (var i = 0; i < bones.length; ++i) {
+            var depth = 0
+            var parentId = bones[i].parentId
+            var guard = 0
+            while (parentId && boneById[parentId] && guard++ < 64) {
+                ++depth
+                parentId = boneById[parentId].parentId
+            }
+            depthById[bones[i].id] = depth
+            boneModel.append({
+                boneId: bones[i].id,
+                name: bones[i].name,
+                parentId: bones[i].parentId || "",
+                depth: depth
+            })
+        }
+    }
+
+    function _rebuildObjectMap() {
+        var map = Object.create(null)
+        for (var i = 0; i < objects.length; ++i)
+            map[objects[i].id] = objects[i]
+        objectById = map
+    }
+
+    function _rebuildBoneMap() {
+        var map = Object.create(null)
+        for (var i = 0; i < bones.length; ++i)
+            map[bones[i].id] = bones[i]
+        boneById = map
+    }
+
+    function _setActiveObject(id) {
+        activeObjectId = id || ""
+        activeObjectData = activeObjectId ? (objectById[activeObjectId] || null) : null
+    }
+
+    function _setActiveBone(id) {
+        activeBoneId = id || ""
+        activeBoneData = activeBoneId ? (boneById[activeBoneId] || null) : null
+    }
+
+    function _syncSerials() {
+        var maxObject = 0
+        for (var i = 0; i < objects.length; ++i) {
+            var m = /^obj-(\d+)$/.exec(objects[i].id)
+            if (m)
+                maxObject = Math.max(maxObject, parseInt(m[1], 10))
+        }
+        nextObjectSerial = Math.max(nextObjectSerial, maxObject + 1)
+        var maxBone = 0
+        for (var b = 0; b < bones.length; ++b) {
+            var mb = /^bone-(\d+)$/.exec(bones[b].id)
+            if (mb)
+                maxBone = Math.max(maxBone, parseInt(mb[1], 10))
+        }
+        nextBoneSerial = Math.max(nextBoneSerial, maxBone + 1)
+    }
+
+    function _newObjectId() {
+        while (objectById["obj-" + nextObjectSerial])
+            ++nextObjectSerial
+        return "obj-" + (nextObjectSerial++)
+    }
+
+    function _newBoneId() {
+        while (boneById["bone-" + nextBoneSerial])
+            ++nextBoneSerial
+        return "bone-" + (nextBoneSerial++)
+    }
+
+    // -----------------------------------------------------------------
+    // Selection
+
+    function _setSelectedObjectIds(ids) {
+        var clean = []
+        for (var i = 0; i < ids.length; ++i) {
+            if (objectById[ids[i]] && clean.indexOf(ids[i]) === -1)
+                clean.push(ids[i])
+        }
+        selectedObjectIds = clean
+        selectionRevision++
+        if (clean.length === 0)
+            _setActiveObject("")
+        else
+            _setActiveObject(clean[clean.length - 1])
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectObject(id, additive, toggle) {
+        if (!id) {
+            if (!additive) {
+                _setSelectedObjectIds([])
+                selectionMode = "object"
+                _refreshInteraction()
+            }
+            return
+        }
+        if (!objectById[id])
+            return
+
+        var ids = selectedObjectIds.slice()
+        var index = ids.indexOf(id)
+        if (toggle) {
+            if (index >= 0)
+                ids.splice(index, 1)
+            else
+                ids.push(id)
+        } else if (additive) {
+            if (index < 0)
+                ids.push(id)
+        } else {
+            ids = [id]
+        }
+
+        if (selectionMode !== "object") {
+            selectionMode = "object"
+            selectedVertices = []
+        }
+        _setSelectedObjectIds(ids)
+    }
+
+    function selectObjects(ids) {
+        var clean = []
+        for (var i = 0; i < ids.length; ++i) {
+            if (objectById[ids[i]])
+                clean.push(ids[i])
+        }
+        selectionMode = "object"
+        selectedVertices = []
+        _setSelectedObjectIds(clean)
+    }
+
+    function selectAllObjects() {
+        var ids = []
+        for (var i = 0; i < objects.length; ++i)
+            ids.push(objects[i].id)
+        selectObjects(ids)
+    }
+
+    function clearSelection() {
+        selectedVertices = []
+        selectionMode = "object"
+        _setSelectedObjectIds([])
+    }
+
+    function selectBone(id) {
+        if (id && !boneById[id])
+            return
+        _setActiveBone(id || "")
+        if (id) {
+            selectionMode = "bone"
+            showSkeleton = true
+            _refreshInteraction()
+            selectionChanged()
+        }
+    }
+
+    function clearVertexSelection() {
+        if (selectedVertices.length === 0)
+            return
+        selectedVertices = []
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectAllVertices() {
+        if (selectionMode !== "vertex" || !activeObjectData)
+            return
+        var ids = []
+        for (var i = 0; i < activeObjectData.mesh.uniqueToVertices.length; ++i)
+            ids.push(i)
+        selectedVertices = ids
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function selectVertex(index, additive, toggle) {
+        if (!activeObjectData || selectionMode !== "vertex")
+            return
+        var count = activeObjectData.mesh.uniqueToVertices.length
+        if (index < 0 || index >= count)
+            return
+        var list = selectedVertices.slice()
+        var at = list.indexOf(index)
+        if (toggle) {
+            if (at >= 0)
+                list.splice(at, 1)
+            else
+                list.push(index)
+        } else if (additive) {
+            if (at < 0)
+                list.push(index)
+        } else {
+            list = [index]
+        }
+        selectedVertices = list
+        selectionRevision++
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function setSelectionMode(mode) {
+        if (mode === selectionMode)
+            return
+        if (mode === "vertex") {
+            if (!activeObjectData) {
+                notify(qsTr("请先选择一个网格对象"), "info")
+                return
+            }
+            if (isSkinned(activeObjectData)) {
+                notify(qsTr("该对象已绑定蒙皮，请先解除绑定后再编辑顶点"), "warning")
+                return
+            }
+            if (activeObjectData.locked) {
+                notify(qsTr("该对象已锁定"), "warning")
+                return
+            }
+        }
+        if (mode === "bone" && !activeBoneId && bones.length > 0)
+            _setActiveBone(bones[0].id)
+        selectionMode = mode
+        if (mode !== "vertex")
+            selectedVertices = []
+        if (mode === "bone")
+            showSkeleton = true
+        _refreshInteraction()
+        selectionChanged()
+    }
+
+    function setTransformTool(tool) {
+        if (tool !== "select" && tool !== "move" && tool !== "rotate" && tool !== "scale")
+            return
+        if (selectionMode === "bone" && tool === "scale") {
+            notify(qsTr("骨骼不支持缩放，请使用移动或旋转"), "warning")
+            return
+        }
+        transformTool = tool
+        _refreshInteraction()
+        toolChanged()
+    }
+
+    function setTransformSpace(space) {
+        if (space !== "world" && space !== "local")
+            return
+        transformSpace = space
+        toolChanged()
+    }
+
+    // -----------------------------------------------------------------
+    // History
+
+    function makeSnapshot() {
+        var objectCopies = []
+        for (var i = 0; i < objects.length; ++i)
+            objectCopies.push(cloneObject(objects[i]))
+        var boneCopies = []
+        for (var b = 0; b < bones.length; ++b)
+            boneCopies.push(cloneBone(bones[b]))
+        return {
+            objects: objectCopies,
+            bones: boneCopies,
+            selectedObjectIds: selectedObjectIds.slice(),
+            activeObjectId: activeObjectId,
+            activeBoneId: activeBoneId,
+            selectionMode: selectionMode,
+            selectedVertices: selectedVertices.slice(),
+            nextObjectSerial: nextObjectSerial,
+            nextBoneSerial: nextBoneSerial,
+            sceneName: sceneName
+        }
+    }
+
+    function pushUndo(label) {
+        var copy = undoStack.slice()
+        copy.push({ label: label, state: makeSnapshot() })
+        while (copy.length > 60)
+            copy.shift()
+        undoStack = copy
+        redoStack = []
+        historyChanged()
+    }
+
+    function beginUserEdit(label) {
+        if (transactionActive)
+            return false
+        pushUndo(label)
+        transactionActive = true
+        transactionLabel = label
+        return true
+    }
+
+    function endUserEdit(changed) {
+        if (!transactionActive)
+            return
+        transactionActive = false
+        transactionLabel = ""
+        if (changed !== false)
+            markDirty()
+    }
+
+    function performEdit(label, operation) {
+        var started = false
+        if (!transactionActive) {
+            beginUserEdit(label)
+            started = true
+        }
+        var result
+        try {
+            result = operation()
+        } finally {
+            if (started)
+                endUserEdit()
+        }
+        return result
+    }
+
+    function restoreSnapshot(state) {
+        transactionActive = false
+        var restoredObjects = []
+        for (var i = 0; i < state.objects.length; ++i)
+            restoredObjects.push(cloneObject(state.objects[i]))
+        var restoredBones = []
+        for (var b = 0; b < state.bones.length; ++b)
+            restoredBones.push(cloneBone(state.bones[b]))
+
+        objects = restoredObjects
+        bones = restoredBones
+        nextObjectSerial = state.nextObjectSerial || 1
+        nextBoneSerial = state.nextBoneSerial || 1
+        _rebuildObjectMap()
+        _rebuildBoneMap()
+        _syncSerials()
+        _rebuildObjectModel()
+        _rebuildBoneModel()
+
+        selectionMode = state.selectionMode || "object"
+        var savedObjects = state.selectedObjectIds || []
+        var clean = []
+        for (var s = 0; s < savedObjects.length; ++s) {
+            if (objectById[savedObjects[s]])
+                clean.push(savedObjects[s])
+        }
+        selectedObjectIds = clean
+        _setActiveObject(state.activeObjectId && objectById[state.activeObjectId]
+                         ? state.activeObjectId : (clean.length ? clean[clean.length - 1] : ""))
+        _setActiveBone(state.activeBoneId && boneById[state.activeBoneId]
+                       ? state.activeBoneId : "")
+        selectedVertices = []
+        var savedVerts = state.selectedVertices || []
+        if (selectionMode === "vertex" && activeObjectData
+                && !isSkinned(activeObjectData)) {
+            for (var v = 0; v < savedVerts.length; ++v) {
+                if (savedVerts[v] >= 0
+                        && savedVerts[v] < activeObjectData.mesh.uniqueToVertices.length)
+                    selectedVertices.push(savedVerts[v])
+            }
+        }
+        if (selectionMode === "vertex" && (!activeObjectData || isSkinned(activeObjectData)))
+            selectionMode = "object"
+
+        sceneName = state.sceneName || sceneName
+        dirty = true
+        dataRevision++
+        skeletonRevision++
+        _rebuildBoneVisuals()
+        _refreshInteraction()
+        sceneReloaded()
+        skeletonChanged()
+        selectionChanged()
+        historyChanged()
+        documentChanged()
+    }
+
+    function undo() {
+        if (undoStack.length === 0) {
+            notify(qsTr("没有可撤销的操作"), "info")
+            return
+        }
+        var entry = undoStack[undoStack.length - 1]
+        var nextUndo = undoStack.slice(0, -1)
+        var nextRedo = redoStack.slice()
+        nextRedo.push({ label: entry.label, state: makeSnapshot() })
+        undoStack = nextUndo
+        redoStack = nextRedo
+        restoreSnapshot(entry.state)
+        notify(qsTr("已撤销：%1").arg(entry.label), "info")
+    }
+
+    function redo() {
+        if (redoStack.length === 0) {
+            notify(qsTr("没有可重做的操作"), "info")
+            return
+        }
+        var entry = redoStack[redoStack.length - 1]
+        var nextRedo = redoStack.slice(0, -1)
+        var nextUndo = undoStack.slice()
+        nextUndo.push({ label: entry.label, state: makeSnapshot() })
+        redoStack = nextRedo
+        undoStack = nextUndo
+        restoreSnapshot(entry.state)
+        notify(qsTr("已重做：%1").arg(entry.label), "info")
+    }
+
+    function canUndo() {
+        return undoStack.length > 0
+    }
+
+    function canRedo() {
+        return redoStack.length > 0
+    }
+
+    function markDirty() {
+        if (!dirty) {
+            dirty = true
+            documentChanged()
+        }
+    }
+
+    function notify(text, level) {
+        toastRequested(text, level || "info")
+    }
+
+    // -----------------------------------------------------------------
+    // Object lifecycle
+
+    function _placeObjectDefault(kind, mesh, options) {
+        if (options && options.position)
+            return options.position.slice()
+        var baseY = -mesh.bounds.min[1]
+        if (objects.length === 0)
+            return [0, baseY, 0]
+
+        // Place new primitives in the first free slot of a loose ring grid so
+        // repeated "Add" actions do not stack on top of each other.
+        var newRadius = Math.max(0.35,
+            Math.max(mesh.bounds.max[0] - mesh.bounds.min[0],
+                     mesh.bounds.max[2] - mesh.bounds.min[2]) * 0.5)
+        var clearance = newRadius + 0.55
+        var step = 2.0
+        for (var ring = 0; ring <= 12; ++ring) {
+            for (var ix = -ring; ix <= ring; ++ix) {
+                for (var iz = -ring; iz <= ring; ++iz) {
+                    if (Math.max(Math.abs(ix), Math.abs(iz)) !== ring)
+                        continue
+                    var x = ix * step
+                    var z = iz * step
+                    var free = true
+                    for (var i = 0; i < objects.length; ++i) {
+                        var dx = objects[i].position[0] - x
+                        var dz = objects[i].position[2] - z
+                        if (Math.sqrt(dx * dx + dz * dz) < clearance) {
+                            free = false
+                            break
+                        }
+                    }
+                    if (free)
+                        return [x, baseY, z]
+                }
+            }
+        }
+        return [objects.length * step, baseY, 0]
+    }
+
+    function _createObject(kind, options) {
+        options = options || {}
+        var mesh = options.mesh ? Mesh.clone(options.mesh) : Mesh.create(kind, options.meshOptions || {})
+        if (!mesh)
+            throw new Error("无法创建网格")
+        var material = options.material ? cloneMaterial(options.material)
+                                       : Materials.defaultMaterial()
+        var object = {
+            id: options.id || _newObjectId(),
+            name: options.name || uniqueObjectName(Mesh.defaultName(kind)),
+            kind: kind,
+            visible: options.visible !== false,
+            locked: options.locked === true,
+            position: _placeObjectDefault(kind, mesh, options),
+            rotation: (options.rotation || [0, 0, 0]).slice(),
+            scale: (options.scale || [1, 1, 1]).slice(),
+            material: material,
+            mesh: mesh,
+            skin: options.skin ? Skin.clone(options.skin) : null
+        }
+        return object
+    }
+
+    function _appendObject(object) {
+        var next = objects.slice()
+        next.push(object)
+        objects = next
+        objectById[object.id] = object
+        _appendObjectRow(object)
+        objectAdded(object.id)
+        return object
+    }
+
+    function addPrimitive(kind, options) {
+        options = options || {}
+        if (!Mesh.primitiveDef(kind) && kind !== "barrelLid" && kind !== "eyePair") {
+            notify(qsTr("未知的网格类型：%1").arg(kind), "error")
+            return null
+        }
+        var result = null
+        performEdit(qsTr("添加 %1").arg(Mesh.defaultName(kind)), function() {
+            result = _createObject(kind, options)
+            _appendObject(result)
+            _setSelectedObjectIds([result.id])
+            selectionMode = "object"
+            selectedVertices = []
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已添加 %1").arg(result.name), "success")
+        return result
+    }
+
+    function deleteObjects(ids) {
+        var requested = ids || selectedObjectIds
+        var toDelete = Object.create(null)
+        for (var i = 0; i < requested.length; ++i)
+            toDelete[requested[i]] = true
+        var any = false
+        for (var key in toDelete) {
+            if (objectById[key])
+                any = true
+        }
+        if (!any)
+            return
+        performEdit(qsTr("删除对象"), function() {
+            var removed = []
+            var kept = []
+            for (var o = 0; o < objects.length; ++o) {
+                if (toDelete[objects[o].id])
+                    removed.push(objects[o].id)
+                else
+                    kept.push(objects[o])
+            }
+            objects = kept
+            _rebuildObjectMap()
+            _rebuildObjectModel()
+            for (var r = 0; r < removed.length; ++r)
+                objectRemoved(removed[r])
+            var remaining = []
+            for (var s = 0; s < selectedObjectIds.length; ++s) {
+                if (!toDelete[selectedObjectIds[s]] && objectById[selectedObjectIds[s]])
+                    remaining.push(selectedObjectIds[s])
+            }
+            _setSelectedObjectIds(remaining)
+            if (selectionMode === "vertex" && !activeObjectData)
+                selectionMode = "object"
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已删除对象"), "info")
+    }
+
+    function deleteSelectedObjects() {
+        deleteObjects(selectedObjectIds)
+    }
+
+    function duplicateSelectedObjects() {
+        if (selectedObjectIds.length === 0) {
+            notify(qsTr("没有选中对象"), "info")
+            return
+        }
+        var newIds = []
+        performEdit(qsTr("复制对象"), function() {
+            for (var i = 0; i < selectedObjectIds.length; ++i) {
+                var source = objectById[selectedObjectIds[i]]
+                if (!source)
+                    continue
+                var copy = cloneObject(source)
+                copy.id = _newObjectId()
+                copy.name = uniqueObjectName(source.name + " " + qsTr("副本"))
+                copy.position[0] += 0.35
+                copy.position[2] += 0.25
+                _appendObject(copy)
+                newIds.push(copy.id)
+            }
+            _setSelectedObjectIds(newIds)
+            selectionMode = "object"
+            selectedVertices = []
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已复制 %1 个对象").arg(newIds.length), "success")
+    }
+
+    function renameObject(id, name) {
+        var object = objectById[id]
+        if (!object)
+            return
+        var next = (name || "").trim()
+        if (!next || next === object.name)
+            return
+        performEdit(qsTr("重命名对象"), function() {
+            object.name = next
+            _updateObjectRow(object)
+            _touchObject(object, "name")
+        })
+    }
+
+    function setObjectVisible(id, visible) {
+        var object = objectById[id]
+        if (!object)
+            return
+        performEdit(qsTr("切换可见性"), function() {
+            object.visible = visible
+            _updateObjectRow(object)
+            _touchObject(object, "visibility")
+        })
+    }
+
+    function setObjectLocked(id, locked) {
+        var object = objectById[id]
+        if (!object)
+            return
+        performEdit(qsTr("切换锁定"), function() {
+            object.locked = locked
+            if (locked && selectionMode === "vertex")
+                selectionMode = "object"
+            _updateObjectRow(object)
+            _touchObject(object, "lock")
+        })
+    }
+
+    function _touchObject(object, aspect) {
+        _updateObjectRow(object)
+        dataRevision++
+        if (object.id === activeObjectId)
+            activeObjectData = object
+        objectChanged(object.id, aspect)
+        _refreshInteraction()
+    }
+
+    // -----------------------------------------------------------------
+    // Object transforms
+
+    function _ensureTransformable(object) {
+        if (!object)
+            return false
+        if (object.locked) {
+            notify(qsTr("“%1”已锁定").arg(object.name), "warning")
+            return false
+        }
+        if (isSkinned(object)) {
+            notify(qsTr("“%1”已蒙皮，请先解除绑定再移动对象，或直接编辑骨骼").arg(object.name),
+                   "warning")
+            return false
+        }
+        return true
+    }
+
+    function canTransformSelection() {
+        if (selectionMode === "bone")
+            return !!activeBoneData
+        if (selectionMode === "vertex")
+            return !!activeEditableObject() && selectedVertices.length > 0
+        if (selectedObjectIds.length === 0)
+            return false
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (!object || object.locked || isSkinned(object))
+                return false
+        }
+        return true
+    }
+
+    function whySelectionCannotTransform() {
+        if (selectionMode === "bone")
+            return activeBoneData ? "" : qsTr("没有选中的关节")
+        if (selectionMode === "vertex")
+            return activeEditableObject() && selectedVertices.length > 0
+                   ? "" : qsTr("没有可编辑的顶点")
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (object && object.locked)
+                return qsTr("“%1”已锁定").arg(object.name)
+            if (object && isSkinned(object))
+                return qsTr("“%1”已蒙皮，请先解除绑定或直接编辑骨骼").arg(object.name)
+        }
+        return qsTr("没有选中的对象")
+    }
+
+    function setObjectTransform(id, patch) {
+        var object = objectById[id]
+        if (!_ensureTransformable(object))
+            return false
+        performEdit(qsTr("变换对象"), function() {
+            if (patch.position)
+                object.position = patch.position.slice()
+            if (patch.rotation)
+                object.rotation = patch.rotation.slice()
+            if (patch.scale)
+                object.scale = patch.scale.slice()
+            _touchObject(object, "transform")
+        })
+        return true
+    }
+
+    function _notifySelectedTransforms() {
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (object)
+                _touchObject(object, "transform")
+        }
+    }
+
+    function translateSelection(delta) {
+        if (selectionMode === "bone") {
+            if (activeBoneData)
+                _moveBoneSubtree(activeBoneData, delta)
+            return
+        }
+        if (selectionMode === "vertex") {
+            _moveSelectedVertices(delta)
+            return
+        }
+        var moved = false
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (!object || object.locked || isSkinned(object))
+                continue
+            object.position = M.add(object.position, delta)
+            _touchObject(object, "transform")
+            moved = true
+        }
+        if (moved)
+            _refreshInteraction()
+    }
+
+    function rotateSelection(axis, degrees) {
+        if (Math.abs(degrees) < 1e-7)
+            return
+        var qDelta = M.quatFromAxisAngle(axis, degrees)
+        if (selectionMode === "bone") {
+            if (activeBoneData)
+                _rotateBoneSubtree(activeBoneData, qDelta)
+            return
+        }
+        if (selectionMode === "vertex") {
+            _rotateSelectedVertices(axis, degrees)
+            return
+        }
+        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (!object || object.locked || isSkinned(object))
+                continue
+            var offset = M.sub(object.position, pivot)
+            object.position = M.add(pivot, M.quatRotate(qDelta, offset))
+            var current = M.quatFromEuler(object.rotation)
+            object.rotation = M.eulerFromQuat(M.quatMul(qDelta, current))
+            _touchObject(object, "transform")
+        }
+        _refreshInteraction()
+    }
+
+    function scaleSelection(factors) {
+        if (selectionMode === "bone")
+            return
+        if (selectionMode === "vertex") {
+            _scaleSelectedVertices(factors)
+            return
+        }
+        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
+        for (var i = 0; i < selectedObjectIds.length; ++i) {
+            var object = objectById[selectedObjectIds[i]]
+            if (!object || object.locked || isSkinned(object))
+                continue
+            var offset = M.sub(object.position, pivot)
+            object.position = M.add(pivot, [offset[0] * factors[0],
+                                            offset[1] * factors[1],
+                                            offset[2] * factors[2]])
+            object.scale = [Math.max(0.0001, object.scale[0] * factors[0]),
+                            Math.max(0.0001, object.scale[1] * factors[1]),
+                            Math.max(0.0001, object.scale[2] * factors[2])]
+            _touchObject(object, "transform")
+        }
+        _refreshInteraction()
+    }
+
+    // -----------------------------------------------------------------
+    // Vertex editing
+
+    function _selectedVertexWorldPoints() {
+        if (!activeObjectData || selectedVertices.length === 0)
+            return []
+        var result = []
+        var object = activeObjectData
+        for (var i = 0; i < selectedVertices.length; ++i) {
+            var local = Mesh.uniqueVertexPosition(object.mesh, selectedVertices[i])
+            result.push(M.transformPoint(object.position, object.rotation, object.scale, local))
+        }
+        return result
+    }
+
+    function _writeUniquePositions(object, updates) {
+        var mesh = object.mesh
+        for (var i = 0; i < updates.length; ++i) {
+            var group = mesh.uniqueToVertices[updates[i].index]
+            if (!group)
+                continue
+            for (var g = 0; g < group.length; ++g) {
+                var vi = group[g] * 3
+                mesh.vertices[vi] = updates[i].position[0]
+                mesh.vertices[vi + 1] = updates[i].position[1]
+                mesh.vertices[vi + 2] = updates[i].position[2]
+            }
+        }
+        Mesh.refreshAfterVertexEdit(mesh)
+        _touchObject(object, "mesh")
+    }
+
+    function _moveSelectedVertices(worldDelta) {
+        var object = activeEditableObject()
+        if (!object || selectionMode !== "vertex" || selectedVertices.length === 0)
+            return
+        var qInv = M.quatConjugate(M.quatFromEuler(object.rotation))
+        var local = M.quatRotate(qInv, worldDelta)
+        local = [local[0] / object.scale[0], local[1] / object.scale[1],
+                 local[2] / object.scale[2]]
+        Mesh.moveUniqueVertices(object.mesh, selectedVertices, local)
+        _touchObject(object, "mesh")
+    }
+
+    function _rotateSelectedVertices(axis, degrees) {
+        var object = activeEditableObject()
+        if (!object || selectionMode !== "vertex" || selectedVertices.length === 0)
+            return
+        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
+        var qDelta = M.quatFromAxisAngle(axis, degrees)
+        var updates = []
+        for (var i = 0; i < selectedVertices.length; ++i) {
+            var local = Mesh.uniqueVertexPosition(object.mesh, selectedVertices[i])
+            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+            var offset = M.sub(world, pivot)
+            var rotated = M.add(pivot, M.quatRotate(qDelta, offset))
+            updates.push({ index: selectedVertices[i],
+                           position: M.inverseTransformPoint(object.position, object.rotation,
+                                                            object.scale, rotated) })
+        }
+        _writeUniquePositions(object, updates)
+    }
+
+    function _scaleSelectedVertices(factors) {
+        var object = activeEditableObject()
+        if (!object || selectionMode !== "vertex" || selectedVertices.length === 0)
+            return
+        var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
+        var updates = []
+        for (var i = 0; i < selectedVertices.length; ++i) {
+            var local = Mesh.uniqueVertexPosition(object.mesh, selectedVertices[i])
+            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+            var offset = M.sub(world, pivot)
+            var scaled = M.add(pivot, [offset[0] * factors[0],
+                                       offset[1] * factors[1],
+                                       offset[2] * factors[2]])
+            updates.push({ index: selectedVertices[i],
+                           position: M.inverseTransformPoint(object.position, object.rotation,
+                                                            object.scale, scaled) })
+        }
+        _writeUniquePositions(object, updates)
+    }
+
+    function moveObjectVertices(objectId, indices, worldDelta) {
+        var object = objectById[objectId]
+        if (!object || isSkinned(object) || object.locked) {
+            lastError = qsTr("对象不存在、已锁定或已蒙皮")
+            return false
+        }
+        performEdit(qsTr("移动顶点"), function() {
+            var qInv = M.quatConjugate(M.quatFromEuler(object.rotation))
+            var local = M.quatRotate(qInv, worldDelta)
+            local = [local[0] / object.scale[0], local[1] / object.scale[1],
+                     local[2] / object.scale[2]]
+            Mesh.moveUniqueVertices(object.mesh, indices || [], local)
+            _touchObject(object, "mesh")
+        })
+        return true
+    }
+
+    function _refreshVertexOverlay() {
+        var points = []
+        if (selectionMode === "vertex" && activeObjectData && !isSkinned(activeObjectData)) {
+            var object = activeObjectData
+            var count = object.mesh.uniqueToVertices.length
+            for (var i = 0; i < count; ++i) {
+                var local = Mesh.uniqueVertexPosition(object.mesh, i)
+                var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+                points.push({
+                    index: i,
+                    x: world[0],
+                    y: world[1],
+                    z: world[2],
+                    selected: selectedVertices.indexOf(i) !== -1
+                })
+            }
+        }
+        vertexPointData = points
+    }
+
+    // -----------------------------------------------------------------
+    // Materials
+
+    function setObjectMaterial(id, patch) {
+        var object = objectById[id]
+        if (!object)
+            return false
+        performEdit(qsTr("调整材质"), function() {
+            var next = cloneMaterial(object.material)
+            for (var key in patch)
+                next[key] = patch[key]
+            object.material = next
+            _touchObject(object, "material")
+        })
+        return true
+    }
+
+    function applyMaterialToSelected(patch) {
+        if (selectedObjectIds.length === 0)
+            return
+        performEdit(qsTr("应用材质"), function() {
+            for (var i = 0; i < selectedObjectIds.length; ++i) {
+                var object = objectById[selectedObjectIds[i]]
+                if (!object)
+                    continue
+                var next = cloneMaterial(object.material)
+                for (var key in patch)
+                    next[key] = patch[key]
+                object.material = next
+                _touchObject(object, "material")
+            }
+        })
+    }
+
+    // -----------------------------------------------------------------
+    // Skeleton
+
+    function _boneChildren(id) {
+        var children = []
+        for (var i = 0; i < bones.length; ++i) {
+            if (bones[i].parentId === id)
+                children.push(bones[i])
+        }
+        return children
+    }
+
+    function _allDescendants(id) {
+        var result = []
+        var stack = _boneChildren(id)
+        while (stack.length > 0) {
+            var bone = stack.pop()
+            result.push(bone)
+            var children = _boneChildren(bone.id)
+            for (var i = 0; i < children.length; ++i)
+                stack.push(children[i])
+        }
+        return result
+    }
+
+    function _moveBoneSubtree(bone, delta) {
+        bone.head = M.add(bone.head, delta)
+        var descendants = _allDescendants(bone.id)
+        for (var i = 0; i < descendants.length; ++i)
+            descendants[i].head = M.add(descendants[i].head, delta)
+    }
+
+    function _rotateBoneSubtree(bone, qDelta) {
+        bone.quat = M.quatNormalize(M.quatMul(qDelta, bone.quat))
+        var descendants = _allDescendants(bone.id)
+        for (var i = 0; i < descendants.length; ++i) {
+            var descendant = descendants[i]
+            descendant.head = M.add(bone.head,
+                                    M.quatRotate(qDelta, M.sub(descendant.head, bone.head)))
+            descendant.quat = M.quatNormalize(M.quatMul(qDelta, descendant.quat))
+        }
+    }
+
+    function _afterBoneMutation() {
+        _rebuildBoneMap()
+        _syncSerials()
+        _rebuildBoneModel()
+        _rebuildBoneVisuals()
+        if (activeBoneId)
+            activeBoneData = boneById[activeBoneId] || null
+        skeletonRevision++
+        dataRevision++
+        skeletonChanged()
+        _refreshInteraction()
+    }
+
+    function addBone(options) {
+        options = options || {}
+        var parentId
+        if (options.hasOwnProperty("parentId"))
+            parentId = options.parentId || ""
+        else
+            parentId = activeBoneId || ""
+        var parent = parentId ? boneById[parentId] : null
+        if (parentId && !parent)
+            parentId = ""
+
+        var head
+        if (options.head)
+            head = options.head.slice()
+        else if (parent)
+            head = M.add(parent.head, M.quatRotate(parent.quat, [0, 0.7, 0]))
+        else if (activeObjectData)
+            head = [activeObjectData.position[0],
+                    activeObjectData.position[1] + 0.8,
+                    activeObjectData.position[2]]
+        else
+            head = [0, 1, 0]
+
+        var result = null
+        performEdit(qsTr("添加骨骼"), function() {
+            var bone = {
+                id: _newBoneId(),
+                name: options.name || uniqueBoneName(qsTr("骨骼")),
+                parentId: parentId,
+                head: head,
+                quat: parent ? parent.quat.slice() : M.quatIdentity(),
+                length: options.length === undefined ? 0.7 : options.length
+            }
+            var next = bones.slice()
+            next.push(bone)
+            bones = next
+            boneById[bone.id] = bone
+            result = bone
+            _afterBoneMutation()
+            _setActiveBone(bone.id)
+            selectionMode = "bone"
+            showSkeleton = true
+            selectionChanged()
+        })
+        notify(qsTr("已添加骨骼；拖动 Gizmo 可调整关节"), "success")
+        return result
+    }
+
+    function addBoneFromSelection() {
+        return addBone({})
+    }
+
+    function deleteBone(id) {
+        var bone = boneById[id || activeBoneId]
+        if (!bone)
+            return
+        var removeMap = Object.create(null)
+        removeMap[bone.id] = true
+        var descendants = _allDescendants(bone.id)
+        for (var i = 0; i < descendants.length; ++i)
+            removeMap[descendants[i].id] = true
+        var removedCount = 0
+        performEdit(qsTr("删除骨骼"), function() {
+            var kept = []
+            for (var b = 0; b < bones.length; ++b) {
+                if (removeMap[bones[b].id])
+                    ++removedCount
+                else
+                    kept.push(bones[b])
+            }
+            bones = kept
+            for (var o = 0; o < objects.length; ++o) {
+                var object = objects[o]
+                if (!isSkinned(object))
+                    continue
+                var invalid = false
+                for (var bi = 0; bi < object.skin.boneIds.length; ++bi) {
+                    if (removeMap[object.skin.boneIds[bi]])
+                        invalid = true
+                }
+                if (invalid) {
+                    object.skin.enabled = false
+                    _touchObject(object, "skin")
+                }
+            }
+            if (removeMap[activeBoneId])
+                _setActiveBone("")
+            _afterBoneMutation()
+            if (!activeBoneData && bones.length > 0)
+                _setActiveBone(bones[0].id)
+            selectionChanged()
+        })
+        notify(qsTr("已删除 %1 个关节").arg(removedCount), "info")
+    }
+
+    function renameBone(id, name) {
+        var bone = boneById[id]
+        if (!bone)
+            return
+        var next = (name || "").trim()
+        if (!next || next === bone.name)
+            return
+        performEdit(qsTr("重命名骨骼"), function() {
+            bone.name = next
+            _rebuildBoneModel()
+            dataRevision++
+            skeletonChanged()
+        })
+    }
+
+    function setBoneHead(id, head) {
+        var bone = boneById[id]
+        if (!bone)
+            return
+        performEdit(qsTr("移动关节"), function() {
+            var delta = M.sub(head, bone.head)
+            _moveBoneSubtree(bone, delta)
+            _afterBoneMutation()
+        })
+    }
+
+    function setBoneRotationEuler(id, euler) {
+        var bone = boneById[id]
+        if (!bone)
+            return
+        performEdit(qsTr("旋转关节"), function() {
+            var desired = M.quatFromEuler(euler)
+            var delta = M.quatMul(desired, M.quatConjugate(bone.quat))
+            _rotateBoneSubtree(bone, delta)
+            _afterBoneMutation()
+        })
+    }
+
+    function boneEuler(id) {
+        var bone = boneById[id || activeBoneId]
+        return bone ? M.eulerFromQuat(bone.quat) : [0, 0, 0]
+    }
+
+    function _moveBoneWorld(delta) {
+        if (!activeBoneData)
+            return
+        _moveBoneSubtree(activeBoneData, delta)
+    }
+
+    function _rebuildBoneVisuals() {
+        var visuals = []
+        for (var i = 0; i < bones.length; ++i) {
+            var bone = bones[i]
+            var parent = bone.parentId ? boneById[bone.parentId] : null
+            var start = parent ? parent.head : bone.head
+            var end
+            if (parent) {
+                end = bone.head
+            } else {
+                var dir = M.quatRotate(bone.quat, [0, 1, 0])
+                end = M.add(bone.head, M.mul(dir, Math.max(0.25, bone.length || 0.5)))
+            }
+            visuals.push({
+                id: bone.id,
+                name: bone.name,
+                x: bone.head[0],
+                y: bone.head[1],
+                z: bone.head[2],
+                hasParent: !!parent,
+                startX: start[0],
+                startY: start[1],
+                startZ: start[2],
+                endX: end[0],
+                endY: end[1],
+                endZ: end[2]
+            })
+        }
+        boneVisuals = visuals
+    }
+
+    function bindSkin() {
+        if (bones.length === 0) {
+            notify(qsTr("请先在“骨骼”标签中添加关节"), "warning")
+            return false
+        }
+        var targets = selectedObjects()
+        if (targets.length === 0 && activeObjectData)
+            targets = [activeObjectData]
+        if (targets.length === 0) {
+            notify(qsTr("请先选择要绑定的网格对象"), "warning")
+            return false
+        }
+        var bound = []
+        performEdit(qsTr("绑定蒙皮"), function() {
+            for (var i = 0; i < targets.length; ++i) {
+                var object = targets[i]
+                if (object.locked)
+                    continue
+                var sx = object.scale[0], sy = object.scale[1], sz = object.scale[2]
+                if (Math.abs(sx - sy) > 1e-4 || Math.abs(sy - sz) > 1e-4) {
+                    notify(qsTr("“%1”具有非均匀缩放，暂不支持蒙皮").arg(object.name), "warning")
+                    continue
+                }
+                var skin = Skin.bind(object.mesh, bones, object)
+                if (!skin)
+                    continue
+                object.skin = skin
+                _touchObject(object, "skin")
+                bound.push(object.name)
+            }
+            showSkeleton = true
+        })
+        if (bound.length === 0) {
+            notify(qsTr("没有对象被绑定"), "error")
+            return false
+        }
+        notify(qsTr("已绑定 %1 个对象到骨架").arg(bound.length), "success")
+        return true
+    }
+
+    function unbindSkin() {
+        var targets = selectedObjects()
+        if (targets.length === 0 && activeObjectData)
+            targets = [activeObjectData]
+        var changed = false
+        performEdit(qsTr("解除蒙皮"), function() {
+            for (var i = 0; i < targets.length; ++i) {
+                if (targets[i].skin && targets[i].skin.enabled) {
+                    targets[i].skin = null
+                    _touchObject(targets[i], "skin")
+                    changed = true
+                }
+            }
+        })
+        if (changed)
+            notify(qsTr("已解除蒙皮绑定"), "success")
+    }
+
+    // -----------------------------------------------------------------
+    // Interaction-derived state
+
+    function _refreshInteraction() {
+        _refreshVertexOverlay()
+        var pivot = [0, 0, 0]
+        var visible = false
+        if (selectionMode === "bone") {
+            if (activeBoneData) {
+                pivot = activeBoneData.head.slice()
+                visible = true
+            }
+        } else if (selectionMode === "vertex") {
+            if (activeObjectData && selectedVertices.length > 0) {
+                var points = _selectedVertexWorldPoints()
+                for (var i = 0; i < points.length; ++i)
+                    pivot = M.add(pivot, points[i])
+                pivot = M.mul(pivot, 1 / points.length)
+                visible = points.length > 0
+            }
+        } else if (activeObjectData) {
+            pivot = activeObjectData.position.slice()
+            visible = true
+        }
+        if (gizmoPivot.x !== pivot[0] || gizmoPivot.y !== pivot[1]
+                || gizmoPivot.z !== pivot[2])
+            gizmoPivot = Qt.vector3d(pivot[0], pivot[1], pivot[2])
+        if (selectionMode === "object" && selectedObjectIds.length > 0
+                && !canTransformSelection())
+            visible = false
+        gizmoVisible = visible && transformTool !== "select"
+        overlayRevision++
+    }
+
+    // -----------------------------------------------------------------
+    // Camera
+
+    function orbitCamera(dx, dy) {
+        cameraYaw = ((cameraYaw - dx * 0.35) % 360 + 360) % 360
+        cameraPitch = M.clamp(cameraPitch + dy * 0.35, -89, 89)
+    }
+
+    function panCamera(dx, dy, viewHeight) {
+        var target = [cameraTarget.x, cameraTarget.y, cameraTarget.z]
+        var basis = M.cameraBasis(cameraYaw, cameraPitch)
+        var wpp = M.worldPerPixel(cameraFov, viewHeight,
+                                  M.distance(target, M.cameraPosition(target, cameraYaw,
+                                                                      cameraPitch, cameraDistance)))
+        target = M.sub(target, M.mul(basis.right, dx * wpp))
+        target = M.add(target, M.mul(basis.up, dy * wpp))
+        cameraTarget = Qt.vector3d(target[0], target[1], target[2])
+    }
+
+    function dollyCamera(pixelDelta) {
+        cameraDistance = M.clamp(cameraDistance * Math.exp(pixelDelta * 0.01), 0.35, 500)
+    }
+
+    function zoomCamera(steps) {
+        cameraDistance = M.clamp(cameraDistance * Math.exp(-steps * 0.12), 0.35, 500)
+    }
+
+    function setCameraPreset(preset) {
+        if (preset === "front") {
+            cameraYaw = 0
+            cameraPitch = 0
+        } else if (preset === "back") {
+            cameraYaw = 180
+            cameraPitch = 0
+        } else if (preset === "right") {
+            cameraYaw = 90
+            cameraPitch = 0
+        } else if (preset === "left") {
+            cameraYaw = -90
+            cameraPitch = 0
+        } else if (preset === "top") {
+            cameraYaw = 0
+            cameraPitch = 89
+        } else if (preset === "bottom") {
+            cameraYaw = 0
+            cameraPitch = -89
+        } else if (preset === "persp") {
+            cameraYaw = 33
+            cameraPitch = 17
+        }
+    }
+
+    function setCamera(options) {
+        if (!options)
+            return
+        if (options.target) {
+            var t = options.target
+            cameraTarget = Qt.vector3d(t[0], t[1], t[2])
+        }
+        if (options.yaw !== undefined)
+            cameraYaw = options.yaw
+        if (options.pitch !== undefined)
+            cameraPitch = M.clamp(options.pitch, -89, 89)
+        if (options.distance !== undefined)
+            cameraDistance = M.clamp(options.distance, 0.35, 500)
+        if (options.fov !== undefined)
+            cameraFov = M.clamp(options.fov, 10, 110)
+    }
+
+    function _selectionWorldPoints() {
+        var points = []
+        if (selectionMode === "bone") {
+            for (var b = 0; b < bones.length; ++b) {
+                if (!activeBoneId || bones[b].id === activeBoneId
+                        || _isDescendant(bones[b].id, activeBoneId))
+                    points.push(bones[b].head.slice())
+            }
+            return points
+        }
+        if (selectionMode === "vertex") {
+            return _selectedVertexWorldPoints()
+        }
+        var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
+        for (var i = 0; i < source.length; ++i) {
+            var object = source[i]
+            var corners = Mesh.boundsCorners(object.mesh.bounds)
+            for (var c = 0; c < corners.length; ++c) {
+                points.push(M.transformPoint(object.position, object.rotation,
+                                             object.scale, corners[c]))
+            }
+        }
+        return points
+    }
+
+    function _isDescendant(id, ancestorId) {
+        var current = boneById[id]
+        var guard = 0
+        while (current && current.parentId && guard++ < 64) {
+            if (current.parentId === ancestorId)
+                return true
+            current = boneById[current.parentId]
+        }
+        return false
+    }
+
+    function frameSelection() {
+        var points = _selectionWorldPoints()
+        if (points.length === 0) {
+            cameraTarget = Qt.vector3d(0, 1, 0)
+            cameraDistance = 6
+            return
+        }
+        var min = [1e9, 1e9, 1e9]
+        var max = [-1e9, -1e9, -1e9]
+        for (var i = 0; i < points.length; ++i) {
+            for (var a = 0; a < 3; ++a) {
+                min[a] = Math.min(min[a], points[i][a])
+                max[a] = Math.max(max[a], points[i][a])
+            }
+        }
+        var center = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5,
+                      (min[2] + max[2]) * 0.5]
+        cameraTarget = Qt.vector3d(center[0], center[1], center[2])
+        cameraDistance = M.fitDistanceForBounds(points, cameraFov, viewportAspect, 1.18)
+    }
+
+    function frameAll() {
+        var oldIds = selectedObjectIds
+        selectedObjectIds = []
+        var points = _selectionWorldPoints()
+        selectedObjectIds = oldIds
+        if (points.length === 0) {
+            cameraTarget = Qt.vector3d(0, 1, 0)
+            cameraDistance = 6
+            return
+        }
+        var center = [0, 0, 0]
+        var min = [1e9, 1e9, 1e9]
+        var max = [-1e9, -1e9, -1e9]
+        for (var i = 0; i < points.length; ++i) {
+            for (var a = 0; a < 3; ++a) {
+                min[a] = Math.min(min[a], points[i][a])
+                max[a] = Math.max(max[a], points[i][a])
+            }
+        }
+        center = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5,
+                  (min[2] + max[2]) * 0.5]
+        cameraTarget = Qt.vector3d(center[0], center[1], center[2])
+        cameraDistance = M.fitDistanceForBounds(points, cameraFov, viewportAspect, 1.25)
+    }
+
+    // -----------------------------------------------------------------
+    // Project IO
+
+    function sceneNameForPath(path) {
+        var base = String(path || "").replace(/\\/g, "/").split("/").pop()
+        if (!base)
+            return sceneName
+        var dot = base.lastIndexOf(".")
+        return dot > 0 ? base.substring(0, dot) : base
+    }
+
+    function serializeScene(nameOverride) {
+        var objectData = []
+        for (var i = 0; i < objects.length; ++i) {
+            var object = objects[i]
+            objectData.push({
+                id: object.id,
+                name: object.name,
+                kind: object.kind,
+                visible: object.visible !== false,
+                locked: object.locked === true,
+                position: object.position,
+                rotation: object.rotation,
+                scale: object.scale,
+                material: object.material,
+                mesh: Mesh.toSerialized(object.mesh),
+                skin: Skin.toSerialized(object.skin)
+            })
+        }
+        var boneData = []
+        for (var b = 0; b < bones.length; ++b) {
+            boneData.push({
+                id: bones[b].id,
+                name: bones[b].name,
+                parentId: bones[b].parentId,
+                head: bones[b].head,
+                quat: bones[b].quat,
+                length: bones[b].length
+            })
+        }
+        var project = {
+            format: "mimic-scene",
+            version: 1,
+            name: nameOverride || sceneName,
+            objects: objectData,
+            bones: boneData,
+            selection: {
+                objects: selectedObjectIds,
+                active: activeObjectId,
+                bone: activeBoneId,
+                mode: selectionMode
+            },
+            camera: {
+                target: [cameraTarget.x, cameraTarget.y, cameraTarget.z],
+                yaw: cameraYaw,
+                pitch: cameraPitch,
+                distance: cameraDistance,
+                fov: cameraFov
+            },
+            render: {
+                backgroundColor: String(backgroundColor),
+                exposure: exposure,
+                keyLightIntensity: keyLightIntensity,
+                shadows: shadows,
+                ambientOcclusion: ambientOcclusion,
+                shadingMode: shadingMode,
+                showGrid: showGrid,
+                showSkeleton: showSkeleton,
+                wireframeOverlay: wireframeOverlay
+            }
+        }
+        return JSON.stringify(project, null, 2)
+    }
+
+    function markSaved(path) {
+        filePath = path || ""
+        dirty = false
+        sceneName = sceneNameForPath(filePath)
+        documentChanged()
+        notify(qsTr("已保存 %1").arg(sceneName), "success")
+    }
+
+    function loadScene(text, path) {
+        lastError = ""
+        var data
+        try {
+            data = JSON.parse(text)
+        } catch (error) {
+            lastError = qsTr("文件不是有效的 JSON：%1").arg(error)
+            return false
+        }
+        if (!data || data.format !== "mimic-scene" || data.version !== 1) {
+            lastError = qsTr("这不是有效的 Mimic 场景文件")
+            return false
+        }
+        var newObjects = []
+        var newBones = []
+        var mapBones = Object.create(null)
+        try {
+            var boneList = data.bones || []
+            for (var b = 0; b < boneList.length; ++b) {
+                var bd = boneList[b]
+                if (!bd.id || !bd.head || bd.head.length !== 3)
+                    throw new Error(qsTr("骨骼数据不完整"))
+                var quat = bd.quat
+                if (!quat || quat.length !== 4)
+                    quat = [1, 0, 0, 0]
+                var bone = {
+                    id: String(bd.id),
+                    name: String(bd.name || qsTr("骨骼")),
+                    parentId: bd.parentId ? String(bd.parentId) : "",
+                    head: [Number(bd.head[0]), Number(bd.head[1]), Number(bd.head[2])],
+                    quat: [Number(quat[0]), Number(quat[1]), Number(quat[2]), Number(quat[3])],
+                    length: bd.length === undefined ? 0.5 : Number(bd.length)
+                }
+                newBones.push(bone)
+                mapBones[bone.id] = bone
+            }
+            var objectList = data.objects || []
+            for (var i = 0; i < objectList.length; ++i) {
+                var od = objectList[i]
+                if (!od.id || !od.mesh)
+                    throw new Error(qsTr("对象数据不完整"))
+                var mesh = Mesh.fromSerialized(od.mesh)
+                if (!mesh)
+                    throw new Error(qsTr("对象“%1”的网格无效").arg(od.name || od.id))
+                var object = {
+                    id: String(od.id),
+                    name: String(od.name || qsTr("网格")),
+                    kind: String(od.kind || "custom"),
+                    visible: od.visible !== false,
+                    locked: od.locked === true,
+                    position: od.position && od.position.length === 3
+                              ? [Number(od.position[0]), Number(od.position[1]), Number(od.position[2])] : [0, 0, 0],
+                    rotation: od.rotation && od.rotation.length === 3
+                              ? [Number(od.rotation[0]), Number(od.rotation[1]), Number(od.rotation[2])] : [0, 0, 0],
+                    scale: od.scale && od.scale.length === 3
+                           ? [Number(od.scale[0]), Number(od.scale[1]), Number(od.scale[2])] : [1, 1, 1],
+                    material: cloneMaterial(od.material || {}),
+                    mesh: mesh,
+                    skin: Skin.fromSerialized(od.skin)
+                }
+                newObjects.push(object)
+            }
+        } catch (error) {
+            lastError = qsTr("无法加载场景：%1").arg(error)
+            return false
+        }
+
+        objects = newObjects
+        bones = newBones
+        _rebuildObjectMap()
+        _rebuildBoneMap()
+        _syncSerials()
+        _rebuildObjectModel()
+        _rebuildBoneModel()
+        undoStack = []
+        redoStack = []
+        transactionActive = false
+        selectedVertices = []
+        selectionMode = "object"
+        _setActiveBone("")
+        var savedSelection = data.selection && data.selection.objects
+        var clean = []
+        if (savedSelection) {
+            for (var s = 0; s < savedSelection.length; ++s) {
+                if (objectById[savedSelection[s]])
+                    clean.push(savedSelection[s])
+            }
+        }
+        selectedObjectIds = clean
+        _setActiveObject(data.selection && objectById[data.selection.active]
+                         ? data.selection.active
+                         : (clean.length ? clean[clean.length - 1] : ""))
+        if (data.selection && data.selection.bone)
+            _setActiveBone(data.selection.bone)
+        if (data.camera) {
+            var t = data.camera.target || [0, 1, 0]
+            cameraTarget = Qt.vector3d(Number(t[0]), Number(t[1]), Number(t[2]))
+            cameraYaw = Number(data.camera.yaw === undefined ? 33 : data.camera.yaw)
+            cameraPitch = Number(data.camera.pitch === undefined ? 17 : data.camera.pitch)
+            cameraDistance = Number(data.camera.distance === undefined ? 6.4 : data.camera.distance)
+            cameraFov = Number(data.camera.fov === undefined ? 38 : data.camera.fov)
+        }
+        if (data.render) {
+            backgroundColor = data.render.backgroundColor || "#15191F"
+            exposure = data.render.exposure === undefined ? 1.0 : data.render.exposure
+            keyLightIntensity = data.render.keyLightIntensity === undefined
+                                ? 1.25 : data.render.keyLightIntensity
+            shadows = data.render.shadows !== false
+            ambientOcclusion = data.render.ambientOcclusion !== false
+            shadingMode = data.render.shadingMode || "material"
+            showGrid = data.render.showGrid !== false
+            showSkeleton = data.render.showSkeleton !== false
+            wireframeOverlay = data.render.wireframeOverlay === true
+        }
+        sceneName = data.name || qsTr("未命名场景")
+        filePath = path || ""
+        dirty = false
+        dataRevision++
+        skeletonRevision++
+        _rebuildBoneVisuals()
+        _refreshInteraction()
+        selectionChanged()
+        sceneReloaded()
+        skeletonChanged()
+        historyChanged()
+        documentChanged()
+        return true
+    }
+
+    function _resetDocument(name) {
+        objects = []
+        bones = []
+        objectById = ({})
+        boneById = ({})
+        selectedObjectIds = []
+        selectedVertices = []
+        selectionMode = "object"
+        _setActiveObject("")
+        _setActiveBone("")
+        objectModel.clear()
+        boneModel.clear()
+        undoStack = []
+        redoStack = []
+        transactionActive = false
+        nextObjectSerial = 1
+        nextBoneSerial = 1
+        sceneName = name || qsTr("未命名场景")
+        filePath = ""
+        dirty = false
+        dataRevision++
+        skeletonRevision++
+        _rebuildBoneVisuals()
+        _refreshInteraction()
+        selectionChanged()
+        sceneReloaded()
+        skeletonChanged()
+        historyChanged()
+        documentChanged()
+    }
+
+    function newScene() {
+        _resetDocument(qsTr("未命名场景"))
+        cameraTarget = Qt.vector3d(0, 1, 0)
+        cameraYaw = 33
+        cameraPitch = 17
+        cameraDistance = 6
+        selectionMode = "object"
+    }
+
+    function loadDemo() {
+        _resetDocument(qsTr("宝箱怪 · 示例"))
+
+        var body = _createObject("roundedBox", {
+            name: qsTr("箱体"),
+            meshOptions: { width: 2.2, height: 1.12, depth: 1.5,
+                           radius: 0.095, segments: 5 },
+            position: [0, 0.56, 0],
+            material: Materials.fromPreset("walnut")
+        })
+        body.name = qsTr("箱体")
+        _appendObject(body)
+
+        var lid = _createObject("barrelLid", {
+            name: qsTr("箱盖"),
+            meshOptions: { width: 2.26, depth: 1.54, height: 0.72, segments: 22 },
+            position: [0, 1.12, -0.77],
+            material: Materials.fromPreset("darkWood")
+        })
+        lid.name = qsTr("箱盖")
+        _appendObject(lid)
+
+        var interior = _createObject("box", {
+            name: qsTr("内衬"),
+            meshOptions: { width: 1.98, height: 0.06, depth: 1.3 },
+            position: [0, 1.125, 0],
+            material: Materials.fromPreset("graphite")
+        })
+        interior.name = qsTr("内衬")
+        _appendObject(interior)
+
+        var eyes = _createObject("eyePair", {
+            name: qsTr("眼睛"),
+            meshOptions: { radius: 0.135, separation: 0.37, z: 0.0 },
+            position: [0, 1.31, 0.25],
+            material: Materials.fromPreset("mimicEye")
+        })
+        eyes.name = qsTr("眼睛")
+        _appendObject(eyes)
+
+        var pupils = _createObject("eyePair", {
+            name: qsTr("瞳孔"),
+            meshOptions: { radius: 0.05, separation: 0.37, z: 0.0 },
+            position: [0, 1.315, 0.374],
+            material: Materials.fromPreset("graphite")
+        })
+        pupils.name = qsTr("瞳孔")
+        _appendObject(pupils)
+
+        var teeth = _createObject("toothStrip", {
+            name: qsTr("牙齿"),
+            meshOptions: { width: 1.65, count: 9, toothHeight: 0.16, depth: 0.1 },
+            position: [0, 1.12, 0.5],
+            material: Materials.fromPreset("ivory")
+        })
+        teeth.name = qsTr("牙齿")
+        _appendObject(teeth)
+
+        var lock = _createObject("box", {
+            name: qsTr("锁扣"),
+            meshOptions: { width: 0.23, height: 0.3, depth: 0.075 },
+            position: [0, 0.74, 0.755],
+            material: Materials.fromPreset("brass")
+        })
+        lock.name = qsTr("锁扣")
+        _appendObject(lock)
+
+        var coin1 = _createObject("cylinder", {
+            name: qsTr("金币 · 一"),
+            meshOptions: { radius: 0.21, height: 0.055 },
+            position: [1.28, 0.0275, 0.48],
+            rotation: [0, 22, 0],
+            scale: [1, 1, 1],
+            material: Materials.fromPreset("gold")
+        })
+        coin1.name = qsTr("金币 · 一")
+        _appendObject(coin1)
+
+        var coin2 = _createObject("cylinder", {
+            name: qsTr("金币 · 二"),
+            meshOptions: { radius: 0.19, height: 0.05 },
+            position: [1.48, 0.025, 0.15],
+            rotation: [0, -16, 0],
+            material: Materials.fromPreset("gold")
+        })
+        coin2.name = qsTr("金币 · 二")
+        _appendObject(coin2)
+
+        var hinge = {
+            id: "bone-1",
+            name: qsTr("箱盖铰链"),
+            parentId: "",
+            head: [0, 1.12, -0.77],
+            quat: M.quatIdentity(),
+            length: 0.7
+        }
+        bones = [hinge]
+        nextBoneSerial = 2
+        _rebuildBoneMap()
+        _rebuildBoneModel()
+        var skin = Skin.bind(lid.mesh, bones, lid)
+        lid.skin = skin
+        _updateObjectRow(lid)
+        // Open the lid by posing the joint after bind; this makes the starter
+        // scene immediately demonstrate a live skin deformation.
+        hinge.quat = M.quatFromAxisAngle([1, 0, 0], -32)
+        _rebuildBoneVisuals()
+
+        selectedObjectIds = [body.id]
+        _setActiveObject(body.id)
+        _setActiveBone("")
+        selectionMode = "object"
+        cameraTarget = Qt.vector3d(0, 1.05, 0)
+        cameraYaw = 33
+        cameraPitch = 17
+        cameraDistance = 6.4
+        cameraFov = 38
+        backgroundColor = "#15191F"
+        exposure = 1.0
+        keyLightIntensity = 1.25
+        shadows = true
+        ambientOcclusion = true
+        showGrid = true
+        showSkeleton = false
+        wireframeOverlay = false
+        dirty = false
+        dataRevision++
+        skeletonRevision++
+        _refreshInteraction()
+        sceneReloaded()
+        skeletonChanged()
+        selectionChanged()
+        historyChanged()
+        documentChanged()
+    }
+
+    // -----------------------------------------------------------------
+    // Introspection helpers used by the inspector and MCP
+
+    function objectSummary(id, includeGeometry) {
+        var object = objectById[id]
+        if (!object)
+            return null
+        var result = {
+            id: object.id,
+            name: object.name,
+            kind: object.kind,
+            visible: object.visible !== false,
+            locked: object.locked === true,
+            transform: {
+                position: object.position.slice(),
+                rotation: object.rotation.slice(),
+                scale: object.scale.slice()
+            },
+            material: cloneMaterial(object.material),
+            stats: {
+                vertices: object.mesh.vertexCount,
+                uniqueVertices: object.mesh.uniqueToVertices.length,
+                triangles: object.mesh.triangleCount,
+                bones: object.skin && object.skin.enabled ? object.skin.boneIds.length : 0
+            },
+            skin: object.skin && object.skin.enabled
+                  ? { bound: true, bones: object.skin.boneIds.slice() }
+                  : { bound: false, bones: [] }
+        }
+        if (includeGeometry) {
+            result.geometry = {
+                weldedVertices: Array.prototype.slice.call(object.mesh.uniquePositions),
+                triangles: Array.prototype.slice.call(object.mesh.indices)
+            }
+        }
+        return result
+    }
+
+    function sceneSummary() {
+        var objectSummaries = []
+        for (var i = 0; i < objects.length; ++i)
+            objectSummaries.push(objectSummary(objects[i].id, false))
+        var boneSummaries = []
+        for (var b = 0; b < bones.length; ++b) {
+            boneSummaries.push({
+                id: bones[b].id,
+                name: bones[b].name,
+                parentId: bones[b].parentId,
+                head: bones[b].head.slice(),
+                rotation: M.eulerFromQuat(bones[b].quat)
+            })
+        }
+        return {
+            scene: sceneName,
+            path: filePath,
+            dirty: dirty,
+            objects: objectSummaries,
+            bones: boneSummaries,
+            selection: {
+                objects: selectedObjectIds.slice(),
+                activeObjectId: activeObjectId,
+                activeBoneId: activeBoneId,
+                mode: selectionMode,
+                vertices: selectedVertices.slice()
+            },
+            camera: {
+                target: [cameraTarget.x, cameraTarget.y, cameraTarget.z],
+                yaw: cameraYaw,
+                pitch: cameraPitch,
+                distance: cameraDistance,
+                fov: cameraFov
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Signals
+
+    signal objectAdded(string id)
+    signal objectRemoved(string id)
+    signal objectChanged(string id, string aspect)
+    signal sceneReloaded()
+    signal skeletonChanged()
+    signal selectionChanged()
+    signal historyChanged()
+    signal documentChanged()
+    signal toolChanged()
+    signal toastRequested(string text, string level)
+}

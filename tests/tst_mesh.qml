@@ -1,0 +1,95 @@
+import QtQuick
+import QtTest 6.0
+import "../qml/js/math3d.js" as M
+import "../qml/js/mesh.js" as Mesh
+import "../qml/js/skin.js" as Skin
+
+Item {
+    width: 320
+    height: 240
+
+    TestCase {
+        name: "MeshCore"
+        when: windowShown
+
+        function test_primitiveBounds() {
+            var kinds = ["box", "sphere", "cylinder", "cone", "torus", "plane", "roundedBox"]
+            for (var k = 0; k < kinds.length; ++k) {
+                var mesh = Mesh.create(kinds[k])
+                verify(mesh.vertexCount > 0, kinds[k] + " has vertices")
+                verify(mesh.triangleCount > 0, kinds[k] + " has triangles")
+                verify(mesh.bounds.max[0] >= mesh.bounds.min[0])
+                verify(mesh.indices.length === mesh.triangleCount * 3)
+                verify(mesh.vertices.length === mesh.vertexCount * 3)
+                for (var i = 0; i < mesh.normals.length; i += 3) {
+                    var n = Math.sqrt(mesh.normals[i] * mesh.normals[i]
+                                      + mesh.normals[i + 1] * mesh.normals[i + 1]
+                                      + mesh.normals[i + 2] * mesh.normals[i + 2])
+                    verify(Math.abs(n - 1.0) < 0.0001, kinds[k] + " normal is unit length")
+                }
+            }
+        }
+
+        function test_boxWeldingAndFeatureEdges() {
+            var mesh = Mesh.create("box")
+            compare(mesh.vertexCount, 24)
+            compare(mesh.uniqueToVertices.length, 8)
+            compare(mesh.edges.length / 2, 18)
+            compare(mesh.featureEdges.length / 2, 12)
+            fuzzyCompare(mesh.bounds.min[0], -0.5, 0.0001)
+            fuzzyCompare(mesh.bounds.max[2], 0.5, 0.0001)
+        }
+
+        function test_eulerRoundTrip() {
+            var samples = [[0, 0, 0], [20, -35, 12], [-40, 15, 70], [5, 80, -10]]
+            for (var i = 0; i < samples.length; ++i) {
+                var result = M.eulerFromQuat(M.quatFromEuler(samples[i]))
+                for (var a = 0; a < 3; ++a)
+                    fuzzyCompare(result[a], samples[i][a], 0.0001)
+            }
+        }
+
+        function test_quaternionRotation() {
+            var q = M.quatFromAxisAngle([0, 1, 0], 90)
+            var result = M.quatRotate(q, [1, 0, 0])
+            fuzzyCompare(result[0], 0, 0.0001)
+            fuzzyCompare(result[1], 0, 0.0001)
+            fuzzyCompare(result[2], -1, 0.0001)
+        }
+
+        function test_skinBinding() {
+            var mesh = Mesh.create("box")
+            var bones = [
+                { id: "a", parentId: "", head: [-0.5, 0, 0],
+                  quat: M.quatIdentity(), length: 1 },
+                { id: "b", parentId: "", head: [0.5, 0, 0],
+                  quat: M.quatIdentity(), length: 1 }
+            ]
+            var skin = Skin.bind(mesh, bones, {
+                position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1]
+            })
+            verify(skin !== null)
+            for (var v = 0; v < mesh.vertexCount; ++v) {
+                var sum = skin.weights[v * skin.maxInfluences]
+                          + skin.weights[v * skin.maxInfluences + 1]
+                fuzzyCompare(sum, 1.0, 0.0001)
+            }
+            var deformed = Skin.deform(mesh, skin, bones, {
+                position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1]
+            })
+            verify(deformed !== null)
+            for (var i = 0; i < mesh.vertices.length; i += 3) {
+                fuzzyCompare(deformed.positions[i], mesh.vertices[i], 0.0001)
+                fuzzyCompare(deformed.positions[i + 1], mesh.vertices[i + 1], 0.0001)
+                fuzzyCompare(deformed.positions[i + 2], mesh.vertices[i + 2], 0.0001)
+            }
+        }
+
+        function test_toothStrip() {
+            var mesh = Mesh.buildToothStrip(1.6, 8, 0.16, 0.1)
+            compare(mesh.vertexCount, 40)
+            compare(mesh.triangleCount, 32)
+            verify(mesh.bounds.max[1] > 0.1)
+        }
+    }
+}

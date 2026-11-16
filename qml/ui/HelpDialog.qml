@@ -1,0 +1,185 @@
+import QtQuick
+import QtQuick.Controls
+import "../js/theme.js" as Ui
+
+Popup {
+    id: root
+    property string mode: "shortcuts" // shortcuts | about
+    signal closeRequested()
+
+    parent: Overlay.overlay
+    x: parent ? Math.round((parent.width - width) / 2) : 0
+    y: parent ? Math.round((parent.height - height) / 2) : 0
+    width: 520
+    padding: 22
+    modal: true
+    dim: true
+    focus: true
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    background: Rectangle {
+        color: Ui.surfaceRaised
+        radius: 12
+        border.width: 1
+        border.color: Ui.borderStrong
+    }
+
+    contentItem: Column {
+        spacing: 14
+
+        Item {
+            width: parent.width
+            height: 34
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 9
+                BrandMark { visible: root.mode === "about"; width: 34; height: 34 }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.mode === "about" ? qsTr("关于 Mimic") : qsTr("操作与快捷键")
+                    color: Ui.text
+                    font.family: Ui.fontDisplay
+                    font.pixelSize: 18
+                    font.weight: 500
+                }
+            }
+            IconButton {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "close"
+                tooltip: qsTr("关闭")
+                buttonSize: 28
+                onClicked: root.closeRequested()
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Ui.borderSoft
+        }
+
+        // Shortcuts -----------------------------------------------------
+        Column {
+            visible: root.mode === "shortcuts"
+            width: parent.width
+            spacing: 13
+
+            Repeater {
+                model: [
+                    { title: qsTr("工具与选择"),
+                      rows: [
+                          { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
+                          { key: "1 / 2 / 3", label: qsTr("对象 / 顶点 / 骨骼模式") },
+                          { key: "F / A", label: qsTr("聚焦选中 / 显示全部") },
+                          { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") }
+                      ] },
+                    { title: qsTr("Maya 风格视口"),
+                      rows: [
+                          { key: "Alt + 左键拖拽", label: qsTr("环绕旋转") },
+                          { key: "Alt + 中键拖拽", label: qsTr("平移视口") },
+                          { key: "Alt + 右键拖拽", label: qsTr("推拉镜头") },
+                          { key: "滚轮", label: qsTr("缩放") }
+                      ] },
+                    { title: qsTr("编辑"),
+                      rows: [
+                          { key: "Ctrl + Z", label: qsTr("撤销") },
+                          { key: "Ctrl + Shift + Z", label: qsTr("重做") },
+                          { key: "Ctrl + D / Del", label: qsTr("复制 / 删除") },
+                          { key: "Ctrl + A / Esc", label: qsTr("全选 / 取消选择") }
+                      ] },
+                    { title: qsTr("文件"),
+                      rows: [
+                          { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
+                          { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") }
+                      ] }
+                ]
+                delegate: Column {
+                    width: parent.width
+                    spacing: 5
+                    Text {
+                        text: modelData.title
+                        color: Ui.textMuted
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 10
+                        font.letterSpacing: 0.6
+                        font.capitalization: Font.AllUppercase
+                    }
+                    Repeater {
+                        model: modelData.rows
+                        delegate: Item {
+                            width: parent.width
+                            height: 22
+                            Text {
+                                anchors.left: parent.left
+                                text: modelData.label
+                                color: Ui.textSecondary
+                                font.family: Ui.fontFamily
+                                font.pixelSize: 11
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                text: modelData.key
+                                color: Ui.accent
+                                font.family: Ui.monoFamily
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // About ---------------------------------------------------------
+        Column {
+            visible: root.mode === "about"
+            width: parent.width
+            spacing: 10
+
+            Item {
+                width: parent.width
+                height: 70
+                BrandMark { anchors.centerIn: parent; width: 64; height: 64 }
+            }
+            Text {
+                width: parent.width
+                text: qsTr("Mimic")
+                color: Ui.text
+                font.family: Ui.fontDisplay
+                font.pixelSize: 22
+                font.weight: 600
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Text {
+                width: parent.width
+                text: qsTr("简单、直觉的 3D 建模工具。项目名来自 JRPG 中常见的“宝箱怪”。")
+                color: Ui.textSecondary
+                font.family: Ui.fontFamily
+                font.pixelSize: 11
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                lineHeight: 1.45
+            }
+            Text {
+                width: parent.width
+                text: qsTr("Qt 6 · QML · Quick3D\n版本 v%1").arg(Qt.application.version)
+                color: Ui.textFaint
+                font.family: Ui.monoFamily
+                font.pixelSize: 9
+                horizontalAlignment: Text.AlignHCenter
+                lineHeight: 1.4
+            }
+        }
+
+        Item {
+            width: parent.width
+            height: 32
+            FlatButton {
+                anchors.right: parent.right
+                text: qsTr("关闭")
+                onClicked: root.closeRequested()
+            }
+        }
+    }
+
+}

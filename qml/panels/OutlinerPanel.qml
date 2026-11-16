@@ -1,0 +1,574 @@
+import QtQuick
+import QtQuick.Controls
+import "../ui"
+import "../js/theme.js" as Ui
+import "../js/mesh.js" as Mesh
+
+Item {
+    id: root
+    property var editor: null
+    property int tab: 0 // 0 = objects, 1 = skeleton
+    property var primitiveItems: {
+        var result = []
+        for (var i = 0; i < Mesh.PRIMITIVES.length; ++i) {
+            var p = Mesh.PRIMITIVES[i]
+            result.push({ id: p.kind, label: p.name, icon: p.icon })
+        }
+        return result
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Ui.surface
+        Rectangle {
+            width: 1
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            color: Ui.borderSoft
+        }
+    }
+
+    Column {
+        anchors.fill: parent
+        spacing: 0
+
+        Item {
+            width: parent.width
+            height: 43
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("大纲")
+                color: Ui.text
+                font.family: Ui.fontFamily
+                font.pixelSize: 12
+                font.weight: 500
+            }
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 48
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.editor ? (root.tab === 0 ? root.editor.objectCount
+                                                     : root.editor.boneCount) : 0
+                color: Ui.textFaint
+                font.family: Ui.monoFamily
+                font.pixelSize: 10
+            }
+            IconButton {
+                id: topAddButton
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "plus"
+                tooltip: root.tab === 0 ? qsTr("添加对象") : qsTr("添加关节")
+                buttonSize: 26
+                iconSize: 15
+                onClicked: {
+                    if (root.tab === 0)
+                        topAddMenu.open()
+                    else
+                        root.editor.addBone({})
+                }
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Ui.borderSoft
+        }
+
+        Row {
+            width: parent.width
+            height: 36
+            Item {
+                width: parent.width / 2
+                height: parent.height
+                Rectangle {
+                    anchors.fill: parent
+                    color: root.tab === 0 ? Ui.alpha(Ui.accent, 0.04) : "transparent"
+                }
+                Rectangle {
+                    visible: root.tab === 0
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    height: 2
+                    radius: 1
+                    color: Ui.accent
+                }
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Icon { name: "cube"; size: 13; color: root.tab === 0 ? Ui.accentBright : Ui.textMuted }
+                    Text {
+                        text: qsTr("场景")
+                        color: root.tab === 0 ? Ui.text : Ui.textMuted
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 11
+                        font.weight: root.tab === 0 ? 500 : 400
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.tab = 0
+                }
+            }
+            Item {
+                width: parent.width / 2
+                height: parent.height
+                Rectangle {
+                    anchors.fill: parent
+                    color: root.tab === 1 ? Ui.alpha(Ui.accent, 0.04) : "transparent"
+                }
+                Rectangle {
+                    visible: root.tab === 1
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    height: 2
+                    radius: 1
+                    color: Ui.accent
+                }
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Icon { name: "bone"; size: 13; color: root.tab === 1 ? Ui.accentBright : Ui.textMuted }
+                    Text {
+                        text: qsTr("骨架")
+                        color: root.tab === 1 ? Ui.text : Ui.textMuted
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 11
+                        font.weight: root.tab === 1 ? 500 : 400
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.tab = 1
+                }
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Ui.borderSoft
+        }
+
+        // -------------------------------------------------------------
+        // Object list
+
+        Item {
+            width: parent.width
+            height: parent.height - 43 - 1 - 36 - 1 - 48
+            visible: root.tab === 0
+
+            ListView {
+                id: objectView
+                anchors.fill: parent
+                clip: true
+                model: root.editor ? root.editor.objectList : null
+                spacing: 1
+                topMargin: 6
+                bottomMargin: 6
+                boundsBehavior: Flickable.StopAtBounds
+
+                delegate: Item {
+                    id: objectRow
+                    required property string objectId
+                    required property string name
+                    required property string icon
+                    required property bool isVisible
+                    required property bool locked
+                    required property bool hasSkin
+                    required property string swatch
+
+                    width: objectView.width
+                    height: 34
+                    property bool selected: root.editor && root.editor.isObjectSelected(objectId)
+                    property bool active: root.editor && root.editor.activeObjectId === objectId
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: objectRow.active ? Ui.alpha(Ui.accent, 0.09)
+                               : objectRow.selected ? Ui.alpha(Ui.accent, 0.055)
+                               : rowHover.hovered ? Ui.surfaceHover : "transparent"
+                    }
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: objectRow.active ? 2 : 0
+                        color: Ui.accent
+                    }
+
+                    MouseArea {
+                        id: rowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: function(mouse) {
+                            root.editor.selectObject(objectRow.objectId,
+                                                     (mouse.modifiers & Qt.ShiftModifier) !== 0,
+                                                     (mouse.modifiers & Qt.ControlModifier) !== 0)
+                        }
+                    }
+                    HoverHandler { id: rowHover }
+
+                    Rectangle {
+                        x: 13
+                        width: 18
+                        height: 18
+                        radius: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Ui.bgSoft
+                        Icon {
+                            anchors.centerIn: parent
+                            name: objectRow.icon
+                            size: 12
+                            color: objectRow.active ? Ui.accentBright : Ui.textMuted
+                        }
+                    }
+                    Rectangle {
+                        x: 37
+                        width: 5
+                        height: 5
+                        radius: 2.5
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: objectRow.swatch
+                        border.width: 1
+                        border.color: Ui.alpha("#FFFFFF", 0.18)
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 48
+                        anchors.right: iconsRow.left
+                        anchors.rightMargin: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: objectRow.name
+                        color: objectRow.isVisible ? (objectRow.active ? Ui.text : Ui.textSecondary)
+                                                 : Ui.textFaint
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+
+                    Row {
+                        id: iconsRow
+                        anchors.right: parent.right
+                        anchors.rightMargin: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+
+                        Icon {
+                            visible: objectRow.hasSkin
+                            name: "bone"
+                            size: 12
+                            color: Ui.accent
+                            opacity: 0.8
+                        }
+                        Icon {
+                            visible: objectRow.locked
+                            name: "lock"
+                            size: 11
+                            color: Ui.textFaint
+                        }
+                        Icon {
+                            visible: !objectRow.isVisible || rowHover.hovered
+                            name: objectRow.isVisible ? "eye" : "eyeOff"
+                            size: 13
+                            color: objectRow.isVisible ? Ui.textMuted : Ui.textFaint
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -5
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.editor.setObjectVisible(objectRow.objectId,
+                                                                       !objectRow.isVisible)
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: objectView.contentHeight > objectView.height + 4
+                    anchors.right: parent.right
+                    anchors.rightMargin: 3
+                    y: objectView.visibleArea.yPosition * objectView.height
+                    width: 3
+                    height: Math.max(26, objectView.visibleArea.heightRatio * objectView.height)
+                    radius: 1.5
+                    color: Ui.alpha(Ui.text, 0.13)
+                }
+            }
+
+            Column {
+                visible: root.editor && root.editor.objectCount === 0
+                anchors.centerIn: parent
+                width: parent.width - 36
+                spacing: 8
+                Icon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    name: "layer"
+                    size: 24
+                    color: Ui.textFaint
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("场景中还没有对象")
+                    color: Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 11
+                }
+                FlatButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("添加立方体")
+                    icon: "plus"
+                    compact: true
+                    onClicked: root.editor.addPrimitive("box")
+                }
+            }
+        }
+
+        // -------------------------------------------------------------
+        // Skeleton list
+
+        Item {
+            width: parent.width
+            height: parent.height - 43 - 1 - 36 - 1
+            visible: root.tab === 1
+
+            ListView {
+                id: boneView
+                anchors.fill: parent
+                clip: true
+                model: root.editor ? root.editor.boneList : null
+                spacing: 1
+                topMargin: 6
+                bottomMargin: 52
+                boundsBehavior: Flickable.StopAtBounds
+
+                delegate: Item {
+                    id: boneRow
+                    required property string boneId
+                    required property string name
+                    required property int depth
+                    width: boneView.width
+                    height: 32
+                    property bool active: root.editor && root.editor.activeBoneId === boneId
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: boneRow.active ? Ui.alpha(Ui.accent, 0.09)
+                               : boneHover.hovered ? Ui.surfaceHover : "transparent"
+                    }
+                    Rectangle {
+                        visible: boneRow.active
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: 2
+                        color: Ui.accent
+                    }
+                    Item {
+                        x: 12 + boneRow.depth * 14
+                        width: 18
+                        height: 18
+                        anchors.verticalCenter: parent.verticalCenter
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "joint"
+                            size: 13
+                            color: boneRow.active ? Ui.accentBright : Ui.textMuted
+                        }
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 35 + boneRow.depth * 14
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: boneRow.name
+                        color: boneRow.active ? Ui.text : Ui.textSecondary
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+                    MouseArea {
+                        id: boneHit
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.editor.selectBone(boneRow.boneId)
+                    }
+                    HoverHandler { id: boneHover }
+                }
+            }
+
+            Column {
+                visible: root.editor && root.editor.boneCount === 0
+                anchors.centerIn: parent
+                width: parent.width - 36
+                spacing: 8
+                Icon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    name: "bone"
+                    size: 24
+                    color: Ui.textFaint
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("还没有骨架。添加第一个关节，\n然后用 Gizmo 摆出骨架。")
+                    color: Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+                FlatButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("添加关节")
+                    icon: "plus"
+                    compact: true
+                    onClicked: root.editor.addBone({})
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 46
+                color: Ui.surface
+                Rectangle {
+                    anchors.top: parent.top
+                    width: parent.width
+                    height: 1
+                    color: Ui.borderSoft
+                }
+                Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 6
+                    FlatButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("绑定蒙皮")
+                        icon: "bone"
+                        compact: true
+                        accent: false
+                        enabled: root.editor && root.editor.boneCount > 0
+                                 && root.editor.selectedObjectIds.length > 0
+                        onClicked: root.editor.bindSkin()
+                    }
+                    Item { width: 1; height: 1 }
+                    IconButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "plus"
+                        tooltip: qsTr("添加关节")
+                        buttonSize: 27
+                        iconSize: 15
+                        onClicked: root.editor.addBone({})
+                    }
+                    IconButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "trash"
+                        tooltip: qsTr("删除选中关节")
+                        buttonSize: 27
+                        iconSize: 15
+                        enabled: root.editor && root.editor.activeBoneId !== ""
+                        onClicked: root.editor.deleteBone(root.editor.activeBoneId)
+                    }
+                }
+            }
+        }
+
+        // -------------------------------------------------------------
+        // Object footer
+
+        Item {
+            width: parent.width
+            height: visible ? 48 : 0
+            visible: root.tab === 0
+            Rectangle {
+                anchors.top: parent.top
+                width: parent.width
+                height: 1
+                color: Ui.borderSoft
+            }
+            Row {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 4
+                FlatButton {
+                    id: addButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("添加对象")
+                    icon: "plus"
+                    compact: true
+                    onClicked: addMenu.open()
+                }
+                Item { width: 1; height: 1 }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "duplicate"
+                    tooltip: qsTr("复制 (Ctrl+D)")
+                    buttonSize: 27
+                    iconSize: 15
+                    enabled: root.editor && root.editor.selectedObjectIds.length > 0
+                    onClicked: root.editor.duplicateSelectedObjects()
+                }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "trash"
+                    tooltip: qsTr("删除 (Del)")
+                    buttonSize: 27
+                    iconSize: 15
+                    enabled: root.editor && root.editor.selectedObjectIds.length > 0
+                    onClicked: root.editor.deleteSelectedObjects()
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: root.editor
+        enabled: root.editor !== null
+        function onSelectionModeChanged() {
+            if (root.editor.selectionMode === "bone")
+                root.tab = 1
+            else if (root.tab === 1)
+                root.tab = 0
+        }
+    }
+
+    MenuPopup {
+        id: topAddMenu
+        target: topAddButton
+        header: qsTr("添加网格")
+        menuWidth: 210
+        items: root.primitiveItems
+        onTriggered: function(id) {
+            root.editor.addPrimitive(id)
+        }
+    }
+
+    MenuPopup {
+        id: addMenu
+        target: addButton
+        dropUp: true
+        header: qsTr("添加网格")
+        menuWidth: 210
+        items: root.primitiveItems
+        onTriggered: function(id) {
+            root.editor.addPrimitive(id)
+        }
+    }
+}

@@ -1,0 +1,441 @@
+import QtQuick
+import QtQuick.Controls
+import "../ui"
+import "../js/theme.js" as Ui
+
+Item {
+    id: root
+    property var editor: null
+    property var mcp: null
+    property int mcpPort: 6712
+    signal newSceneRequested()
+    signal openRequested()
+    signal saveRequested()
+    signal saveAsRequested()
+    signal exampleRequested()
+    signal quitRequested()
+    signal shortcutsRequested()
+    signal aboutRequested()
+
+    Rectangle {
+        anchors.fill: parent
+        color: Ui.surface
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: Ui.borderSoft
+        }
+    }
+
+    Row {
+        anchors.left: parent.left
+        anchors.leftMargin: 14
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+
+        BrandMark { width: 27; height: 27; anchors.verticalCenter: parent.verticalCenter }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Mimic"
+            color: Ui.text
+            font.family: Ui.fontDisplay
+            font.pixelSize: 16
+            font.weight: 600
+            font.letterSpacing: 0.1
+        }
+
+        Item { width: 5; height: 20 }
+
+        FlatButton {
+            id: fileButton
+            text: qsTr("文件")
+            compact: true
+            baseColor: Ui.textSecondary
+            onClicked: fileMenu.open()
+        }
+        FlatButton {
+            id: editButton
+            text: qsTr("编辑")
+            compact: true
+            baseColor: Ui.textSecondary
+            onClicked: editMenu.open()
+        }
+        FlatButton {
+            id: helpButton
+            text: qsTr("帮助")
+            compact: true
+            baseColor: Ui.textSecondary
+            onClicked: helpMenu.open()
+        }
+
+        Item { width: 5; height: 1 }
+
+        IconButton {
+            icon: "undo"
+            tooltip: editor && editor.undoLabel !== ""
+                     ? qsTr("撤销 %1").arg(editor.undoLabel) : qsTr("撤销")
+            enabled: editor ? editor.undoStack.length > 0 : false
+            buttonSize: 28
+            onClicked: editor.undo()
+        }
+        IconButton {
+            icon: "redo"
+            tooltip: editor && editor.redoLabel !== ""
+                     ? qsTr("重做 %1").arg(editor.redoLabel) : qsTr("重做")
+            enabled: editor ? editor.redoStack.length > 0 : false
+            buttonSize: 28
+            onClicked: editor.redo()
+        }
+    }
+
+    Row {
+        anchors.centerIn: parent
+        spacing: 7
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.editor ? root.editor.sceneName : ""
+            color: Ui.textSecondary
+            font.family: Ui.fontFamily
+            font.pixelSize: 12
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, 280)
+        }
+        Rectangle {
+            width: 5
+            height: 5
+            radius: 2.5
+            anchors.verticalCenter: parent.verticalCenter
+            color: Ui.accent
+            opacity: root.editor && root.editor.dirty ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+        }
+    }
+
+    Row {
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 10
+
+        Rectangle {
+            height: 27
+            width: mcpRow.implicitWidth + 18
+            radius: 7
+            color: mcpMouse.containsMouse ? Ui.surfaceHover : Ui.bgSoft
+            border.width: 1
+            border.color: root.mcp && root.mcp.errorString !== "" ? Ui.alpha(Ui.danger, 0.45)
+                          : root.mcp && root.mcp.running ? Ui.alpha(Ui.success, 0.32)
+                          : Ui.borderSoft
+            Row {
+                id: mcpRow
+                anchors.centerIn: parent
+                spacing: 6
+                Rectangle {
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: root.mcp && root.mcp.errorString !== "" ? Ui.danger
+                           : root.mcp && root.mcp.running ? Ui.success : Ui.textFaint
+                }
+                Text {
+                    text: root.mcp && root.mcp.running
+                          ? "MCP :" + root.mcp.port : "MCP " + qsTr("关闭")
+                    color: Ui.textSecondary
+                    font.family: Ui.monoFamily
+                    font.pixelSize: 10
+                }
+            }
+            MouseArea {
+                id: mcpMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mcpPopup.open()
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: 18
+            color: Ui.borderSoft
+        }
+
+        Rectangle {
+            height: 26
+            width: languageRow.implicitWidth + 14
+            radius: 6
+            color: Ui.bgSoft
+            Row {
+                id: languageRow
+                anchors.centerIn: parent
+                spacing: 5
+                Text {
+                    text: "文"
+                    color: Ui.accent
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 10
+                    font.weight: 600
+                }
+                Text {
+                    text: qsTr("简体中文")
+                    color: Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 10
+                }
+            }
+        }
+
+        IconButton {
+            icon: "help"
+            tooltip: qsTr("快捷键")
+            buttonSize: 28
+            onClicked: root.shortcutsRequested()
+        }
+    }
+
+    MenuPopup {
+        id: fileMenu
+        target: fileButton
+        header: qsTr("文件")
+        items: [
+            { id: "new", label: qsTr("新建场景"), icon: "newFile", shortcut: "Ctrl+N" },
+            { id: "open", label: qsTr("打开场景…"), icon: "folder", shortcut: "Ctrl+O" },
+            { separator: true },
+            { id: "save", label: qsTr("保存"), icon: "save", shortcut: "Ctrl+S" },
+            { id: "saveAs", label: qsTr("另存为…"), shortcut: "Ctrl+Shift+S" },
+            { separator: true },
+            { id: "example", label: qsTr("加载示例场景"), icon: "spark" },
+            { separator: true },
+            { id: "quit", label: qsTr("退出 Mimic"), shortcut: "Ctrl+Q" }
+        ]
+        onTriggered: function(id) {
+            if (id === "new") root.newSceneRequested()
+            else if (id === "open") root.openRequested()
+            else if (id === "save") root.saveRequested()
+            else if (id === "saveAs") root.saveAsRequested()
+            else if (id === "example") root.exampleRequested()
+            else if (id === "quit") root.quitRequested()
+        }
+    }
+
+    MenuPopup {
+        id: editMenu
+        target: editButton
+        header: qsTr("编辑")
+        menuWidth: 230
+        items: [
+            { id: "undo", label: root.editor && root.editor.undoLabel
+                                 ? qsTr("撤销 %1").arg(root.editor.undoLabel) : qsTr("撤销"),
+              icon: "undo", shortcut: "Ctrl+Z", enabled: root.editor ? root.editor.undoStack.length > 0 : false },
+            { id: "redo", label: root.editor && root.editor.redoLabel
+                                 ? qsTr("重做 %1").arg(root.editor.redoLabel) : qsTr("重做"),
+              icon: "redo", shortcut: "Ctrl+Shift+Z", enabled: root.editor ? root.editor.redoStack.length > 0 : false },
+            { separator: true },
+            { id: "duplicate", label: qsTr("复制对象"), icon: "duplicate", shortcut: "Ctrl+D" },
+            { id: "delete", label: qsTr("删除"), icon: "trash", shortcut: "Del" },
+            { separator: true },
+            { id: "selectAll", label: qsTr("全选"), shortcut: "Ctrl+A" },
+            { id: "deselect", label: qsTr("取消选择"), shortcut: "Esc" }
+        ]
+        onTriggered: function(id) {
+            if (!root.editor)
+                return
+            if (id === "undo") root.editor.undo()
+            else if (id === "redo") root.editor.redo()
+            else if (id === "duplicate") root.editor.duplicateSelectedObjects()
+            else if (id === "delete") {
+                if (root.editor.selectionMode === "bone")
+                    root.editor.deleteBone(root.editor.activeBoneId)
+                else
+                    root.editor.deleteSelectedObjects()
+            } else if (id === "selectAll") {
+                if (root.editor.selectionMode === "vertex")
+                    root.editor.selectAllVertices()
+                else if (root.editor.selectionMode === "object")
+                    root.editor.selectAllObjects()
+            } else if (id === "deselect") {
+                if (root.editor.selectionMode === "vertex")
+                    root.editor.clearVertexSelection()
+                else
+                    root.editor.clearSelection()
+            }
+        }
+    }
+
+    MenuPopup {
+        id: helpMenu
+        target: helpButton
+        header: qsTr("帮助")
+        items: [
+            { id: "shortcuts", label: qsTr("快捷键与鼠标"), icon: "help" },
+            { id: "mcp", label: qsTr("MCP 接入信息"), icon: "plug" },
+            { separator: true },
+            { id: "about", label: qsTr("关于 Mimic"), icon: "info" }
+        ]
+        onTriggered: function(id) {
+            if (id === "shortcuts") root.shortcutsRequested()
+            else if (id === "about") root.aboutRequested()
+            else if (id === "mcp") mcpPopup.open()
+        }
+    }
+
+    Popup {
+        id: mcpPopup
+        parent: mcpMouse
+        x: -width + mcpMouse.width
+        y: mcpMouse.height + 8
+        width: 360
+        padding: 16
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle {
+            color: Ui.surfaceRaised
+            radius: 9
+            border.width: 1
+            border.color: Ui.borderStrong
+        }
+
+        contentItem: Column {
+            spacing: 11
+
+            Item {
+                width: parent.width
+                height: 22
+                Row {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    Icon {
+                        name: "plug"
+                        size: 16
+                        color: root.mcp && root.mcp.running ? Ui.success : Ui.textMuted
+                    }
+                    Text {
+                        text: qsTr("MCP 服务")
+                        color: Ui.text
+                        font.family: Ui.fontDisplay
+                        font.pixelSize: 14
+                        font.weight: 500
+                    }
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.mcp && root.mcp.running ? qsTr("运行中") : qsTr("已停止")
+                    color: root.mcp && root.mcp.running ? Ui.success : Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 10
+                }
+            }
+
+            Text {
+                width: parent.width
+                text: qsTr("将下面的地址添加到支持 Streamable HTTP 的 MCP 客户端。仅监听本机回环地址。")
+                color: Ui.textSecondary
+                font.family: Ui.fontFamily
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                lineHeight: 1.4
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 32
+                radius: 5
+                color: Ui.bgSoft
+                border.width: 1
+                border.color: Ui.borderSoft
+                TextEdit {
+                    id: endpointText
+                    anchors.fill: parent
+                    anchors.leftMargin: 9
+                    anchors.rightMargin: 35
+                    anchors.topMargin: 8
+                    text: root.mcp ? root.mcp.endpoint : ""
+                    readOnly: true
+                    selectByMouse: true
+                    color: Ui.accentBright
+                    selectionColor: Ui.alpha(Ui.accent, 0.4)
+                    font.family: Ui.monoFamily
+                    font.pixelSize: 10
+                    clip: true
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "duplicate"
+                    tooltip: qsTr("复制地址")
+                    buttonSize: 26
+                    iconSize: 13
+                    onClicked: {
+                        endpointText.selectAll()
+                        endpointText.copy()
+                        if (root.editor)
+                            root.editor.notify(qsTr("MCP 地址已复制"), "success")
+                    }
+                }
+            }
+
+            Item {
+                width: parent.width
+                height: 28
+                Text {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("%1 个工具").arg(root.mcp ? root.mcp.toolDefinitions.length : 0)
+                    color: Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 10
+                }
+                FlatButton {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    compact: true
+                    text: root.mcp && root.mcp.running ? qsTr("停止服务") : qsTr("启动服务")
+                    onClicked: {
+                        if (!root.mcp)
+                            return
+                        if (root.mcp.running) {
+                            root.mcp.stop()
+                            if (root.editor)
+                                root.editor.notify(qsTr("MCP 服务已停止"), "info")
+                        } else {
+                            if (root.mcp.start(root.mcpPort)) {
+                                if (root.editor)
+                                    root.editor.notify(qsTr("MCP 服务已启动：%1")
+                                                       .arg(root.mcp.endpoint), "success")
+                            } else if (root.editor) {
+                                root.editor.notify(root.mcp.errorString, "error")
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: root.mcp && root.mcp.errorString !== ""
+                width: parent.width
+                height: errorLabel.implicitHeight + 14
+                radius: 5
+                color: Ui.alpha(Ui.danger, 0.1)
+                border.width: 1
+                border.color: Ui.alpha(Ui.danger, 0.3)
+                Text {
+                    id: errorLabel
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    text: root.mcp ? root.mcp.errorString : ""
+                    color: Ui.danger
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+    }
+}

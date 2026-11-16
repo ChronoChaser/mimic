@@ -1,0 +1,457 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Window
+import QtQuick.Layouts
+import QtQuick.Dialogs
+import Mimic.Core 1.0
+import "ui"
+import "panels"
+import "viewport"
+import "js/theme.js" as Ui
+import "js/mcptools.js" as McpTools
+
+ApplicationWindow {
+    id: window
+    visible: true
+    width: Math.min(1440, Screen.desktopAvailableWidth - 60)
+    height: Math.min(900, Screen.desktopAvailableHeight - 90)
+    minimumWidth: 1180
+    minimumHeight: 720
+    color: Ui.bg
+    font.family: Ui.fontFamily
+    title: "Mimic — " + editor.sceneName + (editor.dirty ? " •" : "")
+
+    property bool textEntryActive: false
+    property bool forceClose: false
+    property string pendingAction: ""
+    property int startupMcpPort: MIMIC_MCP_PORT
+    property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
+                                      && !unsavedDialog.opened
+
+    Editor {
+        id: editor
+    }
+
+    McpServer {
+        id: mcp
+        toolDefinitions: []
+    }
+
+    FileIo {
+        id: fileIo
+    }
+
+    FileDialog {
+        id: openDialog
+        title: qsTr("打开 Mimic 场景")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [
+            qsTr("Mimic 场景 (*.mimic)"),
+            qsTr("JSON 文件 (*.json)"),
+            qsTr("所有文件 (*)")
+        ]
+        onAccepted: {
+            var text = fileIo.readText(selectedFile)
+            if (fileIo.lastError !== "") {
+                editor.notify(fileIo.lastError, "error")
+                return
+            }
+            if (editor.loadScene(text, fileIo.toLocalPath(selectedFile))) {
+                outliner.tab = 0
+                inspector.tab = 0
+                editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(selectedFile)), "success")
+            } else {
+                editor.notify(editor.lastError, "error")
+            }
+        }
+        onRejected: window.pendingAction = ""
+    }
+
+    FileDialog {
+        id: saveDialog
+        title: qsTr("保存 Mimic 场景")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "mimic"
+        nameFilters: [
+            qsTr("Mimic 场景 (*.mimic)"),
+            qsTr("JSON 文件 (*.json)"),
+            qsTr("所有文件 (*)")
+        ]
+        onAccepted: {
+            var path = fileIo.toLocalPath(selectedFile)
+            if (window.saveToPath(path)) {
+                if (window.pendingAction !== "") {
+                    var action = window.pendingAction
+                    window.pendingAction = ""
+                    window.executeAction(action)
+                }
+            } else {
+                window.pendingAction = ""
+            }
+        }
+        onRejected: window.pendingAction = ""
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        TopBar {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 50
+            editor: editor
+            mcp: mcp
+            mcpPort: window.startupMcpPort > 0 ? window.startupMcpPort : 6712
+            onNewSceneRequested: window.requestAction("new")
+            onOpenRequested: window.requestAction("open")
+            onSaveRequested: window.saveCurrent()
+            onSaveAsRequested: window.openSaveDialog()
+            onExampleRequested: window.requestAction("example")
+            onQuitRequested: window.requestAction("quit")
+            onShortcutsRequested: window.showHelp("shortcuts")
+            onAboutRequested: window.showHelp("about")
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            ToolRail {
+                Layout.preferredWidth: 52
+                Layout.fillHeight: true
+                editor: editor
+                onShortcutsRequested: window.showHelp("shortcuts")
+            }
+
+            OutlinerPanel {
+                id: outliner
+                Layout.preferredWidth: 246
+                Layout.fillHeight: true
+                editor: editor
+            }
+
+            Viewport {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                editor: editor
+            }
+
+            InspectorPanel {
+                id: inspector
+                Layout.preferredWidth: 306
+                Layout.fillHeight: true
+                editor: editor
+            }
+        }
+
+        StatusBar {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 27
+            editor: editor
+        }
+    }
+
+    Toast {
+        id: toast
+        z: 1200
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 64
+    }
+
+    HelpDialog {
+        id: helpDialog
+        onCloseRequested: close()
+    }
+
+    ConfirmDialog {
+        id: unsavedDialog
+        title: qsTr("保存更改？")
+        message: qsTr("“%1”有尚未保存的更改。").arg(editor.sceneName)
+        acceptText: qsTr("保存并继续")
+        rejectText: qsTr("取消")
+        alternateText: qsTr("不保存")
+        showReject: true
+        showAlternate: true
+        onAccepted: window.saveBeforePendingAction()
+        onAlternated: window.discardAndContinue()
+        onRejected: window.pendingAction = ""
+    }
+
+    Connections {
+        target: editor
+        function onToastRequested(text, level) {
+            toast.show(text, level)
+        }
+    }
+
+    Connections {
+        target: mcp
+        function onToolCallRequested(callId, toolName, args) {
+            var result
+            try {
+                result = McpTools.call(editor, toolName, args)
+            } catch (error) {
+                result = {
+                    content: [{ type: "text", text: String(error) }],
+                    structuredContent: { error: String(error) },
+                    isError: true
+                }
+            }
+            mcp.replyToolCall(callId, result)
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+N"
+        enabled: window.shortcutsEnabled
+        onActivated: window.requestAction("new")
+    }
+    Shortcut {
+        sequence: "Ctrl+O"
+        enabled: window.shortcutsEnabled
+        onActivated: window.requestAction("open")
+    }
+    Shortcut {
+        sequence: "Ctrl+S"
+        enabled: window.shortcutsEnabled
+        onActivated: window.saveCurrent()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+S"
+        enabled: window.shortcutsEnabled
+        onActivated: window.openSaveDialog()
+    }
+    Shortcut {
+        sequence: "Ctrl+Q"
+        enabled: window.shortcutsEnabled
+        onActivated: window.requestAction("quit")
+    }
+    Shortcut {
+        sequence: "Ctrl+Z"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.undo()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Z"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.redo()
+    }
+    Shortcut {
+        sequence: "Ctrl+Y"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.redo()
+    }
+    Shortcut {
+        sequence: "Ctrl+D"
+        enabled: window.shortcutsEnabled
+        onActivated: window.duplicateSelection()
+    }
+    Shortcut {
+        sequence: "Ctrl+A"
+        enabled: window.shortcutsEnabled
+        onActivated: window.selectAllAction()
+    }
+    Shortcut {
+        sequence: "Delete"
+        enabled: window.shortcutsEnabled
+        onActivated: window.deleteSelection()
+    }
+    Shortcut {
+        sequence: "Backspace"
+        enabled: window.shortcutsEnabled
+        onActivated: window.deleteSelection()
+    }
+    Shortcut {
+        sequence: "Q"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setTransformTool("select")
+    }
+    Shortcut {
+        sequence: "W"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setTransformTool("move")
+    }
+    Shortcut {
+        sequence: "E"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setTransformTool("rotate")
+    }
+    Shortcut {
+        sequence: "R"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setTransformTool("scale")
+    }
+    Shortcut {
+        sequence: "1"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setSelectionMode("object")
+    }
+    Shortcut {
+        sequence: "2"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setSelectionMode("vertex")
+    }
+    Shortcut {
+        sequence: "3"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.setSelectionMode("bone")
+    }
+    Shortcut {
+        sequence: "F"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.frameSelection()
+    }
+    Shortcut {
+        sequence: "A"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.frameAll()
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: window.shortcutsEnabled
+        onActivated: window.escapeAction()
+    }
+
+    Component.onCompleted: {
+        editor.loadDemo()
+        mcp.toolDefinitions = McpTools.definitions()
+        if (startupMcpPort > 0) {
+            if (!mcp.start(startupMcpPort))
+                editor.notify(mcp.errorString, "error")
+        }
+    }
+
+    onClosing: function(close) {
+        if (forceClose) {
+            mcp.stop()
+            return
+        }
+        if (editor.dirty) {
+            close.accepted = false
+            requestAction("quit")
+        } else {
+            mcp.stop()
+        }
+    }
+
+    function requestAction(action) {
+        if (editor.dirty) {
+            pendingAction = action
+            unsavedDialog.openWith({
+                title: qsTr("保存更改？"),
+                message: qsTr("“%1”有尚未保存的更改。").arg(editor.sceneName),
+                acceptText: qsTr("保存并继续"),
+                rejectText: qsTr("取消"),
+                alternateText: qsTr("不保存"),
+                showReject: true,
+                showAlternate: true
+            })
+        } else {
+            executeAction(action)
+        }
+    }
+
+    function executeAction(action) {
+        pendingAction = ""
+        if (action === "new") {
+            editor.newScene()
+            outliner.tab = 0
+            inspector.tab = 0
+            editor.notify(qsTr("已新建空白场景"), "info")
+        } else if (action === "open") {
+            openDialog.open()
+        } else if (action === "example") {
+            editor.loadDemo()
+            outliner.tab = 0
+            inspector.tab = 0
+            editor.notify(qsTr("已加载宝箱怪示例场景"), "info")
+        } else if (action === "quit") {
+            forceClose = true
+            mcp.stop()
+            window.close()
+        }
+    }
+
+    function saveBeforePendingAction() {
+        if (editor.filePath !== "") {
+            if (saveToPath(editor.filePath))
+                discardAndContinue()
+            else
+                pendingAction = ""
+        } else {
+            openSaveDialog()
+        }
+    }
+
+    function discardAndContinue() {
+        var action = pendingAction
+        pendingAction = ""
+        executeAction(action)
+    }
+
+    function openSaveDialog() {
+        if (editor.filePath !== "") {
+            saveDialog.currentFile = fileIo.fromLocalPath(editor.filePath)
+        }
+        saveDialog.open()
+    }
+
+    function saveCurrent() {
+        pendingAction = ""
+        if (editor.filePath !== "")
+            saveToPath(editor.filePath)
+        else
+            openSaveDialog()
+    }
+
+    function saveToPath(path) {
+        var text = editor.serializeScene(editor.sceneNameForPath(path))
+        if (!fileIo.writeText(fileIo.fromLocalPath(path), text)) {
+            editor.notify(fileIo.lastError, "error")
+            return false
+        }
+        editor.markSaved(path)
+        return true
+    }
+
+    function showHelp(mode) {
+        helpDialog.mode = mode
+        helpDialog.open()
+    }
+
+    function duplicateSelection() {
+        if (editor.selectionMode === "object")
+            editor.duplicateSelectedObjects()
+        else
+            editor.notify(qsTr("切换到对象模式后才能复制对象"), "info")
+    }
+
+    function deleteSelection() {
+        if (editor.selectionMode === "bone") {
+            if (editor.activeBoneId !== "")
+                editor.deleteBone(editor.activeBoneId)
+        } else if (editor.selectionMode === "vertex") {
+            editor.notify(qsTr("目前通过 Gizmo 或数值编辑顶点；拓扑删除尚未提供"), "info")
+        } else {
+            editor.deleteSelectedObjects()
+        }
+    }
+
+    function selectAllAction() {
+        if (editor.selectionMode === "object")
+            editor.selectAllObjects()
+        else if (editor.selectionMode === "vertex")
+            editor.selectAllVertices()
+    }
+
+    function escapeAction() {
+        if (editor.selectionMode === "vertex")
+            editor.clearVertexSelection()
+        else if (editor.selectionMode === "bone")
+            editor.selectBone("")
+        else
+            editor.clearSelection()
+    }
+}

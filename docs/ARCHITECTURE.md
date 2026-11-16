@@ -1,0 +1,300 @@
+# Mimic 架构与数据模型
+
+> 本文档描述 `v0.1` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+
+## 1. 设计目标
+
+Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建）工具。第一阶段不做动画，重点是把以下闭环打通：
+
+模型对象 → 可编辑网格 → 材质/渲染 → 骨骼蒙皮 → 保存/加载 → MCP 自动化
+
+技术约束：
+
+- Qt 6.12 + QML + Quick3D。
+- 尽量减少 C++。**所有领域逻辑**（场景、几何、骨骼、编辑、MCP 工具语义）在 QML/JS 中。
+- C++ 只承担 QML 不容易承担、或需要稳定系统 API 的「薄桥接」。
+- 界面只有简体中文；代码与 MCP schema 使用英文标识符。
+
+## 2. 分层
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ QML UI                                                      │
+│ Main.qml · panels/* · viewport/* · ui/*                     │
+│ 自绘界面；不依赖桌面平台主题                                   │
+└──────────────────────────┬──────────────────────────────────┘
+                           │ properties / signals / invokables
+┌──────────────────────────▼──────────────────────────────────┐
+│ Editor.qml（文档与交互模型）                                  │
+│ objects[] · bones[] · ListModel · selection · undo · camera  │
+│ 所有场景修改入口；UI、快捷键、MCP 共用                          │
+└───────┬───────────────────────────────┬─────────────────────┘
+        │                               │
+┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
+│ JS 领域层                │   │ Quick3D 渲染场景               │
+│ mesh.js / skin.js / ...  │   │ MeshLayer → MeshNode          │
+│ 纯函数、可测试            │   │ 主视图 + 透明叠加视图           │
+└───────┬─────────────────┘   └─────────┬─────────────────────┘
+        │                               │
+┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
+│ McpTools.js             │   │ MeshGeometry (C++)            │
+│ 17 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+└───────┬─────────────────┘   └───────────────────────────────┘
+        │ QML signal bridge
+┌───────▼─────────────────────────────────────────────────────┐
+│ McpServer (C++)                                             │
+│ QTcpServer + QHttpServer：/mcp、/health、JSON-RPC、Origin 防护 │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。
+
+## 3. 坐标与单位
+
+| 项目 | 约定 |
+| --- | --- |
+| 单位 | 米（m） |
+| 坐标系 | 右手系，+Y 向上，默认正面为 +Z |
+| 对象旋转 | XYZ 欧拉角（度）；内部约定 `R = Rz · Ry · Rx`；发送给 Quick3D 时转四元数 |
+| 骨骼旋转 | 四元数 `[w,x,y,z]` 内部存储，界面与 MCP 显示绝对 XYZ 欧拉角 |
+| 四元数 | `[w,x,y,z]` |
+| 法线 | 右手系、朝外；网格构建时自动计算并按面积加权 |
+| 网格面 | 三角形；显示拓扑使用焊接顶点 |
+
+Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认透视角为 yaw=33°、pitch=17°。
+
+## 4. 核心数据
+
+### 4.1 对象（Object）
+
+`Editor.objects[]` 是稳定顺序的 JS 对象数组，`Editor.objectById{}` 是索引。
+
+```js
+{
+  id: "obj-1",
+  name: "箱体",
+  kind: "roundedBox",
+  visible: true,
+  locked: false,
+  position: [0, 0.56, 0],     // 世界坐标
+  rotation: [0, 0, 0],        // XYZ 欧拉角，度
+  scale: [1, 1, 1],
+  material: { color, roughness, metalness, opacity, emissive, emissiveColor, preset },
+  mesh: { ... },              // 见 4.2
+  skin: { ... } | null        // 见 4.3
+}
+```
+
+对象变换目前只支持世界坐标轴。已蒙皮对象的对象变换被锁定（`_ensureTransformable` / `canTransformSelection`），因为蒙皮和对象自身变换会叠加。解除蒙皮后可正常变换。
+
+### 4.2 可编辑网格（Mesh）
+
+由 `qml/js/mesh.js` 统一构建和维护。它同时保存**渲染顶点**与**焊接拓扑**：
+
+```js
+{
+  vertices: Float32Array,       // 渲染顶点 XYZ，接缝/硬边可重复
+  normals: Float32Array,
+  indices: Uint32Array,         // 指向渲染顶点
+  vertexCount,
+  triangleCount,
+
+  uniquePositions: Float32Array,// 焊接顶点 XYZ（编辑/选择用）
+  vertexToUnique: Uint32Array,  // 渲染顶点 → 焊接顶点
+  uniqueToVertices: [[int]],    // 焊接顶点 → 渲染顶点
+  edges: Uint32Array,           // 所有焊接边（2 个 index/边）
+  featureEdges: Uint32Array,    // 仅保留硬边/曲率边，用于线框显示
+  bounds: { min, max }
+}
+```
+
+不变量：
+
+- `vertices`、`normals` 长度 = `vertexCount * 3`。
+- `indices` 长度 = `triangleCount * 3`。
+- `uniqueToVertices`、`vertexToUnique` 与焊接数据一致。
+- 改顶点必须同时更新一个焊接组内的所有渲染顶点，然后调用 `Mesh.refreshAfterVertexEdit()`。
+
+渲染网格和焊接网格分离的原因：立方体需要硬边法线，必须复制接缝顶点；而用户编辑顶点时不应该出现裂缝。
+
+**几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据，`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`。
+
+### 4.3 蒙皮（Skin）
+
+`qml/js/skin.js` 实现线性混合蒙皮。绑定以**对象局部空间**存储：
+
+```js
+{
+  enabled: true,
+  maxInfluences: 2,
+  boneIds: ["bone-1"],          // 影响顺序索引
+  indices: Uint16Array,         // 每顶点 2 个 boneIds 索引
+  weights: Float32Array,        // 每顶点 2 个归一化权重
+  bindPose: {
+    "bone-1": { head: [x,y,z], quat: [w,x,y,z] }
+  }
+}
+```
+
+绑定过程：
+
+1. 用对象当前变换把世界空间骨骼转换到对象局部空间。
+2. 对每个焊接顶点计算到所有骨骼线段的距离；距离越近权重越高。
+3. 取最近的 2 个关节，归一化权重；同一焊接组的所有渲染顶点使用同一组权重。
+4. 记录当前 head/quat 作为绑定姿态。
+
+变形公式（在对象局部空间）：
+
+```text
+p' = head_now + (q_now * q_bind⁻¹) * (p - head_bind)
+```
+
+父关节的旋转/位移会先传播到子关节的位置和世界四元数，再分别用于蒙皮，因此不需要额外的父级矩阵乘。已绑定的网格由 `MeshNode.qml` 在 `skeletonChanged` 时重新计算位置与法线，并上传给 `MeshGeometry`。
+
+### 4.4 骨骼（Bone）
+
+```js
+{
+  id: "bone-1",
+  name: "箱盖铰链",
+  parentId: "",
+  head: [0, 1.12, -0.77], // 世界坐标
+  quat: [w,x,y,z],        // 绝对世界旋转
+  length: 0.7
+}
+```
+
+- 关节没有单独的「尾端」；子关节用 `parent.head → head` 画线。根关节用 `quat * +Y * length` 画一条短线。
+- 移动或旋转关节会递归影响所有子关节。
+- 关节的 `head` 是绝对坐标；旋转不是相对于父关节的局部角。这是为了在不维护逆绑定矩阵的前提下，让蒙皮保持简单且可验证。
+- 删除关节会一并删除其子树；所有引用被删关节的蒙皮会解除绑定并提示。
+
+### 4.5 相机与渲染设置
+
+相机是围绕 `target` 的轨道相机：
+
+```text
+position = target + distance * [cos(pitch)sin(yaw), sin(pitch), cos(pitch)cos(yaw)]
+```
+
+存储在 `Editor` 上的属性：`cameraTarget`、`cameraYaw`、`cameraPitch`、`cameraDistance`、`cameraFov`。`Viewport.qml` 用 `PerspectiveCamera.lookAt()` 对准 target。
+
+渲染设置：`backgroundColor`、`exposure`、`keyLightIntensity`、`shadows`、`ambientOcclusion`、`showGrid`、`showSkeleton`、`wireframeOverlay`、`shadingMode`。注意 `exposure` 当前通过灯光强度近似，并不是后处理曝光。
+
+## 5. 渲染结构
+
+```text
+Viewport.qml
+├── 背景渐变（随 backgroundColor 改变）
+├── View3D（主场景，透明背景）
+│   ├── PerspectiveCamera
+│   ├── DirectionalLight × 2 + PointLight + 补光
+│   ├── GroundPlane（地板 + 网格线）
+│   └── MeshLayer → 每个对象一个 MeshNode
+│       ├── Model：实体（PrincipledMaterial）
+│       └── Model：选中/线框/顶点叠加线框
+├── View3D（透明叠加层）
+│   ├── 复制相机
+│   ├── SkeletonOverlay
+│   ├── VertexOverlay
+│   └── TransformGizmo
+├── Vignette Canvas
+├── MouseArea
+└── HUD（选中信息、视角/着色、模式切换、吸附、轴指示器）
+```
+
+**为什么有两个 View3D**：Quick3D 没有内建的「始终显示在几何体之上」材质选项。将 Gizmo、顶点、骨架放到第二个透明 View3D 中，可以保证它们不会被模型遮挡，同时保持同一台相机与屏幕坐标一致。主视图的拾取仍由主 View3D 完成。
+
+### 5.1 屏幕空间 Gizmo
+
+`TransformGizmo.qml` 不依赖 3D 拾取，而是：
+
+1. 把轴端点/圆环采样点用 `View3D.mapFrom3DScene()` 投到屏幕；
+2. 用点到线段/折线距离做命中检测；
+3. 拖拽时按屏幕方向累计世界位移/角度/缩放；
+4. 拖拽开始时调用 `editor.beginUserEdit(label)`，结束时 `endUserEdit()`，因此一次手势只有一个撤销节点。
+
+Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中心的立方体用于屏幕平面平移（移动工具）或等比缩放（缩放工具）。
+
+### 5.2 相机操控
+
+`Viewport.qml` 的 MouseArea 实现 Alt+LMB/MMB/RMB 的操作，`Editor.orbitCamera / panCamera / dollyCamera` 更新轨道参数。变换 Gizmo 优先于相机操作：没有 Alt 时先做 Gizmo 命中检测。
+
+## 6. 选择
+
+- **对象模式**：通过 `View3D.pick(x, y)` 获取最近的 Model，`objectName` 形如 `mesh:<objectId>`；`Shift` 加选，`Ctrl` 切换。
+- **顶点模式**：通过投影每个焊接顶点，找 13 px 内的最近点；同一对象的焊接顶点参与选择。点击空白清除顶点选择。
+- **骨骼模式**：通过投影每个关节 head，找 16 px 内的最近关节。
+- 骨骼/顶点/线框网格的 Model 不可拾取，避免干扰主对象拾取。
+
+选择变化不进入撤销栈；内容修改才进入。
+
+## 7. 撤销与文档
+
+- `Editor` 使用**快照式撤销**，栈上限 60。
+- 一个快照包括对象（含网格、材质、蒙皮）、骨骼、选择、当前模式、当前场景名和 ID 计数器；不包含相机/渲染设置。
+- 连续操作：`beginUserEdit(label)` 拍快照；连续修改通过 `performEdit` 自动检测已有事务，不再重复入栈；`endUserEdit()` 落事务并标记 dirty。
+- 单次操作：`performEdit(label, op)` 自动开始/结束事务。
+- `restoreSnapshot` 重建对象/骨骼 map、ListModel，并通过 `sceneReloaded` 让 `MeshLayer` 重建所有节点。
+- 文件脏标记在 `endUserEdit()` 中设置，保存后清空。打开/新建会重置历史。
+- 关闭/新建/打开前在 `Main.qml` 中通过三按钮对话框询问保存/不保存/取消。
+
+## 8. 项目格式
+
+扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 1`。
+
+```json
+{
+  "format": "mimic-scene",
+  "version": 1,
+  "name": "宝箱怪 · 示例",
+  "objects": [
+    {
+      "id": "obj-1", "name": "箱体", "kind": "roundedBox",
+      "visible": true, "locked": false,
+      "position": [0, 0.56, 0], "rotation": [0,0,0], "scale": [1,1,1],
+      "material": { "color": "#7A4A32", "roughness": 0.56, "metalness": 0,
+                    "opacity": 1, "emissive": 0, "emissiveColor": "#000000" },
+      "mesh": { "vertices": [], "normals": [], "indices": [] },
+      "skin": null
+    }
+  ],
+  "bones": [ { "id": "bone-1", "...": "..." } ],
+  "selection": { "objects": [], "activeObjectId": "", "bone": "", "mode": "object" },
+  "camera": { "target": [0,1,0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
+  "render": { "shadingMode": "material", "showGrid": true, "showSkeleton": false }
+}
+```
+
+加载器会先完整解析并验证所有网格，再替换当前文档；失败时不会破坏当前场景。当前版本不包含纹理、历史栈和选择框。
+
+## 9. C++ 边界
+
+| 类 | 行数量级 | 职责 | 明确不做 |
+| --- | --- | --- | --- |
+| `MeshGeometry` | ~150 | 把 QML 打包的顶点/索引/线数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
+| `FileIo` | ~100 | UTF-8 文件读写、QSaveFile 原子保存 | 不解析场景 JSON |
+| `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
+| `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
+
+总计约 770 行（含头文件）。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
+
+## 10. I18N
+
+- 源字符串为简体中文，全部通过 `qsTr()` 标记；`lupdate` 覆盖 QML、JS 和 C++。
+- CMake 的 `qt_add_translations` 生成 `.qm` 并嵌入 `:/i18n/`；启动时根据 `MIMIC_LANG` 或系统 locale 加载。
+- 目前只翻译了中文（源语言），`translations/mimic_en_US.ts` 是 0 翻译的脚手架；英文界面会在后续添加。
+- 新增 UI 文案必须使用 `qsTr`，且需要时可给 `qsTr` 第三参数加 disambiguation 注释。
+
+## 11. 扩展点与约束
+
+建议的扩展入口：
+
+- 新基础体：`qml/js/mesh.js` 的构建器 + `create()` + `PRIMITIVES`。
+- 新编辑算子：先在 `mesh.js` 实现纯函数，再在 `Editor.qml` 包装为可撤销命令，最后考虑 UI/MCP。
+- 新 Gizmo 工具：`TransformGizmo.qml` 的 `hitTest/dragTo`。
+- 新材质参数：`materials.js` + `MeshNode.syncAppearance()` + MaterialPage + MCP schema。
+- 新 MCP 工具：`mcptools.js` 的 `definitions()`/`call()` + `docs/MCP.md` + smoke test。
+- 新面板：`qml/panels/`；**不要**把场景状态复制到面板本地，应该直接操作 `Editor` API。
+
+当前 UI 固定宽度（工具轨 52、大纲 246、属性 306）；Inspector 的内容列宽度硬编码为 278。若加入面板缩放，需要同时改 Loader 尺寸策略和页面宽度绑定。

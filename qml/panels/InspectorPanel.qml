@@ -1,0 +1,179 @@
+import QtQuick
+import "../ui"
+import "../js/theme.js" as Ui
+
+Item {
+    id: root
+    property var editor: null
+    property int tab: 0
+    property var tabLabels: [qsTr("对象"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
+
+    Rectangle {
+        anchors.fill: parent
+        color: Ui.surface
+        Rectangle {
+            width: 1
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            color: Ui.borderSoft
+        }
+    }
+
+    Item {
+        width: parent.width
+        height: 43
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("属性")
+            color: Ui.text
+            font.family: Ui.fontFamily
+            font.pixelSize: 12
+            font.weight: 500
+        }
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            height: 20
+            width: modeChip.implicitWidth + 14
+            radius: 5
+            color: Ui.bgSoft
+            Row {
+                id: modeChip
+                anchors.centerIn: parent
+                spacing: 4
+                Rectangle {
+                    width: 5
+                    height: 5
+                    radius: 2.5
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: root.editor && root.editor.selectionMode === "bone" ? Ui.accent
+                           : root.editor && root.editor.selectionMode === "vertex" ? Ui.info
+                           : Ui.textFaint
+                }
+                Text {
+                    text: root.editor && root.editor.selectionMode === "bone" ? qsTr("骨骼")
+                          : root.editor && root.editor.selectionMode === "vertex" ? qsTr("顶点")
+                          : qsTr("对象")
+                    color: Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 9
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        id: tabBar
+        anchors.top: parent.top
+        anchors.topMargin: 43
+        width: parent.width
+        height: 37
+        color: Ui.surface
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Ui.borderSoft
+        }
+
+        Row {
+            anchors.fill: parent
+            Repeater {
+                model: root.tabLabels
+                delegate: Item {
+                    width: tabBar.width / root.tabLabels.length
+                    height: tabBar.height
+                    Rectangle {
+                        visible: root.tab === index
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(28, parent.width - 20)
+                        height: 2
+                        radius: 1
+                        color: Ui.accent
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData
+                        color: root.tab === index ? Ui.text : Ui.textMuted
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 11
+                        font.weight: root.tab === index ? 500 : 400
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.tab = index
+                    }
+                }
+            }
+        }
+    }
+
+    Flickable {
+        id: flick
+        anchors.top: tabBar.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        clip: true
+        contentWidth: width
+        contentHeight: pageLoader.height + 28
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+
+        Loader {
+            id: pageLoader
+            property var editor: root.editor
+            x: 14
+            y: 14
+            width: flick.width - 28
+            height: item ? item.implicitHeight : 0
+            source: root.tab === 0 ? Qt.resolvedUrl("inspector/ObjectPage.qml")
+                    : root.tab === 1 ? Qt.resolvedUrl("inspector/MaterialPage.qml")
+                    : root.tab === 2 ? Qt.resolvedUrl("inspector/BonePage.qml")
+                    : Qt.resolvedUrl("inspector/RenderPage.qml")
+            onEditorChanged: if (item) item.editor = editor
+            onLoaded: {
+                item.editor = editor
+            }
+        }
+
+        Rectangle {
+            visible: flick.contentHeight > flick.height + 2
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            y: Math.max(0, Math.min(flick.height - height,
+                   flick.visibleArea.yPosition * flick.height))
+            width: 3
+            height: Math.max(28, flick.visibleArea.heightRatio * flick.height)
+            radius: 1.5
+            color: Ui.alpha(Ui.text, 0.12)
+            z: 20
+        }
+    }
+
+    onTabChanged: flick.contentY = 0
+
+
+
+    Connections {
+        target: root.editor
+        enabled: root.editor !== null
+        function onSelectionModeChanged() {
+            if (root.editor.selectionMode === "bone" && root.tab !== 2)
+                root.tab = 2
+            else if (root.editor.selectionMode === "object" && root.tab === 2)
+                root.tab = 0
+        }
+        function onActiveBoneIdChanged() {
+            if (root.editor.selectionMode === "bone" && root.tab !== 2)
+                root.tab = 2
+        }
+    }
+}

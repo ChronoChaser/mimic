@@ -1,0 +1,122 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(Mimic VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 6.12 REQUIRED COMPONENTS
+    Core
+    Gui
+    Quick
+    QuickControls2
+    Qml
+    Quick3D
+    HttpServer
+    Network
+    LinguistTools
+)
+
+qt_standard_project_setup(REQUIRES 6.12)
+
+qt_add_executable(mimic
+    src/main.cpp
+    src/meshgeometry.cpp
+    src/meshgeometry.h
+    src/fileio.cpp
+    src/fileio.h
+    src/mcpserver.cpp
+    src/mcpserver.h
+)
+
+target_link_libraries(mimic PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::Qml
+    Qt6::Quick3D
+    Qt6::HttpServer
+    Qt6::Network
+)
+
+target_compile_definitions(mimic PRIVATE
+    MIMIC_VERSION="${PROJECT_VERSION}"
+    MIMIC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+file(GLOB_RECURSE MIMIC_QML_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.js"
+)
+
+qt_add_resources(mimic "mimic_assets"
+    PREFIX "/"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}"
+    FILES
+        ${MIMIC_QML_FILES}
+)
+
+install(TARGETS mimic
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION bin
+)
+
+# I18N: source strings are Simplified Chinese. mimic_en_US.ts is an empty
+# translation scaffold for future languages; the app always falls back to the
+# Chinese source until translations are filled in. Update it with:
+#   cmake --build build --target update_translations
+qt_add_translations(mimic
+    TS_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/translations/mimic_en_US.ts"
+    SOURCES
+        ${MIMIC_QML_FILES}
+        src/fileio.cpp
+        src/mcpserver.cpp
+    LUPDATE_OPTIONS
+        -locations relative
+        -no-obsolete
+)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_program(QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner6)
+    if(NOT QMLTESTRUNNER_EXECUTABLE)
+        find_program(QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner
+            HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
+    endif()
+    if(QMLTESTRUNNER_EXECUTABLE)
+        add_test(NAME mimic_editor_qml
+            COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                    -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_editor.qml")
+        set_tests_properties(mimic_editor_qml PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+        )
+        add_test(NAME mimic_mesh_qml
+            COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                    -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_mesh.qml")
+        set_tests_properties(mimic_mesh_qml PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+        )
+    else()
+        message(STATUS "qmltestrunner not found; QML tests will not be registered")
+    endif()
+
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME mimic_mcp_smoke
+            COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/mcp_smoke.py"
+                    --launch "$<TARGET_FILE:mimic>" --port 0)
+        set_tests_properties(mimic_mcp_smoke PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            ENVIRONMENT "XDG_CURRENT_DESKTOP=GNOME"
+            TIMEOUT 90
+        )
+    else()
+        message(STATUS "Python 3 not found; MCP smoke test will not be registered")
+    endif()
+endif()

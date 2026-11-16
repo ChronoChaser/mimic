@@ -1,0 +1,184 @@
+# Agent / 后续开发者协作指南
+
+> 这是给后续 AI Agent 与人类开发者的「上车指南」。Mimic 会持续迭代；每次修改都要同步更新本文件及 [ARCHITECTURE.md](ARCHITECTURE.md)、[MCP.md](MCP.md)、[ROADMAP.md](ROADMAP.md) 中受影响的部分。
+
+## 1. 先建立上下文
+
+按这个顺序阅读：
+
+1. [README.md](../README.md) —— 产品目标、功能、操作。
+2. [ARCHITECTURE.md](ARCHITECTURE.md) —— 数据模型、渲染结构、C++ 边界。
+3. [MCP.md](MCP.md) —— Agent 能做什么、工具契约。
+4. `qml/Editor.qml` —— 所有场景修改的唯一入口。
+5. `qml/js/mesh.js`、`skin.js`、`math3d.js` —— 纯逻辑。
+
+## 2. 不可破坏的产品约束
+
+- **Qt 6.12 + QML + Quick3D**；不要引入 QWidget 或 Qt3D。
+- **尽量减少 C++**。C++ 只放渲染缓冲、文件 I/O、网络传输等桥接；不要在 C++ 里实现场景、网格或 MCP 工具语义。
+- **无动画**。当前阶段不实现时间线、关键帧、播放；骨骼只用于静态绑定姿态。
+- **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
+- **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F/A 等不要随意更改；新增快捷键时避免冲突，并同步 README 的帮助。
+- **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
+- **对象变换和蒙皮不叠加**。蒙皮对象目前锁定对象变换；若未来实现 Armature/父级层级，必须同时重写蒙皮坐标空间和文档。
+- **文档属于接口**。新增/修改 MCP 工具、数据字段、快捷键、构建步骤，必须在同一个改动中更新文档与测试。
+
+## 3. 目录与职责
+
+| 路径 | 职责 | 修改注意 |
+| --- | --- | --- |
+| `qml/Editor.qml` | 文档、选择、骨骼、变换、历史、序列化 | 单一事实来源；UI/MCP 都调用它的公开函数 |
+| `qml/js/mesh.js` | 基元生成、焊接拓扑、法线、边、顶点编辑辅助 | 保持 `uniquePositions` / `vertexToUnique` / `uniqueToVertices` 不变量 |
+| `qml/js/skin.js` | 自动权重、绑定、线性混合蒙皮 | 目前是对象局部空间；修改坐标空间必须同步 arch 文档和测试 |
+| `qml/js/math3d.js` | 向量/四元数/相机数学 | 使用右手 Y-up；欧拉 XYZ `Rz·Ry·Rx` |
+| `qml/viewport/MeshNode.qml` | 单个对象的材质与几何同步 | 几何重算在 `syncGeometry`；材质在 `syncAppearance` |
+| `qml/viewport/TransformGizmo.qml` | 屏幕空间 Gizmo | 命中检测不能依赖 3D pick；开始/结束必须闭合撤销事务 |
+| `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
+| `qml/panels/inspector/*` | 四类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
+| `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
+| `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
+| `tests/` | QML 测试 | 改数据模型/撤销/蒙皮时加断言 |
+| `scripts/mcp_smoke.py` | 黑盒 MCP 回归 | 新工具应加入覆盖 |
+
+## 4. 构建与验证
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+如果新增了 QML 文件或修改了 CMake glob：
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+```
+
+开发期直接加载源码 QML：
+
+```bash
+./build/mimic --dev --mcp-port 0
+```
+
+> QML 修改目前**不会热重载**；重启应用。C++ 修改需重新构建。
+
+没有图形显示时可以用 Xvfb 做视觉回归：
+
+```bash
+Xvfb :99 -screen 0 1600x1000x24 -nolisten tcp &
+DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
+  ./build/mimic --mcp-port 0 --screenshot /tmp/mimic.png --screenshot-delay 3000
+```
+
+注意：此容器中通过 `/usr/bin/qmltestrunner` 会调到 Qt5 版本；必须使用 `qmltestrunner6`（CTest 已处理）。
+
+## 5. 常用改法
+
+### 新增一个基础体
+
+1. 在 `qml/js/mesh.js` 增加 `buildXxx` 和 `create()` 分支。
+2. 加入 `PRIMITIVES`（这会让添加菜单和 MCP enum 自动看到）。
+3. 若需要新 icon，在 `qml/ui/Icon.qml` 画线稿；同时实现 `kindIcon()` 的映射（通常在 `primitiveDef.icon` 已覆盖）。
+4. 添加至少一个 mesh/UI 测试。
+5. 更新 README「内置基元」与架构文档。
+
+### 新增一个可撤销的编辑操作
+
+1. 纯几何操作先写在 `mesh.js`，返回新顶点或原地修改并调用 `refreshAfterVertexEdit`。
+2. 在 `Editor.qml` 用 `performEdit(qsTr("操作名"), function() { ... })` 包装。如果是连续手势，使用 `beginUserEdit`/`endUserEdit`。
+3. 修改后调用 `_touchObject(obj, "mesh")`（或对应 aspect），让 `MeshNode` 刷新；调用 `_refreshInteraction()` 更新 Gizmo/顶点叠加。
+4. 如有 UI，加入快捷键和帮助；如有 MCP 需求，加入 `mcptools.js`。
+5. 添加撤销测试。
+
+### 新增 Gizmo 工具
+
+1. 在 `TransformGizmo.qml` 加可视模型与命中检测分支。
+2. 在 `Viewport.qml` 工具栏/快捷键暴露；同步 `Editor.transformTool` 的白名单。
+3. 确保 `beginDrag` 时检查 `canTransformSelection()`，结束拖动调用 `endUserEdit()`。
+4. 手动检查：无移动的单击不能产生撤销节点（当前实现开始在第一次有效位移）。
+
+### 新增骨骼/蒙皮能力
+
+1. 修改 `Editor` 的骨骼递归传播函数，**同时**修改 `skin.js` 的绑定坐标转换。
+2. 如果改变绑定姿态语义，`Skin.bind/deform/toSerialized` 和 `ARCHITECTURE.md` 一起改。
+3. 用 `tst_editor.qml` 的 `test_skinDeformation` 验证；增加带旋转/平移的边界。
+4. 不要假设对象变换可以复用；目前已绑定对象锁定变换。
+
+### 新增 MCP 工具
+
+1. 在 `mcptools.js` 增加 `definitions()` 条目（完整 JSON Schema、annotations）。
+2. 在 `call()` 分派中接入 Editor API。工具必须同步返回。
+3. 优先重用 Editor 公开方法，不要复制场景逻辑。
+4. HTTP 层只接受三字段内容（`content`, `structuredContent`, `isError`）；错误用 `isError: true`。
+5. 更新 `docs/MCP.md` 的工具表和示例。
+6. 更新 `scripts/mcp_smoke.py` 的期望工具集合并添加行为测试。
+7. README 中的工具数量。
+
+### 新增 UI 文案 / 属性页
+
+- 文案用 `qsTr()`；不要直接写中文到 Text 的硬编码值（品牌名、MCP 等专有名词除外）。
+- 控件文字颜色使用 `Ui.*`，不要引入新的硬编码色值，除非是特定材质强调色。
+- Inspector 页是 Loader + 固定宽度 278 的 Column；新页需要在 `InspectorPanel.qml` 的 source 三元表达式中注册，并在 `onLoaded` 设置 editor。
+- 面板应通过 `editor.objectChanged`、`editor.skeletonChanged` 等信号刷新，不要依赖 QML 中 JS 对象内部属性的自动通知（属性对象原地修改不会触发绑定）。
+
+## 6. QML / Quick3D 常见坑（重要）
+
+1. **内置基元是 100 单位大**。`source: "#Sphere"`/`#Cube` 的尺寸是 100，不是 1。顶点/骨骼叠加层用 `scale = radius / 100`。
+2. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
+3. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
+4. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
+5. **快照必须深拷贝**。`Mesh.clone`、`Skin.clone` 会复制 typed array；不要在快照里共享网格。
+6. **gizmo/骨架/顶点必须在叠加 View3D**。主场景深度测试会遮挡它们；两个 View3D 的 Camera 参数必须一致。
+7. **Canvas 图标使用 `Canvas.Immediate`**。在 Xvfb/llvmpipe 上 Cooperative 会在截图中出现空黑块。
+8. **QML 文件中的 `qsTr` 来自加载上下文**；`.pragma library` JS 中的 `qsTr` 也可以被 lupdate 提取，但不要在 JS 模块顶层执行依赖 UI 的副作用。
+9. **加载资源与源模式**。默认从 `qrc:/qml/Main.qml`；`--dev` 从源码目录加载。新增 QML 文件会自动通过 CMake glob 嵌入，但需要重新配置。
+10. **热重载**：目前没有；编辑 QML 后重启。
+11. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
+
+## 7. 测试基线
+
+运行：
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+期望：
+
+- `mimic_editor_qml` 全部通过（场景/撤销/蒙皮/序列化/选择等 11 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重等 6 个测试函数）。
+- `mimic_mcp_smoke` 通过（17 个工具）。
+- 当前默认示例场景 9 个对象、1 个关节。
+
+做视觉/交互变更时额外检查：
+
+1. 启动示意图与 `docs/images/overview.png` 是否需要更新。
+2. 对象选择、Shift/Ctrl 多选、空处取消。
+3. Alt+左/中/右键的相机操作与 F/A。
+4. 移动/旋转/缩放 Gizmo，顶点拖动，撤销/重做。
+5. 材质预设、滑杆和颜色弹窗。
+6. 骨骼模式：关节位置/旋转数值、绑定/解绑、蒙皮变形。
+7. 新建/关闭的未保存提示。
+8. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）。
+9. MCP smoke。
+
+## 8. 代码风格
+
+- QML 2 空格缩进；对象属性按语义分组；避免超长单行。
+- JS 使用 `var` 以兼容 QML JS（现有代码如此；若确认引擎版本固定可逐步迁移到 `let`/`const`，但不要混用造成 review 噪音）。
+- C++ 20；Qt 命名风格；提交前避免未使用变量。
+- 字符串：UI 中文、代码标识/MCP schema 英文。
+- 不要创建“伪实现”按钮或承诺未实现的菜单项；未实现的能力应放入路线图或在 UI 中禁用并说明。
+
+## 9. 文档更新协议
+
+任何 PR/提交批次结束前检查：
+
+- [ ] README 功能/快捷键/工具数是否仍准确？
+- [ ] ARCHITECTURE 的数据结构、C++ 行数边界、渲染拓扑是否仍准确？
+- [ ] MCP.md 的工具列表/参数/示例是否同步？
+- [ ] ROADMAP 的完成/未完成状态是否同步？
+- [ ] translations 是否需要 lupdate？
+- [ ] 测试与截图是否更新？
+
+如果以上有一项未完成，明确标注「文档待更新，原因」，不要默默留下过期文档。

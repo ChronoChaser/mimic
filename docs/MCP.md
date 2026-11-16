@@ -1,0 +1,225 @@
+# Mimic MCP 参考
+
+Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 能直接读取和编辑当前场景。它默认随应用启动，只监听回环地址。
+
+![MCP 状态](images/overview.png)
+
+## 1. 连接信息
+
+| 项目 | 值 |
+| --- | --- |
+| 默认端点 | `http://127.0.0.1:6712/mcp` |
+| 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
+| 协议版本 | `2025-06-18` |
+| 健康检查 | `GET http://127.0.0.1:6712/health` |
+| 工具数量 | 17 |
+| 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
+
+启动时修改端口：
+
+```bash
+./build/mimic --mcp-port 7000
+# 或
+MIMIC_MCP_PORT=7000 ./build/mimic
+```
+
+关闭：
+
+```bash
+./build/mimic --mcp-port 0
+```
+
+也可以在顶栏的 MCP 状态药丸中查看端点、复制地址、启动或停止服务。
+
+### 客户端配置
+
+Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
+
+```json
+{
+  "mcpServers": {
+    "mimic": {
+      "type": "http",
+      "url": "http://127.0.0.1:6712/mcp"
+    }
+  }
+}
+```
+
+部分客户端使用 `"streamableHttp"` 而不是 `"http"`，或只需要 `"url"` 字段；以客户端文档为准。项目根目录的 [`.mcp.json.example`](../.mcp.json.example) 是可直接复制的示例。
+
+## 2. 安全模型
+
+- 默认仅监听 `127.0.0.1`，不对局域网或公网暴露。
+- 任何带 `Origin` 头的请求都会被拒绝（403），防止网页通过 DNS rebinding 访问本地编辑器。
+- 无会话、无认证；安全边界由回环地址提供。不要把 MCP 服务反向代理到公网。
+- MCP 工具可以删除/修改场景内容，但与 UI 共用撤销栈；建议在所有自动化编辑前调用 `get_scene` 了解当前状态。
+- 当前文档的脏标记、保存、文件打开不由 MCP 暴露，避免远程任意文件读写。
+
+## 3. 数据约定
+
+| 概念 | 约定 |
+| --- | --- |
+| 单位 | 米 |
+| 坐标 | 右手系，+Y 向上，默认正面为 +Z |
+| 欧拉角 | XYZ，度，Mimic 内部为 `R = Rz·Ry·Rx` |
+| 对象 id | `obj-<n>`；从 `get_scene` 获取 |
+| 关节 id | `bone-<n>` |
+| 顶点索引 | `get_mesh` 返回的**焊接顶点**索引（不是渲染顶点） |
+| 返回 | `content[0].text` 为 JSON 摘要；`structuredContent` 为同一数据的结构化版本 |
+| 时间 | 无动画；所有修改立即生效并进入撤销栈 |
+
+## 4. 工具一览
+
+| 工具 | 读/写 | 参数摘要 |
+| --- | --- | --- |
+| `get_scene` | 读 | 无 |
+| `get_mesh` | 读 | `objectId`, `includeEdges?` |
+| `create_primitive` | 写 | `kind`, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
+| `delete_objects` | 写 / 破坏性 | `ids[]` |
+| `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?` |
+| `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?` |
+| `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`bone`) |
+| `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
+| `create_bone` | 写 | `name?`, `parentId?`, `head?`, `length?` |
+| `set_bone_transform` | 写 | `boneId`, `head?`, `rotation?`（绝对世界 XYZ 度） |
+| `delete_bone` | 写 / 破坏性 | `boneId`（连带删除子树） |
+| `bind_skin` | 写 | `objectIds?` |
+| `unbind_skin` | 写 | `objectIds?` |
+| `set_camera` | 写 | `preset?`, `target?`, `yaw?`, `pitch?`, `distance?`, `fov?` |
+| `focus_view` | 选择 | `all?` |
+| `undo` | 写 | 无 |
+| `redo` | 写 | 无 |
+
+所有工具完整输入 schema 可通过 `tools/list` 获取。未知工具返回 MCP `isError: true` 的 CallToolResult，而不是 JSON-RPC 协议错误。
+
+### `get_scene` 返回内容
+
+```json
+{
+  "scene": "宝箱怪 · 示例",
+  "dirty": false,
+  "objects": [{
+    "id": "obj-1",
+    "name": "箱体",
+    "kind": "roundedBox",
+    "visible": true,
+    "locked": false,
+    "transform": { "position": [0, 0.56, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+    "material": { "color": "#7A4A32", "roughness": 0.56, "metalness": 0,
+                  "opacity": 1, "emissive": 0, "emissiveColor": "#000000" },
+    "stats": { "vertices": 216, "uniqueVertices": 152, "triangles": 300, "bones": 0 },
+    "skin": { "bound": false, "bones": [] }
+  }],
+  "bones": [{ "id": "bone-1", "name": "箱盖铰链", "parentId": "",
+              "head": [0, 1.12, -0.77], "rotation": [-32, 0, 0] }],
+  "selection": { "objects": ["obj-1"], "activeObjectId": "obj-1",
+                 "activeBoneId": "", "mode": "object", "vertices": [] },
+  "camera": { "target": [0, 1.05, 0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
+  "viewport": { "shadingMode": "material", "gridVisible": true,
+                "skeletonVisible": false, "transformTool": "move", "snapEnabled": false },
+  "history": { "canUndo": false, "canRedo": false }
+}
+```
+
+### `get_mesh` 返回内容
+
+- `vertices`：对象局部空间中的焊接顶点数组 `[x,y,z,...]`，最多 5000 个顶点（`truncated` 表示是否截断）。
+- `triangles`：指向**渲染顶点**的索引。用于读取拓扑；顶点编辑请使用 `vertexIndices` 指向焊接位置。
+- `includeEdges: true` 时返回 `edges`，每两个整数一条焊接边。
+- `skin`：绑定状态和关节 id 列表；不返回每顶点权重。
+
+## 5. 示例
+
+### 5.1 curl
+
+```bash
+curl -s http://127.0.0.1:6712/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-06-18",
+        "capabilities":{},
+        "clientInfo":{"name":"curl","version":"0"}}}'
+
+curl -s http://127.0.0.1:6712/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
+        "name":"get_scene","arguments":{}}}'
+```
+
+收到 `initialize` 结果后，客户端应发送：
+
+```json
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+```
+
+通知请求返回 HTTP 202，无 body。
+
+### 5.2 Python
+
+```python
+import json, urllib.request
+
+url = "http://127.0.0.1:6712/mcp"
+
+def rpc(payload):
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    return json.loads(urllib.request.urlopen(req).read())
+
+rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+     "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": {"name": "example", "version": "0"}}})
+
+scene = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+             "params": {"name": "get_scene", "arguments": {}}})
+print(scene["result"]["structuredContent"]["objects"][0]["name"])
+```
+
+### 5.3 典型 Agent 工作流
+
+1. `get_scene` 找到对象、当前选择、骨骼与相机。
+2. 如需改网格：`get_mesh`，用焊接顶点索引 + `move_vertices`。
+3. 如需搭骨架：`create_bone` 创建根/子关节，`set_bone_transform` 摆姿势，`bind_skin` 绑定选中网格。
+4. 使用 `set_transform` / `set_material` 做对象级修改。
+5. `undo` / `redo` 可用于失败后的自我回滚。
+6. `focus_view` 让相机聚焦结果。
+
+## 6. 实现细节
+
+```text
+qml/js/mcptools.js       工具 schema + 同步实现
+        ▲
+        │ definitions() / call(editor, name, args)
+qml/Main.qml             Connections { onToolCallRequested }
+        ▲
+        │ toolCallRequested(callId, name, arguments)
+src/mcpserver.cpp        POST /mcp → JSON-RPC → 同步等待 QML 回调 → 响应
+```
+
+- `McpServer::start()` 绑定 `QTcpServer` 到 `127.0.0.1`，由 `QHttpServer` 处理 HTTP。
+- MCP 请求处理与 QML 同线程，工具实现**必须同步返回**。QML 调用 `mcp.replyToolCall(callId, result)` 后 C++ 才构造响应。
+- 错误处理：
+  - JSON 解析失败：HTTP 400 + `-32700`。
+  - 未知 JSON-RPC 方法：`-32601`。
+  - 工具参数错误：工具结果 `isError: true`，`content` 内有可读错误。
+- 当前无 SSE 下行流、无 resource/prompt 能力、无会话。如果未来加入异步工具，需要把响应存储与异步完成机制改造为持有 responder。
+
+## 7. 测试
+
+完整 MCP 自检（推荐）：
+
+```bash
+python3 scripts/mcp_smoke.py --launch ./build/mimic --port 0
+```
+
+它会自动以 headless 模式启动 Mimic，覆盖：
+
+- initialize / tools/list / get_scene / get_mesh
+- 创建基元、变换、材质、顶点移动
+- 创建/摆姿/删除骨骼，绑定/解绑蒙皮
+- 相机、聚焦、撤销/重做
+- 通知（202）、伪造 Origin 拒绝（403）、未知工具错误结果
+
+CTest 中也会注册 `mimic_mcp_smoke`。

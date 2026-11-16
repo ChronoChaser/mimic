@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""End-to-end MCP smoke test for Mimic.
+
+The test creates temporary scene objects and removes them again. It can use an
+already-running editor, or launch a fresh headless instance for testing.
+
+Usage:
+    python3 scripts/mcp_smoke.py
+    python3 scripts/mcp_smoke.py --url http://127.0.0.1:6712/mcp
+    python3 scripts/mcp_smoke.py --launch build/mimic
+    python3 scripts/mcp_smoke.py --launch build/mimic --port 0   # auto port
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+_next_id = 0
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def post(url: str, payload: dict | None, *, origin: str | None = None) -> tuple[int, str]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else b""
+    request = urllib.request.Request(url, data=data, method="POST")
+    request.add_header("Content-Type", "application/json")
+    if origin:
+        request.add_header("Origin", origin)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, response.read().decode("utf-8")
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode("utf-8")
+
+
+def rpc(url: str, method: str, params: dict | None = None):
+    global _next_id
+    _next_id += 1
+    status, body = post(url, {
+        "jsonrpc": "2.0",
+        "id": _next_id,
+        "method": method,
+        "params": params or {},
+    })
+    if status != 200:
+        raise AssertionError(f"{method}: HTTP {status}: {body}")
+    payload = json.loads(body)
+    if "error" in payload:
+        raise AssertionError(f"{method}: JSON-RPC error: {payload['error']}")
+    return payload["result"]
+
+
+def call_tool(url: str, name: str, arguments: dict | None = None):
+    result = rpc(url, "tools/call", {"name": name, "arguments": arguments or {}})
+    if result.get("isError"):
+        text = result.get("content", [{}])[0].get("text", "(no message)")
+        raise AssertionError(f"tool {name} failed: {text}")
+    return result.get("structuredContent", {})
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def wait_for_health(url: str, process: subprocess.Popen, log_path: Path,
+                    timeout: float = 15.0) -> None:
+    health_url = url.rsplit("/mcp", 1)[0] + "/health"
+    deadline = time.monotonic() + timeout
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            log = log_path.read_text(errors="replace") if log_path.exists() else ""
+            raise AssertionError(
+                f"Mimic exited before the MCP server was ready:\n{log[-4000:]}")
+        try:
+            with urllib.request.urlopen(health_url, timeout=1) as response:
+                health = json.loads(response.read().decode("utf-8"))
+            require(health.get("ok") is True, "health endpoint is not ok")
+            require(health.get("tools", 0) >= 15, "MCP server exposes too few tools")
+            return
+        except Exception as error:  # retry while the app boots
+            last_error = error
+            time.sleep(0.15)
+    raise AssertionError(f"MCP server did not become ready: {last_error}")
+
+
+def check_health(url: str) -> None:
+    health_url = url.rsplit("/mcp", 1)[0] + "/health"
+    with urllib.request.urlopen(health_url, timeout=5) as response:
+        health = json.loads(response.read().decode("utf-8"))
+    require(health.get("ok") is True, "health endpoint is not ok")
+    require(health.get("tools", 0) >= 15, "MCP server exposes too few tools")
+
+
+def run_smoke(url: str) -> int:
+    check_health(url)
+
+    initialized = rpc(url, "initialize", {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "mimic-smoke", "version": "0.1"},
+    })
+    require(initialized["serverInfo"]["name"] == "mimic", "unexpected server name")
+    require("tools" in initialized["capabilities"], "tools capability missing")
+
+    tool_list = rpc(url, "tools/list")
+    tool_names = {tool["name"] for tool in tool_list["tools"]}
+    expected = {
+        "get_scene", "get_mesh", "create_primitive", "delete_objects",
+        "set_transform", "set_material", "select_objects", "move_vertices",
+        "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
+        "unbind_skin", "set_camera", "focus_view", "undo", "redo",
+    }
+    require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
+
+    scene = call_tool(url, "get_scene")
+    require(isinstance(scene.get("objects"), list), "scene has no object list")
+    require(isinstance(scene.get("bones"), list), "scene has no bone list")
+
+    created = call_tool(url, "create_primitive", {
+        "kind": "box",
+        "name": "MCP smoke cube",
+        "position": [3.0, 0.5, 1.0],
+        "color": "#557799",
+        "roughness": 0.4,
+    })
+    cube_id = created["id"]
+    require(created["name"] == "MCP smoke cube", "created object name mismatch")
+
+    transformed = call_tool(url, "set_transform", {
+        "objectId": cube_id,
+        "position": [3.25, 0.65, 1.1],
+        "rotation": [0, 15, 0],
+        "scale": [1.0, 1.0, 1.0],
+    })
+    require(abs(transformed["transform"]["position"][0] - 3.25) < 1e-6,
+            "set_transform did not apply")
+
+    material = call_tool(url, "set_material", {
+        "objectId": cube_id,
+        "color": "#336699",
+        "roughness": 0.33,
+        "metalness": 0.25,
+        "opacity": 0.9,
+        "emissive": 0.1,
+        "emissiveColor": "#112233",
+    })
+    require(material["material"]["color"] == "#336699", "set_material colour mismatch")
+
+    mesh = call_tool(url, "get_mesh", {"objectId": cube_id, "includeEdges": True})
+    require(mesh["vertexCount"] > 0, "mesh has no vertices")
+    require(len(mesh["vertices"]) == mesh["returnedVertexCount"] * 3,
+            "mesh vertex buffer length mismatch")
+    require("edges" in mesh, "edges were not returned")
+
+    before = mesh["vertices"][:3]
+    moved = call_tool(url, "move_vertices", {
+        "objectId": cube_id,
+        "vertexIndices": [0],
+        "delta": [0.1, 0.0, 0.0],
+    })
+    require(moved["movedVertices"] == 1, "move_vertices count mismatch")
+    mesh_after = call_tool(url, "get_mesh", {"objectId": cube_id})
+    displacement = sum((mesh_after["vertices"][i] - before[i]) ** 2 for i in range(3)) ** 0.5
+    require(displacement > 0.01, "move_vertices did not move the vertex")
+
+    call_tool(url, "select_objects", {"ids": [cube_id], "mode": "object"})
+
+    bone = call_tool(url, "create_bone", {
+        "name": "MCP smoke joint",
+        "parentId": "",
+        "head": [3.25, 0.65, 1.1],
+        "length": 0.8,
+    })
+    bone_id = bone["id"]
+    posed = call_tool(url, "set_bone_transform", {
+        "boneId": bone_id,
+        "rotation": [0, 0, 20],
+    })
+    require(abs(posed["rotation"][2] - 20) < 1e-6, "bone pose did not apply")
+
+    bound = call_tool(url, "bind_skin", {"objectIds": [cube_id]})
+    require(bound["objects"][0]["skin"]["bound"] is True, "skin was not bound")
+    call_tool(url, "unbind_skin", {"objectIds": [cube_id]})
+
+    call_tool(url, "set_camera", {
+        "target": [1, 1, 0], "yaw": 25, "pitch": 12, "distance": 7, "fov": 40,
+    })
+    call_tool(url, "focus_view", {"all": True})
+
+    marker = call_tool(url, "create_primitive", {"kind": "sphere", "name": "Undo marker"})
+    marker_id = marker["id"]
+    call_tool(url, "undo")
+    after_undo = call_tool(url, "get_scene")
+    require(marker_id not in {obj["id"] for obj in after_undo["objects"]},
+            "undo did not remove marker")
+    call_tool(url, "redo")
+    after_redo = call_tool(url, "get_scene")
+    require(marker_id in {obj["id"] for obj in after_redo["objects"]},
+            "redo did not restore marker")
+    call_tool(url, "delete_objects", {"ids": [marker_id]})
+
+    call_tool(url, "delete_bone", {"boneId": bone_id})
+    call_tool(url, "delete_objects", {"ids": [cube_id]})
+
+    # Notifications are accepted without a body.
+    status, body = post(url, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+    require(status == 202, f"notification should return 202, got {status}: {body}")
+
+    # Browser-originated requests are rejected to protect the local editor.
+    status, _ = post(url, {
+        "jsonrpc": "2.0", "id": 999, "method": "ping",
+    }, origin="https://example.invalid")
+    require(status == 403, f"Origin should be rejected, got {status}")
+
+    invalid = rpc(url, "tools/call", {"name": "definitely_not_a_tool", "arguments": {}})
+    require(invalid.get("isError") is True, "unknown tool should be an MCP error result")
+
+    print("MCP smoke test passed.")
+    print(f"  endpoint: {url}")
+    print(f"  tools:    {len(tool_names)}")
+    print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default="http://127.0.0.1:6712/mcp")
+    parser.add_argument("--launch", metavar="EXECUTABLE",
+                        help="Launch a fresh Mimic process in headless mode.")
+    parser.add_argument("--port", type=int, default=0,
+                        help="Port for --launch. 0 picks a free port (default).")
+    args = parser.parse_args()
+
+    process: subprocess.Popen | None = None
+    log_file = None
+    log_path: Path | None = None
+    try:
+        if args.launch:
+            executable = str(Path(args.launch).resolve())
+            if not Path(executable).is_file():
+                raise AssertionError(f"Mimic executable not found: {executable}")
+            port = args.port or free_port()
+            url = f"http://127.0.0.1:{port}/mcp"
+            log_fd, raw_log_path = tempfile.mkstemp(prefix="mimic-mcp-smoke-", suffix=".log")
+            log_path = Path(raw_log_path)
+            log_file = os.fdopen(log_fd, "w")
+            environment = os.environ.copy()
+            environment["QT_QPA_PLATFORM"] = "offscreen"
+            environment["QSG_RHI_BACKEND"] = "software"
+            environment["XDG_CURRENT_DESKTOP"] = "GNOME"
+            process = subprocess.Popen(
+                [executable, "--mcp-port", str(port)],
+                stdout=log_file, stderr=subprocess.STDOUT, env=environment)
+            wait_for_health(url, process, log_path)
+        else:
+            url = args.url
+        return run_smoke(url)
+    finally:
+        if log_file is not None:
+            log_file.close()
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        if log_path and log_path.exists():
+            log = log_path.read_text(errors="replace")
+            if process is not None and process.returncode not in (0, -15):
+                print(log[-4000:], file=sys.stderr)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as error:
+        print(f"MCP smoke test FAILED: {error}", file=sys.stderr)
+        sys.exit(1)

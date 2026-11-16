@@ -1,0 +1,9 @@
+build/
+build-*/
+artifacts/
+scratch/
+*.user
+*.qm
+*.qmltypes
+*.autosave
+.DS_Store
