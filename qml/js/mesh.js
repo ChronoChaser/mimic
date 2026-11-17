@@ -1105,25 +1105,24 @@ function mergeVertices(mesh, vertexIds) {
         remap[selected[m]] = target
 
     var faces = []
-    var removedFaces = 0
     for (var f = 0; f < mesh.faces.length; ++f) {
         var face = []
-        var bad = false
+        var seenMapped = Object.create(null)
         for (var c = 0; c < mesh.faces[f].length; ++c) {
             var mapped = remap[mesh.faces[f][c]]
-            if (face.indexOf(mapped) >= 0) {
-                bad = true
-                break
-            }
+            // Collapse repeated corners instead of deleting the whole face.
+            // A quad whose edge is collapsed becomes a triangle; the faces
+            // adjacent to that edge must survive.
+            if (seenMapped[mapped])
+                continue
+            seenMapped[mapped] = true
             face.push(mapped)
         }
-        if (bad) {
-            ++removedFaces
-            continue
-        }
-        faces.push(face)
+        if (face.length >= 3)
+            faces.push(face)
     }
     faces = _filterFaces(kept, faces)
+    var removedFaces = mesh.faces.length - faces.length
     if (faces.length === 0)
         return null
     var compacted = _compactTopology(kept, faces)

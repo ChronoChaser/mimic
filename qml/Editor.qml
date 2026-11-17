@@ -43,6 +43,15 @@ Item {
     property var loopCutNormal: [0, 1, 0]
     property var loopCutPreviewSegments: []
     property int loopCutApplied: 0
+    property bool extrudeDragActive: false
+    property string extrudeDragType: ""
+    property string extrudeDragObjectId: ""
+    property var extrudeDragTopVertices: []
+    property var extrudeDragBasePositions: []
+    property var extrudeDragNormal: [0, 1, 0]
+    property var extrudeDragPivot: [0, 0, 0]
+    property real extrudeDragBaseDistance: 0.001
+    property real extrudeDragDistance: 0.001
     property var vertexPointData: []
     property var boneVisuals: []
 
@@ -96,21 +105,17 @@ Item {
 
     function topologyToolLabel(tool) {
         if (tool === "split") return qsTr("添加顶点")
-        if (tool === "merge") return qsTr("合并顶点")
         if (tool === "extrude") return qsTr("挤出")
         if (tool === "loopcut") return qsTr("环切")
         if (tool === "face") return qsTr("生成面")
-        if (tool === "delete") return qsTr("删除拓扑")
         return ""
     }
 
     function topologyToolHint(tool) {
         if (tool === "split") return qsTr("点击边插入顶点")
-        if (tool === "merge") return qsTr("依次点击两个顶点合并")
-        if (tool === "extrude") return qsTr("点击面或边挤出")
-        if (tool === "loopcut") return qsTr("点击边开始定位切面")
+        if (tool === "extrude") return qsTr("拖动面或边挤出")
+        if (tool === "loopcut") return qsTr("移动鼠标预览切面，点击执行")
         if (tool === "face") return qsTr("点选顶点；空白处创建顶点")
-        if (tool === "delete") return qsTr("点击顶点、边或面删除")
         return qsTr("选择拓扑工具后，指向支持的元素会自动高亮")
     }
 
@@ -127,13 +132,15 @@ Item {
     }
 
     function setTopologyTool(tool) {
-        if (tool !== "" && tool !== "split" && tool !== "merge" && tool !== "extrude"
-                && tool !== "loopcut" && tool !== "face" && tool !== "delete")
+        if (tool !== "" && tool !== "split" && tool !== "extrude"
+                && tool !== "loopcut" && tool !== "face")
             return
         if (activeTopologyTool === tool) {
             deactivateTopologyTool()
             return
         }
+        if (extrudeDragActive)
+            endExtrudeDrag(true)
         if (loopCutActive)
             endLoopCut()
         if (faceCreateActive)
@@ -150,13 +157,9 @@ Item {
             return
         }
         activeTopologyTool = tool
-        if (tool === "merge") {
-            setSelectionMode("vertex", true)
-            selectedVertices = []
-            selectedEdges = []
-            selectedFaces = []
-            selectionRevision++
-        } else if (tool === "face") {
+        if (tool === "loopcut")
+            loopCutApplied = 0
+        if (tool === "face") {
             if (!beginFaceCreation(true)) {
                 activeTopologyTool = ""
                 return
@@ -168,6 +171,8 @@ Item {
     }
 
     function deactivateTopologyTool() {
+        if (extrudeDragActive)
+            endExtrudeDrag(false)
         if (loopCutActive)
             endLoopCut()
         if (faceCreateActive)
@@ -196,140 +201,162 @@ Item {
         return splitSelectedEdges()
     }
 
-    function beginLoopCutAt(edgeIndex) {
+    function beginExtrudeDrag(type, index) {
+        if (extrudeDragActive)
+            endExtrudeDrag(true)
         var object = activeEditableObject()
-        if (!object || edgeIndex < 0
-                || edgeIndex * 2 + 1 >= object.mesh.edges.length)
+        if (!object || (type !== "face" && type !== "edge"))
             return false
+        var mesh = object.mesh
+        var pair = null
+        if (type === "face") {
+            if (index < 0 || index >= mesh.faces.length)
+                return false
+        } else {
+            if (index < 0 || index * 2 + 1 >= mesh.edges.length)
+                return false
+            pair = [mesh.edges[index * 2], mesh.edges[index * 2 + 1]]
+        }
         setHoverTopology("", -1)
-        if (selectionMode !== "edge")
-            setSelectionMode("edge", true)
-        if (selectionMode !== "edge")
+        var baseDistance = 0.001
+        var probe = Mesh.clone(mesh)
+        var probeResult = type === "face"
+                          ? Mesh.extrudeFaces(probe, [index], baseDistance)
+                          : Mesh.extrudeEdges(probe, [pair], baseDistance)
+        if (!probeResult)
             return false
-        selectedEdges = [edgeIndex]
-        selectedVertices = []
-        selectedFaces = []
+        beginUserEdit(qsTr("挤出"))
+        var result = type === "face"
+                     ? Mesh.extrudeFaces(mesh, [index], baseDistance)
+                     : Mesh.extrudeEdges(mesh, [pair], baseDistance)
+        if (!result) {
+            endUserEdit(false)
+            undo()
+            return false
+        }
+        var topIds = []
+        var seen = Object.create(null)
+        function addTop(id) {
+            if (!seen[id]) {
+                seen[id] = true
+                topIds.push(id)
+            }
+        }
+        if (type === "face") {
+            for (var f = 0; f < result.newFaces.length; ++f) {
+                var face = mesh.faces[result.newFaces[f]]
+                if (!face)
+                    continue
+                for (var v = 0; v < face.length; ++v)
+                    addTop(face[v])
+            }
+            selectionMode = "face"
+            selectedFaces = result.newFaces.slice()
+            selectedEdges = []
+            selectedVertices = []
+        } else {
+            for (var e = 0; e < result.newEdges.length; ++e) {
+                var at = result.newEdges[e] * 2
+                if (at + 1 < mesh.edges.length) {
+                    addTop(mesh.edges[at])
+                    addTop(mesh.edges[at + 1])
+                }
+            }
+            selectionMode = "edge"
+            selectedEdges = result.newEdges.slice()
+            selectedFaces = []
+            selectedVertices = []
+        }
+        var bases = []
+        var pivot = [0, 0, 0]
+        for (var t = 0; t < topIds.length; ++t) {
+            var p = Mesh.uniqueVertexPosition(mesh, topIds[t])
+            bases.push(p.slice())
+            pivot[0] += p[0]
+            pivot[1] += p[1]
+            pivot[2] += p[2]
+        }
+        if (topIds.length === 0) {
+            endUserEdit(false)
+            undo()
+            return false
+        }
+        pivot[0] /= topIds.length
+        pivot[1] /= topIds.length
+        pivot[2] /= topIds.length
+        extrudeDragActive = true
+        extrudeDragType = type
+        extrudeDragObjectId = object.id
+        extrudeDragTopVertices = topIds
+        extrudeDragBasePositions = bases
+        extrudeDragNormal = result.direction.slice()
+        extrudeDragPivot = pivot
+        extrudeDragBaseDistance = baseDistance
+        extrudeDragDistance = baseDistance
         selectionRevision++
-        _refreshInteraction()
-        return beginLoopCut()
+        _touchObject(object, "mesh")
+        selectionChanged()
+        return true
     }
 
-    function mergeVertexAt(vertexIndex) {
-        var object = activeEditableObject()
-        if (!object || vertexIndex < 0
-                || vertexIndex >= object.mesh.uniqueToVertices.length)
+    function updateExtrudeDrag(distance) {
+        if (!extrudeDragActive)
             return false
-        setHoverTopology("", -1)
-        if (selectionMode !== "vertex")
-            setSelectionMode("vertex", true)
-        if (selectionMode !== "vertex")
+        var object = objectById[extrudeDragObjectId]
+        if (!object || object.locked || (object.skin && object.skin.enabled))
             return false
-        var list = selectedVertices.slice()
-        var at = list.indexOf(vertexIndex)
-        if (at >= 0)
-            list.splice(at, 1)
-        else
-            list.push(vertexIndex)
-        selectedVertices = list
-        selectionRevision++
+        var target = Math.max(0.0005, distance)
+        var delta = target - extrudeDragBaseDistance
+        var updates = []
+        for (var i = 0; i < extrudeDragTopVertices.length; ++i) {
+            var base = extrudeDragBasePositions[i]
+            updates.push({
+                index: extrudeDragTopVertices[i],
+                position: [base[0] + extrudeDragNormal[0] * delta,
+                           base[1] + extrudeDragNormal[1] * delta,
+                           base[2] + extrudeDragNormal[2] * delta]
+            })
+        }
+        extrudeDragDistance = target
+        _writeUniquePositions(object, updates)
+        return true
+    }
+
+    function _clearExtrudeDragState() {
+        extrudeDragActive = false
+        extrudeDragType = ""
+        extrudeDragObjectId = ""
+        extrudeDragTopVertices = []
+        extrudeDragBasePositions = []
+        extrudeDragNormal = [0, 1, 0]
+        extrudeDragPivot = [0, 0, 0]
+        extrudeDragBaseDistance = 0.001
+        extrudeDragDistance = 0.001
+    }
+
+    function endExtrudeDrag(commit) {
+        if (!extrudeDragActive)
+            return false
+        var wasTransaction = transactionActive
+        var type = extrudeDragType
+        var count = type === "face" ? selectedFaces.length : selectedEdges.length
+        _clearExtrudeDragState()
+        if (commit === false) {
+            if (wasTransaction) {
+                endUserEdit(false)
+                undo()
+            }
+            selectionChanged()
+            return false
+        }
+        if (wasTransaction)
+            endUserEdit()
         _refreshInteraction()
         selectionChanged()
-        if (list.length < 2)
-            return true
-        var ok = mergeSelectedVertices()
-        if (ok) {
-            selectedVertices = []
-            selectionRevision++
-            _refreshInteraction()
-            selectionChanged()
-        }
-        return ok
-    }
-
-    function extrudeAt(type, index) {
-        var object = activeEditableObject()
-        if (!object)
-            return false
-        setHoverTopology("", -1)
-        if (type === "face") {
-            if (index < 0 || index >= object.mesh.faces.length)
-                return false
-            if (selectionMode !== "face")
-                setSelectionMode("face", true)
-            if (selectionMode !== "face")
-                return false
-            selectedFaces = [index]
-            selectedEdges = []
-            selectedVertices = []
-            selectionRevision++
-            _refreshInteraction()
-            return extrudeSelectedFaces()
-        }
-        if (type === "edge") {
-            if (index < 0 || index * 2 + 1 >= object.mesh.edges.length)
-                return false
-            if (selectionMode !== "edge")
-                setSelectionMode("edge", true)
-            if (selectionMode !== "edge")
-                return false
-            selectedEdges = [index]
-            selectedFaces = []
-            selectedVertices = []
-            selectionRevision++
-            _refreshInteraction()
-            return extrudeSelectedEdges()
-        }
-        return false
-    }
-
-    function deleteAt(type, index) {
-        var object = activeEditableObject()
-        if (!object)
-            return false
-        setHoverTopology("", -1)
-        if (type === "vertex") {
-            if (index < 0 || index >= object.mesh.uniqueToVertices.length)
-                return false
-            if (selectionMode !== "vertex")
-                setSelectionMode("vertex", true)
-            if (selectionMode !== "vertex")
-                return false
-            selectedVertices = [index]
-            selectedEdges = []
-            selectedFaces = []
-            selectionRevision++
-            _refreshInteraction()
-            return deleteSelectedVertices()
-        }
-        if (type === "edge") {
-            if (index < 0 || index * 2 + 1 >= object.mesh.edges.length)
-                return false
-            if (selectionMode !== "edge")
-                setSelectionMode("edge", true)
-            if (selectionMode !== "edge")
-                return false
-            selectedEdges = [index]
-            selectedFaces = []
-            selectedVertices = []
-            selectionRevision++
-            _refreshInteraction()
-            return deleteSelectedEdges()
-        }
-        if (type === "face") {
-            if (index < 0 || index >= object.mesh.faces.length)
-                return false
-            if (selectionMode !== "face")
-                setSelectionMode("face", true)
-            if (selectionMode !== "face")
-                return false
-            selectedFaces = [index]
-            selectedEdges = []
-            selectedVertices = []
-            selectionRevision++
-            _refreshInteraction()
-            return deleteSelectedFaces()
-        }
-        return false
+        notify(type === "face"
+               ? qsTr("已挤出 %1 个面").arg(count)
+               : qsTr("已挤出 %1 条边").arg(count), "success")
+        return true
     }
 
     function applyTopologyToolHover() {
@@ -347,13 +374,9 @@ Item {
         if (tool === "split")
             return splitEdgeAt(index)
         if (tool === "loopcut")
-            return beginLoopCutAt(index)
-        if (tool === "merge")
-            return mergeVertexAt(index)
+            return false
         if (tool === "extrude")
-            return extrudeAt(type, index)
-        if (tool === "delete")
-            return deleteAt(type, index)
+            return false
         return false
     }
 
@@ -584,6 +607,7 @@ Item {
         if (previous !== activeObjectId) {
             faceCreateActive = false
             loopCutActive = false
+            extrudeDragActive = false
             activeTopologyTool = ""
             hoverTopologyType = ""
             hoverTopologyIndex = -1
@@ -676,6 +700,7 @@ Item {
         if (selectionMode !== "object") {
             faceCreateActive = false
             loopCutActive = false
+            extrudeDragActive = false
             activeTopologyTool = ""
             hoverTopologyType = ""
             hoverTopologyIndex = -1
@@ -1193,6 +1218,7 @@ Item {
         lastComponentMode = state.lastComponentMode || "vertex"
         faceCreateActive = state.faceCreateActive === true
         loopCutActive = false
+        _clearExtrudeDragState()
         activeTopologyTool = ""
         hoverTopologyType = ""
         hoverTopologyIndex = -1
@@ -2239,19 +2265,60 @@ Item {
         _refreshLoopCutPreview()
     }
 
-    function applyLoopCut() {
-        if (!loopCutActive)
-            return false
+    function previewLoopCutAt(edgeIndex, offset) {
         var object = activeEditableObject()
-        if (!object) {
-            notify(qsTr("该对象已锁定或已蒙皮，无法进行拓扑编辑"), "warning")
+        if (!object || edgeIndex < 0
+                || edgeIndex * 2 + 1 >= object.mesh.edges.length) {
+            clearLoopCutPreview()
             return false
         }
+        var mesh = object.mesh
+        var a = Mesh.uniqueVertexPosition(mesh, mesh.edges[edgeIndex * 2])
+        var b = Mesh.uniqueVertexPosition(mesh, mesh.edges[edgeIndex * 2 + 1])
+        var dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+        var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
+        if (dl < 1e-8) {
+            clearLoopCutPreview()
+            return false
+        }
+        loopCutStart = a
+        loopCutEnd = b
+        loopCutNormal = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
+        loopCutOffset = Math.max(0.02, Math.min(0.98, offset))
+        var preview = null
+        try {
+            preview = Mesh.previewSlice(mesh, _loopCutOrigin(), loopCutNormal)
+        } catch (error) {
+            preview = null
+        }
+        if (!preview || preview.segments.length === 0) {
+            loopCutActive = false
+            loopCutPreviewSegments = []
+            return false
+        }
+        loopCutPreviewSegments = preview.segments
+        loopCutActive = true
+        return true
+    }
+
+    function clearLoopCutPreview() {
+        if (!loopCutActive && loopCutPreviewSegments.length === 0)
+            return
+        loopCutActive = false
+        loopCutPreviewSegments = []
+    }
+
+    function applyLoopCut() {
+        if (!loopCutActive || loopCutPreviewSegments.length === 0)
+            return false
+        var object = activeEditableObject()
+        if (!object)
+            return false
         var origin = _loopCutOrigin()
         var normal = loopCutNormal.slice()
         var probe = Mesh.clone(object.mesh)
         if (!Mesh.sliceByPlane(probe, origin, normal)) {
-            notify(qsTr("这个位置没有可切的面，请移动切入位置"), "warning")
+            clearLoopCutPreview()
             return false
         }
         var result = null
@@ -2268,11 +2335,13 @@ Item {
             selectionChanged()
         })
         if (!result) {
-            notify(qsTr("无法在这个位置完成环切"), "warning")
+            clearLoopCutPreview()
             return false
         }
         loopCutApplied++
-        _refreshLoopCutPreview()
+        clearLoopCutPreview()
+        _refreshInteraction()
+        selectionChanged()
         notify(qsTr("已添加环切边 %1 条，可继续移动并点击；Esc 结束")
                .arg(result.selectedEdges.length), "success")
         return true
@@ -2301,16 +2370,10 @@ Item {
 
     function toggleLoopCutTool() {
         if (activeTopologyTool === "loopcut") {
-            if (loopCutActive)
-                endLoopCut()
-            else
-                deactivateTopologyTool()
+            deactivateTopologyTool()
             return true
         }
         setTopologyTool("loopcut")
-        if (activeTopologyTool === "loopcut" && selectionMode === "edge"
-                && selectedEdges.length > 0)
-            return beginLoopCutAt(selectedEdges[0])
         return activeTopologyTool === "loopcut"
     }
 
@@ -2478,9 +2541,7 @@ Item {
     function _refreshVertexOverlay() {
         var points = []
         var needsVertices = selectionMode === "vertex"
-                            || activeTopologyTool === "merge"
                             || activeTopologyTool === "face"
-                            || activeTopologyTool === "delete"
         if (needsVertices && activeObjectData && !isSkinned(activeObjectData)) {
             var object = activeObjectData
             var count = object.mesh.uniqueToVertices.length
@@ -3205,6 +3266,7 @@ Item {
         activeTopologyTool = ""
         hoverTopologyType = ""
         hoverTopologyIndex = -1
+        _clearExtrudeDragState()
         loopCutPreviewSegments = []
         _setActiveBone("")
         var savedSelection = data.selection && data.selection.objects
@@ -3272,6 +3334,7 @@ Item {
         activeTopologyTool = ""
         hoverTopologyType = ""
         hoverTopologyIndex = -1
+        _clearExtrudeDragState()
         loopCutPreviewSegments = []
         _setActiveObject("")
         _setActiveBone("")

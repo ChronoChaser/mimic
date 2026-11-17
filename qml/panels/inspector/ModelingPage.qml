@@ -104,7 +104,7 @@ Item {
         Text {
             visible: !!root.obj && root.activeTool === "" && !root.faceActive
             width: parent.width
-            text: qsTr("使用顶部「拓扑」工具栏选择工具。选中后指向顶点、边或面即可自动高亮并操作，不需要先切换 F9/F10/F11。")
+            text: qsTr("顶部工具栏的工具会自动高亮可操作元素；合并/删除是对当前选择执行的即时操作，不进入工具模式。")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10

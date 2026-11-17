@@ -172,7 +172,7 @@ ApplicationWindow {
         z: 1200
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 64
+        anchors.topMargin: 96
     }
 
     HelpDialog {

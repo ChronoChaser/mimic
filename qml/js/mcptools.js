@@ -159,7 +159,7 @@ function definitions() {
         {
             name: "merge_vertices",
             title: "Merge vertices",
-            description: "Merge two or more welded vertices into their average position, collapsing incident faces that become degenerate. The object must not be locked or skinned.",
+            description: "Merge two or more welded vertices into their average position. Faces collapse repeated corners instead of being dropped, so faces adjacent to a removed edge are preserved when they still have at least three unique corners (usually as triangles).",
             inputSchema: {
                 type: "object",
                 properties: {

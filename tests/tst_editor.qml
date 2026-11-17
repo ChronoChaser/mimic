@@ -322,36 +322,44 @@ Item {
             compare(editor.activeTopologyTool, "")
 
             editor.setTopologyTool("extrude")
-            editor.setHoverTopology("face", 0)
+            compare(editor.activeTopologyTool, "extrude")
             var beforeFaces = mesh.faces.length
-            verify(editor.applyTopologyToolHover())
+            verify(editor.beginExtrudeDrag("face", 0))
+            verify(editor.extrudeDragActive)
+            var topFace = editor.selectedFaces[0]
+            var centerBefore = Mesh.faceCenter(mesh, topFace)
+            verify(editor.updateExtrudeDrag(0.25))
+            var centerAfter = Mesh.faceCenter(mesh, topFace)
+            verify(Math.abs(centerAfter[0] - centerBefore[0])
+                   + Math.abs(centerAfter[1] - centerBefore[1])
+                   + Math.abs(centerAfter[2] - centerBefore[2]) > 0.05)
+            verify(editor.endExtrudeDrag(true))
+            verify(!editor.extrudeDragActive)
             verify(mesh.faces.length > beforeFaces)
             compare(editor.activeTopologyTool, "extrude")
+            editor.undo()
+            compare(editor.objectById[cube.id].mesh.faces.length, beforeFaces)
             editor.deactivateTopologyTool()
         }
 
-        function test_topologyToolMergeAndDelete() {
+        function test_mergeAndDeleteOperations() {
             var cube = editor.addPrimitive("box")
             editor.selectObject(cube.id, false, false)
             var mesh = editor.objectById[cube.id].mesh
-            editor.setTopologyTool("merge")
-            compare(editor.activeTopologyTool, "merge")
+            editor.setSelectionMode("vertex")
+            editor.selectVerticesBulk([0, 1], false, false)
             var beforeVerts = mesh.uniquePositions.length / 3
-            editor.setHoverTopology("vertex", 0)
-            verify(editor.applyTopologyToolHover())
-            editor.setHoverTopology("vertex", 1)
-            verify(editor.applyTopologyToolHover())
-            verify(mesh.uniquePositions.length / 3 < beforeVerts)
-            compare(editor.activeTopologyTool, "merge")
-            editor.deactivateTopologyTool()
-
-            editor.setTopologyTool("delete")
-            editor.setHoverTopology("face", 0)
             var beforeFaces = mesh.faces.length
-            verify(editor.applyTopologyToolHover())
-            verify(mesh.faces.length < beforeFaces)
-            compare(editor.activeTopologyTool, "delete")
-            editor.deactivateTopologyTool()
+            verify(editor.mergeSelectedVertices())
+            verify(mesh.uniquePositions.length / 3 < beforeVerts)
+            compare(mesh.faces.length, beforeFaces)
+            compare(editor.activeTopologyTool, "")
+
+            editor.setSelectionMode("face")
+            editor.selectFaces([0], false, false)
+            var beforeDelete = mesh.faces.length
+            verify(editor.deleteSelectedComponents())
+            verify(mesh.faces.length < beforeDelete)
         }
 
         function test_topologyToolLoopAndFace() {
@@ -359,12 +367,17 @@ Item {
             editor.selectObject(cube.id, false, false)
             editor.setTopologyTool("loopcut")
             compare(editor.activeTopologyTool, "loopcut")
-            editor.setHoverTopology("edge", 0)
-            verify(editor.applyTopologyToolHover())
+            verify(editor.previewLoopCutAt(0, 0.5))
             verify(editor.loopCutActive)
-            editor.endLoopCut()
+            verify(editor.loopCutPreviewSegments.length > 0)
+            verify(editor.applyLoopCut())
             verify(!editor.loopCutActive)
+            compare(editor.loopCutApplied, 1)
+            editor.deactivateTopologyTool()
             compare(editor.activeTopologyTool, "")
+            verify(!editor.previewLoopCutAt(-1, 0.5))
+            verify(!editor.loopCutActive)
+            verify(!editor.applyLoopCut())
 
             editor.setTopologyTool("face")
             verify(editor.faceCreateActive)
@@ -389,39 +402,28 @@ Item {
             var cube = editor.addPrimitive("box")
             verify(cube !== null)
             editor.selectObject(cube.id, false, false)
-            editor.setSelectionMode("edge")
+            editor.setTopologyTool("loopcut")
             var mesh = editor.objectById[cube.id].mesh
-            var cutIndex = -1
-            for (var i = 0; i < mesh.edges.length; i += 2) {
-                var ia = mesh.edges[i]
-                var ib = mesh.edges[i + 1]
-                var p = mesh.uniquePositions
-                if (Math.abs(p[ia * 3] - p[ib * 3]) < 0.0001
-                        && Math.abs(p[ia * 3 + 2] - p[ib * 3 + 2]) < 0.0001
-                        && Math.abs(p[ia * 3 + 1] - p[ib * 3 + 1]) > 0.05) {
-                    cutIndex = i / 2
-                    break
-                }
-            }
-            verify(cutIndex >= 0)
-            editor.selectEdge(cutIndex, false, false)
-            verify(editor.beginLoopCut())
+            verify(editor.previewLoopCutAt(0, 0.25))
             verify(editor.loopCutActive)
-            verify(editor.loopCutPreviewSegments.length > 0)
             var startFaces = mesh.faces.length
-            editor.setLoopCutOffset(0.25)
-            fuzzyCompare(editor.loopCutOffset, 0.25, 0.0001)
             verify(editor.applyLoopCut())
-            verify(editor.loopCutActive)
+            verify(!editor.loopCutActive)
             compare(editor.loopCutApplied, 1)
             verify(mesh.faces.length > startFaces)
             var afterFirst = mesh.faces.length
-            editor.setLoopCutOffset(0.75)
-            verify(editor.loopCutPreviewSegments.length > 0)
+            var found = false
+            for (var e = 0; e < mesh.edges.length / 2; ++e) {
+                if (editor.previewLoopCutAt(e, 0.75)) {
+                    found = true
+                    break
+                }
+            }
+            verify(found)
             verify(editor.applyLoopCut())
             compare(editor.loopCutApplied, 2)
             verify(mesh.faces.length > afterFirst)
-            verify(editor.endLoopCut())
+            editor.deactivateTopologyTool()
             verify(!editor.loopCutActive)
             for (var f = 0; f < mesh.faces.length; ++f)
                 compare(mesh.faces[f].length, 4)

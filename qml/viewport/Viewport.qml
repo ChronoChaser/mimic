@@ -21,6 +21,8 @@ Item {
     property int pressModifiers: 0
     property int pressButton: Qt.NoButton
     property bool marqueeActive: false
+    property string extrudePendingType: ""
+    property int extrudePendingIndex: -1
     property real marqueeStartX: 0
     property real marqueeStartY: 0
     property real marqueeEndX: 0
@@ -32,7 +34,10 @@ Item {
     function refreshLabels() {
         if (!editor)
             return
-        if (editor.loopCutActive) {
+        if (editor.extrudeDragActive) {
+            modeLabel = qsTr("挤出")
+            detailLabel = qsTr("拖动中 · %1 m").arg(editor.extrudeDragDistance.toFixed(2))
+        } else if (editor.loopCutActive) {
             modeLabel = qsTr("环切")
             detailLabel = qsTr("位置 %1% · 点击切面 · Esc 结束")
                           .arg(Math.round(editor.loopCutOffset * 100))
@@ -42,12 +47,16 @@ Item {
                           .arg(editor.selectedVertices.length)
         } else if (editor.activeTopologyTool !== "") {
             modeLabel = editor.topologyToolLabel(editor.activeTopologyTool)
-            detailLabel = editor.hoverTopologyType !== ""
-                          ? qsTr("点击%1应用 · Esc 退出")
-                            .arg(editor.hoverTopologyType === "vertex" ? qsTr("顶点")
-                                 : editor.hoverTopologyType === "edge" ? qsTr("边")
-                                 : qsTr("面"))
-                          : editor.topologyToolHint(editor.activeTopologyTool)
+            if (editor.hoverTopologyType !== "") {
+                var hoverName = editor.hoverTopologyType === "vertex" ? qsTr("顶点")
+                              : editor.hoverTopologyType === "edge" ? qsTr("边")
+                              : qsTr("面")
+                detailLabel = editor.activeTopologyTool === "extrude"
+                              ? qsTr("按住拖动%1挤出 · Esc 退出").arg(hoverName)
+                              : qsTr("点击%1应用 · Esc 退出").arg(hoverName)
+            } else {
+                detailLabel = editor.topologyToolHint(editor.activeTopologyTool)
+            }
         } else if (editor.selectionMode === "vertex") {
             modeLabel = qsTr("顶点模式")
             detailLabel = editor.activeObjectData
@@ -355,9 +364,85 @@ Item {
         return M.inverseTransformPoint(object.position, object.rotation, object.scale, point)
     }
 
+    function extrudeDistanceFromMouse(mx, my) {
+        if (!editor || !editor.extrudeDragActive || !editor.activeObjectData)
+            return 0
+        var object = editor.activeObjectData
+        var pivot = editor.extrudeDragPivot
+        var normal = editor.extrudeDragNormal
+        var wp = M.transformPoint(object.position, object.rotation, object.scale, pivot)
+        var wt = M.transformPoint(object.position, object.rotation, object.scale,
+                                  [pivot[0] + normal[0], pivot[1] + normal[1],
+                                   pivot[2] + normal[2]])
+        var sp = overlayView.mapFrom3DScene(Qt.vector3d(wp[0], wp[1], wp[2]))
+        var st = overlayView.mapFrom3DScene(Qt.vector3d(wt[0], wt[1], wt[2]))
+        var vx = st.x - sp.x
+        var vy = st.y - sp.y
+        var len2 = vx * vx + vy * vy
+        var dragLen = Math.sqrt((mx - pressX) * (mx - pressX)
+                                + (my - pressY) * (my - pressY))
+        var distance
+        if (len2 > 9) {
+            // Move the new top by the dragged screen distance, along the
+            // projected extrusion normal. Using magnitude (instead of only
+            // the signed projection) keeps the drag responsive when the
+            // normal is close to the view direction.
+            distance = dragLen / Math.sqrt(len2)
+        } else {
+            var wpp = M.worldPerPixel(editor.cameraFov, height, editor.cameraDistance)
+            var scale = Math.max(0.0001, (Math.abs(object.scale[0])
+                                          + Math.abs(object.scale[1])
+                                          + Math.abs(object.scale[2])) / 3)
+            distance = dragLen * wpp / scale
+        }
+        return Math.max(0.0005, distance)
+    }
+
+    function updateLoopCutToolHover(mx, my) {
+        if (!editor || editor.activeTopologyTool !== "loopcut"
+                || !editor.activeObjectData)
+            return
+        var object = editor.activeObjectData
+        var edge = nearestEdge(mx, my, 11)
+        if (edge < 0) {
+            editor.clearLoopCutPreview()
+            editor.setHoverTopology("", -1)
+            return
+        }
+        var mesh = object.mesh
+        var ai = mesh.edges[edge * 2]
+        var bi = mesh.edges[edge * 2 + 1]
+        var wa = M.transformPoint(object.position, object.rotation, object.scale,
+                                  Mesh.uniqueVertexPosition(mesh, ai))
+        var wb = M.transformPoint(object.position, object.rotation, object.scale,
+                                  Mesh.uniqueVertexPosition(mesh, bi))
+        var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
+        var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
+        var dx = sb.x - sa.x
+        var dy = sb.y - sa.y
+        var len2 = dx * dx + dy * dy
+        if (len2 < 16) {
+            editor.clearLoopCutPreview()
+            editor.setHoverTopology("", -1)
+            return
+        }
+        var t = ((mx - sa.x) * dx + (my - sa.y) * dy) / len2
+        var ok = false
+        try {
+            ok = editor.previewLoopCutAt(edge, t)
+        } catch (error) {
+            ok = false
+        }
+        if (ok) {
+            editor.setHoverTopology("edge", edge)
+        } else {
+            editor.clearLoopCutPreview()
+            editor.setHoverTopology("", -1)
+        }
+    }
+
     function updateTopologyHover(mx, my) {
-        if (!editor || editor.activeTopologyTool === "" || !editor.activeObjectData
-                || editor.loopCutActive) {
+        if (!editor || editor.activeTopologyTool === "" || !editor.activeObjectData) {
             if (editor)
                 editor.setHoverTopology("", -1)
             return
@@ -365,11 +450,11 @@ Item {
         var tool = editor.activeTopologyTool
         var type = ""
         var index = -1
-        if (tool === "split" || tool === "loopcut") {
+        if (tool === "split") {
             index = nearestEdge(mx, my, 11)
             if (index >= 0)
                 type = "edge"
-        } else if (tool === "merge" || tool === "face") {
+        } else if (tool === "face") {
             index = nearestVertex(mx, my)
             if (index >= 0)
                 type = "vertex"
@@ -382,41 +467,8 @@ Item {
                 if (index >= 0)
                     type = "face"
             }
-        } else if (tool === "delete") {
-            index = nearestVertex(mx, my)
-            if (index >= 0) {
-                type = "vertex"
-            } else {
-                index = nearestEdge(mx, my, 9)
-                if (index >= 0) {
-                    type = "edge"
-                } else {
-                    index = faceIndexAt(mx, my)
-                    if (index >= 0)
-                        type = "face"
-                }
-            }
         }
         editor.setHoverTopology(type, index)
-    }
-
-    function updateLoopCutFromMouse(mx, my) {
-        if (!editor || !editor.loopCutActive || !editor.activeObjectData)
-            return
-        var object = editor.activeObjectData
-        var wa = M.transformPoint(object.position, object.rotation, object.scale,
-                                  editor.loopCutStart)
-        var wb = M.transformPoint(object.position, object.rotation, object.scale,
-                                  editor.loopCutEnd)
-        var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
-        var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
-        var dx = sb.x - sa.x
-        var dy = sb.y - sa.y
-        var len2 = dx * dx + dy * dy
-        if (len2 < 16)
-            return
-        var t = ((mx - sa.x) * dx + (my - sa.y) * dy) / len2
-        editor.setLoopCutOffset(t)
     }
 
     function hitObjectId(mx, my) {
@@ -880,16 +932,25 @@ Item {
                 dragMode = ""
                 return
             }
-            if (editor && editor.loopCutActive && !alt
+            if (editor && editor.activeTopologyTool === "extrude" && !alt
                     && mouse.button === Qt.LeftButton) {
-                updateLoopCutFromMouse(mouse.x, mouse.y)
-                dragMode = "click"
+                updateTopologyHover(mouse.x, mouse.y)
+                extrudePendingType = editor.hoverTopologyType
+                extrudePendingIndex = editor.hoverTopologyIndex
+                if ((extrudePendingType === "face" || extrudePendingType === "edge")
+                        && extrudePendingIndex >= 0)
+                    dragMode = "extrudePending"
+                else
+                    dragMode = ""
                 gizmo.hoverAxis = ""
                 return
             }
             if (editor && editor.activeTopologyTool !== "" && !alt
                     && mouse.button === Qt.LeftButton) {
-                updateTopologyHover(mouse.x, mouse.y)
+                if (editor.activeTopologyTool === "loopcut")
+                    updateLoopCutToolHover(mouse.x, mouse.y)
+                else
+                    updateTopologyHover(mouse.x, mouse.y)
                 dragMode = "click"
                 gizmo.hoverAxis = ""
                 return
@@ -915,11 +976,36 @@ Item {
         onPositionChanged: function(mouse) {
             var dx = mouse.x - lastX
             var dy = mouse.y - lastY
-            if (editor && editor.loopCutActive
+            if (dragMode === "extrudePending") {
+                var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
+                                      + (mouse.y - pressY) * (mouse.y - pressY))
+                if ((mouse.buttons & Qt.LeftButton) && moved > 3) {
+                    if (editor.beginExtrudeDrag(extrudePendingType, extrudePendingIndex)) {
+                        dragMode = "extrude"
+                        editor.updateExtrudeDrag(extrudeDistanceFromMouse(mouse.x, mouse.y))
+                    } else {
+                        dragMode = ""
+                    }
+                }
+                lastX = mouse.x
+                lastY = mouse.y
+                return
+            }
+            if (dragMode === "extrude") {
+                editor.updateExtrudeDrag(extrudeDistanceFromMouse(mouse.x, mouse.y))
+                lastX = mouse.x
+                lastY = mouse.y
+                return
+            }
+            if (editor && editor.activeTopologyTool === "loopcut"
                     && dragMode !== "orbit" && dragMode !== "pan"
-                    && dragMode !== "dolly" && dragMode !== "gizmo")
-                updateLoopCutFromMouse(mouse.x, mouse.y)
-            if (editor && editor.activeTopologyTool !== "" && !editor.loopCutActive
+                    && dragMode !== "dolly" && dragMode !== "gizmo") {
+                updateLoopCutToolHover(mouse.x, mouse.y)
+                lastX = mouse.x
+                lastY = mouse.y
+                return
+            }
+            if (editor && editor.activeTopologyTool !== ""
                     && dragMode !== "orbit" && dragMode !== "pan"
                     && dragMode !== "dolly" && dragMode !== "gizmo")
                 updateTopologyHover(mouse.x, mouse.y)
@@ -955,7 +1041,12 @@ Item {
         }
 
         onReleased: function(mouse) {
-            if (dragMode === "gizmo") {
+            if (dragMode === "extrude") {
+                editor.endExtrudeDrag(true)
+                dragMode = ""
+            } else if (dragMode === "extrudePending") {
+                dragMode = ""
+            } else if (dragMode === "gizmo") {
                 gizmo.endDrag()
             } else if (dragMode === "marquee") {
                 marqueeEndX = Math.max(0, Math.min(width, mouse.x))
@@ -965,10 +1056,18 @@ Item {
             } else if (dragMode === "click") {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
-                if (editor && editor.loopCutActive)
+                if (editor && editor.activeTopologyTool === "loopcut") {
+                    if (moved < 5 && editor.loopCutPreviewSegments.length > 0) {
+                        if (editor.applyLoopCut())
+                            updateLoopCutToolHover(mouse.x, mouse.y)
+                        else
+                            editor.clearLoopCutPreview()
+                    }
+                } else if (editor && editor.loopCutActive) {
                     editor.applyLoopCut()
-                else if (moved < 5)
+                } else if (moved < 5) {
                     handleClick(mouse.x, mouse.y, pressModifiers)
+                }
             }
             dragMode = ""
         }

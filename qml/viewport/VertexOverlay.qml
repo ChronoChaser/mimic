@@ -7,9 +7,7 @@ Node {
     property var editor: null
 
     visible: editor ? ((editor.selectionMode === "vertex"
-                        || editor.activeTopologyTool === "merge"
-                        || editor.activeTopologyTool === "face"
-                        || editor.activeTopologyTool === "delete")
+                        || editor.activeTopologyTool === "face")
                        && editor.vertexPointData.length > 0) : false
 
     PrincipledMaterial {

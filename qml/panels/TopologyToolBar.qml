@@ -12,8 +12,19 @@ Rectangle {
 
     readonly property var obj: editor ? editor.activeObjectData : null
     readonly property bool canEdit: !!obj && !obj.locked
+                                      && obj.visible !== false
                                       && !(obj.skin && obj.skin.enabled)
     readonly property bool toolActive: editor && editor.activeTopologyTool !== ""
+    readonly property int selectedVertices: editor ? editor.selectedVertices.length : 0
+    readonly property int selectedEdges: editor ? editor.selectedEdges.length : 0
+    readonly property int selectedFaces: editor ? editor.selectedFaces.length : 0
+    readonly property bool canMerge: canEdit && editor
+                                     && editor.selectionMode === "vertex"
+                                     && selectedVertices >= 2
+    readonly property bool canDelete: canEdit && editor
+                                      && ((editor.selectionMode === "vertex" && selectedVertices > 0)
+                                          || (editor.selectionMode === "edge" && selectedEdges > 0)
+                                          || (editor.selectionMode === "face" && selectedFaces > 0))
 
     function toolEnabled() {
         return !!editor && (canEdit || toolActive)
@@ -34,7 +45,7 @@ Rectangle {
         spacing: 4
 
         Text {
-            text: qsTr("拓扑")
+            text: qsTr("工具")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10
@@ -52,21 +63,12 @@ Rectangle {
             onClicked: root.editor.setTopologyTool("split")
         }
         FlatButton {
-            text: qsTr("合并顶点")
-            icon: "merge"
-            compact: true
-            active: root.editor && root.editor.activeTopologyTool === "merge"
-            enabled: root.toolEnabled()
-            tooltip: qsTr("合并顶点：依次点击两个顶点")
-            onClicked: root.editor.setTopologyTool("merge")
-        }
-        FlatButton {
             text: qsTr("挤出")
             icon: "extrude"
             compact: true
             active: root.editor && root.editor.activeTopologyTool === "extrude"
             enabled: root.toolEnabled()
-            tooltip: qsTr("挤出：点击面或边")
+            tooltip: qsTr("挤出：按住并拖动面或边")
             onClicked: root.editor.setTopologyTool("extrude")
         }
         FlatButton {
@@ -75,7 +77,7 @@ Rectangle {
             compact: true
             active: root.editor && root.editor.activeTopologyTool === "loopcut"
             enabled: root.toolEnabled()
-            tooltip: qsTr("环切：点击边开始定位切面")
+            tooltip: qsTr("环切：移动鼠标预览，点击执行")
             onClicked: root.editor.setTopologyTool("loopcut")
         }
         FlatButton {
@@ -87,15 +89,47 @@ Rectangle {
             tooltip: qsTr("生成面：点选 3–4 个顶点")
             onClicked: root.editor.setTopologyTool("face")
         }
+
+        Rectangle {
+            Layout.leftMargin: 6
+            Layout.rightMargin: 6
+            width: 1
+            height: 18
+            color: Ui.borderSoft
+        }
+
+        Text {
+            text: qsTr("操作")
+            color: Ui.textFaint
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+            font.weight: 500
+            Layout.rightMargin: 4
+        }
+        FlatButton {
+            text: qsTr("合并")
+            icon: "merge"
+            compact: true
+            enabled: root.canMerge
+            tooltip: qsTr("合并选中的顶点 (M)")
+            onClicked: {
+                if (root.editor.activeTopologyTool !== "")
+                    root.editor.deactivateTopologyTool()
+                root.editor.mergeSelectedVertices()
+            }
+        }
         FlatButton {
             text: qsTr("删除")
             icon: "trash"
             compact: true
             danger: true
-            active: root.editor && root.editor.activeTopologyTool === "delete"
-            enabled: root.toolEnabled()
-            tooltip: qsTr("删除：点击顶点、边或面")
-            onClicked: root.editor.setTopologyTool("delete")
+            enabled: root.canDelete
+            tooltip: qsTr("删除选中的顶点、边或面 (Del)")
+            onClicked: {
+                if (root.editor.activeTopologyTool !== "")
+                    root.editor.deactivateTopologyTool()
+                root.editor.deleteSelectedComponents()
+            }
         }
 
         Item { Layout.fillWidth: true }
@@ -105,16 +139,16 @@ Rectangle {
                 if (!root.editor)
                     return ""
                 if (root.editor.loopCutActive)
-                    return qsTr("移动鼠标定位 · 点击切面 · Esc 结束")
+                    return qsTr("移动鼠标预览 · 点击执行 · Esc 退出")
                 if (root.editor.faceCreateActive)
-                    return qsTr("已指定 %1/4 · 满 4 自动生成 · Esc 取消")
+                    return qsTr("已指定 %1/4 · 满 4 自动生成 · Esc 退出")
                            .arg(root.editor.selectedVertices.length)
                 if (root.editor.activeTopologyTool !== "")
                     return root.editor.topologyToolHint(root.editor.activeTopologyTool)
                            + qsTr(" · Esc 退出")
-                return qsTr("选择拓扑工具后，指向支持的元素会自动高亮")
+                return qsTr("工具自动高亮可操作元素；合并/删除对当前选择执行")
             }
-            color: root.toolActive ? Ui.info : Ui.textFaint
+            color: root.toolActive || root.canMerge || root.canDelete ? Ui.info : Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10
             elide: Text.ElideRight

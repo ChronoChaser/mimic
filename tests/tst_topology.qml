@@ -70,6 +70,27 @@ Item {
             checkMeshValid(mesh, "split multiple")
         }
 
+        function test_mergePreservesAdjacentFaces() {
+            var mesh = makeBox()
+            var edgeA = mesh.edges[0]
+            var edgeB = mesh.edges[1]
+            var beforeFaces = mesh.faces.length
+            var result = Mesh.mergeVertices(mesh, [edgeA, edgeB])
+            verify(result !== null)
+            compare(mesh.faces.length, beforeFaces)
+            compare(result.removedFaces, 0)
+            for (var f = 0; f < mesh.faces.length; ++f) {
+                var face = mesh.faces[f]
+                verify(face.length >= 3)
+                var seen = Object.create(null)
+                for (var i = 0; i < face.length; ++i) {
+                    verify(!seen[face[i]], "merge left a repeated face corner")
+                    seen[face[i]] = true
+                }
+            }
+            checkMeshValid(mesh, "merge preserves adjacent faces")
+        }
+
         function test_mergeVertices() {
             var mesh = makeBox()
             var before = mesh.uniquePositions.length / 3

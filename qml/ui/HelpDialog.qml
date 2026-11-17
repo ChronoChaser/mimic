@@ -86,15 +86,16 @@ Popup {
                         { title: qsTr("工具与选择"),
                           rows: [
                               { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
-                              { key: "顶部拓扑栏", label: qsTr("添加顶点 / 合并 / 挤出 / 环切 / 生成面 / 删除") },
-                              { key: "悬停元素", label: qsTr("自动高亮当前工具可操作的顶点、边或面") },
+                              { key: "顶部拓扑工具", label: qsTr("添加顶点 / 挤出 / 环切 / 生成面") },
+                              { key: "顶部拓扑操作", label: qsTr("合并 / 删除：对当前选中组件立即执行") },
+                              { key: "悬停元素", label: qsTr("工具自动高亮可操作的顶点、边或面") },
                               { key: "F8", label: qsTr("对象 / 组件模式切换") },
                               { key: "F9 / F10 / F11", label: qsTr("顶点 / 边 / 面模式") },
                               { key: "4 / 5 / 6", label: qsTr("线框 / 实体 / 材质预览") },
                               { key: "F / A", label: qsTr("聚焦选中 / 显示全部") },
                               { key: "M", label: qsTr("合并选中顶点") },
                               { key: "Ctrl + E", label: qsTr("挤出选中的边或面") },
-                              { key: "Ctrl + R", label: qsTr("进入/结束环切；移动鼠标定位，点击连续切") },
+                              { key: "Ctrl + R", label: qsTr("进入/退出环切工具；移动鼠标预览，点击执行") },
                               { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") },
                               { key: "左键拖拽", label: qsTr("框选对象或组件") },
                               { key: "Enter / Backspace", label: qsTr("生成面时完成 / 撤回顶点") },
@@ -158,7 +159,7 @@ Popup {
 
                 Text {
                     width: parent.width
-                    text: qsTr("拓扑工具位于顶部工具栏，指向可操作元素会自动高亮；F8–F11 只负责组件选择模式。M 与 Ctrl+R 是 Mimic 便利键。")
+                    text: qsTr("顶部工具栏中，添加顶点/挤出/环切/生成面是工具；合并/删除是操作。工具会自动高亮可操作元素，挤出按住拖动，环切移动即预览。F8–F11 只负责组件选择模式。")
                     color: Ui.textFaint
                     font.family: Ui.fontFamily
                     font.pixelSize: 9

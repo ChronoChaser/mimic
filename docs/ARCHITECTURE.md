@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.5` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.6` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -140,28 +140,28 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 | face | 多边形面（`mesh.faces`，通常为四边形） | 移动/旋转/缩放、区域挤出、删除、单面选择 |
 
 - **添加顶点**：对每条选中边取中点，拆分所有包含该边的多边形。三角形拆成两个三角形；四边形拆成一个三角形和一个四边形；更高阶边形保留为插入新顶点的 n-gon。操作后切换到顶点模式并选中新顶点。
-- **合并顶点**：选中顶点求平均位置，重映射所有面；出现重复索引的退化面被移除，再压缩未使用顶点。
+- **合并顶点**：选中顶点求平均位置，重映射所有面；面中重复的角点被折叠去重，而不是整面删除。因此合并一条边时，相邻的四边形会变为合法三角形，边消失但面保留；只有在去重后少于 3 个角点或面积为零时才移除。
 - **挤出边**：沿相邻面的平均法线复制端点，每个选中边生成一个四边面。开放网格的所有面使用 NoCulling，避免背面消失。
 - **挤出面**：对选中多边形的顶点做区域级复制；只在区域边界生成四边侧壁，内部共享新顶点；原始面被移除，新顶面替换它们。
-- **环切 / Multi-Cut**：`Mesh._sliceByPlaneData()` 使用任意平面裁剪所有面，返回新拓扑与切边；`previewSlice()` 只返回预览线段，`sliceByPlane()` 才写回网格。平面法线沿选中边，起点由交互位置（或 MCP `offset`）决定。`Editor.beginLoopCut()` 进入工具状态，鼠标在屏幕上沿种子边投影出位置，`loopCutPreviewSegments` 驱动实时叠加；每次点击应用一刀且工具保持开启，`Esc/Enter/右键` 结束。每条被穿过的边共享一个交点，正负两侧分别裁剪为多边形（不三角化），因此标准四边形环切保持四边形。
+- **环切 / Multi-Cut**：`Mesh._sliceByPlaneData()` 使用任意平面裁剪所有面，返回新拓扑与切边；`previewSlice()` 只返回预览线段，`sliceByPlane()` 才写回网格。工具模式下鼠标靠近边即确定种子边，并沿该边投影出 offset；`Editor.previewLoopCutAt()` 计算 `loopCutPreviewSegments` 驱动实时叠加。单击应用一刀，工具保持开启；无有效边、预览线段为空或解算失败时不保留 `loopCutActive` 预览，点击 `applyLoopCut()` 直接返回 false，不写网格也不报成功。`beginLoopCut()` / `loopCutSelectedEdge(offset)` 仍保留给 API、测试和 MCP 一次性入口。
 - **生成面**：`Mesh.addFace()` 从选中的 3–4 个焊接顶点构造一个多边形；按点击顺序确定绕向，并可选择朝向相机；重复/重叠面与共线面被拒绝。第 4 个顶点自动完成；空白点击通过 `Mesh.addVertex()` 在活动对象表面或构造平面上创建孤立顶点，且始终先做现有顶点的 13 px 屏幕命中。
 
 - **删除**：顶点删除会移除使用它的面；边删除删除相邻面；面删除直接移除。之后都压缩拓扑。
 
 所有操作通过 `Editor` 的公开方法执行；UI、快捷键和 MCP 共用这些方法，并且每个操作恰好进入一个撤销节点。操作后若切换了组件类型（如拆分边后进入顶点模式），会显式发出 `selectionChanged`，并更新 Gizmo 枢轴与叠加层。
 
-### 4.2.2 拓扑工具模式
+### 4.2.2 拓扑工具与操作
 
-顶部 `TopologyToolBar.qml` 提供六个工具：添加顶点、合并顶点、挤出、环切、生成面、删除。`Editor.activeTopologyTool` 保存当前工具；`setTopologyTool()` 切换时清理上一切面/生成面会话。工具操作不依赖当前 `selectionMode`：
+顶部 `TopologyToolBar.qml` 分成两组。**工具**有四个：添加顶点、挤出、环切、生成面；`Editor.activeTopologyTool` 只保存这些工具。**操作**是合并顶点、删除：它们是即时按钮，不设置 `activeTopologyTool`，直接调用 `mergeSelectedVertices()` / `deleteSelectedComponents()` 处理当前选择。
+
+工具执行不依赖当前 `selectionMode`：
 
 - `split`：悬停边，点击调用 `splitEdgeAt()`；内部切到 edge 模式后拆分，再保留工具。
-- `merge`：悬停顶点，点击依次累积两个顶点并自动合并；工具保持开启，可继续下一对。
-- `extrude`：悬停时优先 8 px 内的边，否则取面；点击调用 `extrudeAt()`。
-- `loopcut`：悬停边，点击调用 `beginLoopCutAt()` 启动 Multi-Cut；之后鼠标定位、点击切面。
+- `extrude`：按住 LMB 拖动面或边。拖动超过 3 px 后调用 `beginExtrudeDrag()`，先以极小距离建立挤出拓扑，随后 `updateExtrudeDrag(distance)` 根据鼠标在投影法线上的位移移动新顶面/顶边；松开 LMB 时 `endExtrudeDrag()` 一次提交撤销节点。新元素在拖动期间实时跟随。
+- `loopcut`：鼠标靠近边就调用 `previewLoopCutAt(edge, t)` 计算切面预览，不需要先点击边；指针沿边投影决定 offset。单击执行当前预览并继续跟随。无有效边、预览线段为空或解算异常时清除预览，点击不执行。
 - `face`：工具启动时调用 `beginFaceCreation(true)`；第 4 点自动确认，成功后退出工具。
-- `delete`：悬停优先级为顶点 → 边 → 面；点击调用 `deleteAt()`，工具保持开启。
 
-`Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停高亮不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
+`Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；环切使用 `updateLoopCutToolHover()` 同时计算种子边和切面位置。`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停/环切预览不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
 
 ## 4.2.3 材质面板刷新
 
@@ -292,7 +292,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 ## 7. 撤销与文档
 
 - `Editor` 使用**快照式撤销**，栈上限 60。
-- 一个快照包括对象（含网格、材质、蒙皮）、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；不包含相机/渲染设置、`activeTopologyTool`、`loopCutActive` 或悬停状态。撤销会退出当前拓扑工具。
+- 一个快照包括对象（含网格、材质、蒙皮）、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；不包含相机/渲染设置、`activeTopologyTool`、`loopCutActive`、`extrudeDragActive` 或悬停状态。撤销会退出当前拓扑工具。
 - 连续操作：`beginUserEdit(label)` 拍快照；连续修改通过 `performEdit` 自动检测已有事务，不再重复入栈；`endUserEdit()` 落事务并标记 dirty。
 - 单次操作：`performEdit(label, op)` 自动开始/结束事务。
 - `restoreSnapshot` 重建对象/骨骼 map、ListModel，并通过 `sceneReloaded` 让 `MeshLayer` 重建所有节点。
