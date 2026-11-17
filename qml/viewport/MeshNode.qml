@@ -25,6 +25,7 @@ Node {
                 syncGeometry()
             syncAppearance()
         } else if (aspect === "material") {
+            syncGeometry()
             syncAppearance()
         } else if (aspect === "mesh") {
             syncGeometry()
@@ -81,10 +82,21 @@ Node {
         }
 
         var bounds = Mesh.positionsBounds(positions)
-        var triangleData = Mesh.triangleVertexData(mesh, positions, normals)
-        shapeGeometry.setTriangleData(triangleData.buffer, mesh.indices.buffer,
-                                      Qt.vector3d(bounds.min[0], bounds.min[1], bounds.min[2]),
-                                      Qt.vector3d(bounds.max[0], bounds.max[1], bounds.max[2]))
+        var textureUrl = objectData.material ? (objectData.material.texture || "") : ""
+        if (textureUrl !== "") {
+            var texturedData = Mesh.texturedTriangleVertexData(mesh, positions, normals,
+                                                              mesh.vertices, mesh.normals)
+            shapeGeometry.setTexturedTriangleData(
+                        texturedData.buffer, mesh.indices.buffer,
+                        Qt.vector3d(bounds.min[0], bounds.min[1], bounds.min[2]),
+                        Qt.vector3d(bounds.max[0], bounds.max[1], bounds.max[2]))
+        } else {
+            var triangleData = Mesh.triangleVertexData(mesh, positions, normals)
+            shapeGeometry.setTriangleData(
+                        triangleData.buffer, mesh.indices.buffer,
+                        Qt.vector3d(bounds.min[0], bounds.min[1], bounds.min[2]),
+                        Qt.vector3d(bounds.max[0], bounds.max[1], bounds.max[2]))
+        }
 
         var wireBounds = Mesh.positionsBounds(uniquePositions)
         var wireData = Mesh.wireVertexData(mesh, uniquePositions)
@@ -111,6 +123,7 @@ Node {
 
         if (mode === "solid") {
             shapeMaterial.baseColor = "#B8B1A5"
+            shapeMaterial.baseColorMap = null
             shapeMaterial.roughness = 0.68
             shapeMaterial.metalness = 0.0
             shapeMaterial.opacity = 1
@@ -118,13 +131,17 @@ Node {
             shapeMaterial.emissiveFactor = Qt.vector3d(0, 0, 0)
         } else if (mode === "wireframe") {
             shapeMaterial.baseColor = "#101318"
+            shapeMaterial.baseColorMap = null
             shapeMaterial.roughness = 1
             shapeMaterial.metalness = 0
             shapeMaterial.opacity = 0.02
             shapeMaterial.alphaMode = PrincipledMaterial.Blend
             shapeMaterial.emissiveFactor = Qt.vector3d(0, 0, 0)
         } else {
-            shapeMaterial.baseColor = material.color
+            var textureUrl = material.texture || ""
+            baseColorTexture.source = textureUrl
+            shapeMaterial.baseColorMap = textureUrl !== "" ? baseColorTexture : null
+            shapeMaterial.baseColor = textureUrl !== "" ? "#FFFFFF" : material.color
             shapeMaterial.roughness = material.roughness
             shapeMaterial.metalness = material.metalness
             shapeMaterial.opacity = material.opacity
@@ -197,6 +214,13 @@ Node {
         function onShadowsChanged() {
             root.syncAppearance()
         }
+    }
+
+    Texture {
+        id: baseColorTexture
+        source: ""
+        generateMipmaps: true
+        mipFilter: Texture.Linear
     }
 
     Model {

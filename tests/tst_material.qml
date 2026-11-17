@@ -34,6 +34,14 @@ Item {
             compare(String(page.color).toUpperCase(), "#E4B54F")
         }
 
+        function test_textureFieldUpdates() {
+            editor.setObjectMaterial("obj-1", { texture: "file:///tmp/mimic-texture.png" })
+            compare(page.textureUrl, "file:///tmp/mimic-texture.png")
+            compare(page.textureName, "mimic-texture.png")
+            editor.setObjectMaterial("obj-1", { texture: "" })
+            compare(page.textureName, qsTr("无贴图"))
+        }
+
         function test_nestedMaterialChangesRefresh() {
             editor.setObjectMaterial("obj-1", {
                 roughness: 0.187, metalness: 0.42, opacity: 0.75, emissive: 0.3

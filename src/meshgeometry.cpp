@@ -57,6 +57,40 @@ void MeshGeometry::setTriangleData(const QByteArray &vertexData,
     finishUpdate();
 }
 
+void MeshGeometry::setTexturedTriangleData(const QByteArray &vertexData,
+                                            const QByteArray &indexData,
+                                            const QVector3D &boundsMin,
+                                            const QVector3D &boundsMax)
+{
+    if (vertexData.isEmpty() || indexData.isEmpty()
+        || vertexData.size() % (8 * int(sizeof(float))) != 0
+        || indexData.size() % int(sizeof(quint32)) != 0) {
+        clearGeometry();
+        return;
+    }
+
+    const int vertexCount = vertexData.size() / (8 * int(sizeof(float)));
+    const int indexCount = indexData.size() / int(sizeof(quint32));
+
+    reset(boundsMin, boundsMax, QStringLiteral("triangles"));
+    setStride(8 * int(sizeof(float)));
+    addAttribute(QQuick3DGeometry::Attribute::PositionSemantic, 0,
+                 QQuick3DGeometry::Attribute::F32Type);
+    addAttribute(QQuick3DGeometry::Attribute::NormalSemantic, 3 * int(sizeof(float)),
+                 QQuick3DGeometry::Attribute::F32Type);
+    addAttribute(QQuick3DGeometry::Attribute::TexCoord0Semantic, 6 * int(sizeof(float)),
+                 QQuick3DGeometry::Attribute::F32Type);
+    addAttribute(QQuick3DGeometry::Attribute::IndexSemantic, 0,
+                 QQuick3DGeometry::Attribute::U32Type);
+    setPrimitiveType(QQuick3DGeometry::PrimitiveType::Triangles);
+    setVertexData(vertexData);
+    setIndexData(indexData);
+
+    m_vertexCount = vertexCount;
+    m_indexCount = indexCount;
+    finishUpdate();
+}
+
 void MeshGeometry::setLineData(const QByteArray &vertexData,
                                const QByteArray &indexData,
                                const QVector3D &boundsMin,

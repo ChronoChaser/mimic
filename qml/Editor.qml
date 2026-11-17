@@ -3,6 +3,7 @@ import "js/math3d.js" as M
 import "js/mesh.js" as Mesh
 import "js/skin.js" as Skin
 import "js/materials.js" as Materials
+import "js/fileformats.js" as FileFormats
 
 // Editor is Mimic's document + interaction model. It intentionally lives in
 // QML: the C++ side only owns render buffers, file IO and the MCP transport.
@@ -38,6 +39,8 @@ Item {
     property string hoverTopologyType: ""
     property int hoverTopologyIndex: -1
     property real loopCutOffset: 0.5
+    property int loopCutSeedA: -1
+    property int loopCutSeedB: -1
     property var loopCutStart: [0, 0, 0]
     property var loopCutEnd: [0, 0, 0]
     property var loopCutNormal: [0, 1, 0]
@@ -108,6 +111,7 @@ Item {
         if (tool === "extrude") return qsTr("挤出")
         if (tool === "loopcut") return qsTr("环切")
         if (tool === "face") return qsTr("生成面")
+        if (tool === "multicut") return qsTr("多切割")
         return ""
     }
 
@@ -116,6 +120,7 @@ Item {
         if (tool === "extrude") return qsTr("拖动面或边挤出")
         if (tool === "loopcut") return qsTr("移动鼠标预览切面，点击执行")
         if (tool === "face") return qsTr("点选顶点；空白处创建顶点")
+        if (tool === "multicut") return qsTr("按住拖动绘制切割曲线")
         return qsTr("选择拓扑工具后，指向支持的元素会自动高亮")
     }
 
@@ -133,7 +138,7 @@ Item {
 
     function setTopologyTool(tool) {
         if (tool !== "" && tool !== "split" && tool !== "extrude"
-                && tool !== "loopcut" && tool !== "face")
+                && tool !== "loopcut" && tool !== "face" && tool !== "multicut")
             return
         if (activeTopologyTool === tool) {
             deactivateTopologyTool()
@@ -149,25 +154,31 @@ Item {
         setHoverTopology("", -1)
         if (tool === "")
             return
-        var object = activeEditableObject()
-        if (!object) {
-            notify(qsTr("请先选择一个未锁定、未蒙皮的网格对象"), "warning")
-            _refreshInteraction()
-            selectionChanged()
-            return
+        // Topology tools are mutually exclusive with move/rotate/scale. The
+        // tool can be armed without an object; selecting an object later
+        // activates its editing flow without dropping the tool.
+        if (transformTool !== "select") {
+            transformTool = "select"
+            toolChanged()
         }
         activeTopologyTool = tool
         if (tool === "loopcut")
             loopCutApplied = 0
-        if (tool === "face") {
+        var object = activeEditableObject()
+        if (tool === "face" && object) {
             if (!beginFaceCreation(true)) {
                 activeTopologyTool = ""
+                _refreshInteraction()
+                selectionChanged()
                 return
             }
         }
         _refreshInteraction()
         selectionChanged()
-        notify(topologyToolLabel(tool) + qsTr("工具：") + topologyToolHint(tool), "info")
+        if (!object)
+            notify(topologyToolLabel(tool) + qsTr("工具已启用；切换或选择一个网格对象即可开始"), "info")
+        else
+            notify(topologyToolLabel(tool) + qsTr("工具：") + topologyToolHint(tool), "info")
     }
 
     function deactivateTopologyTool() {
@@ -359,6 +370,42 @@ Item {
         return true
     }
 
+    function applyFreeformCut(screenPoints, projectLocal) {
+        if (!screenPoints || screenPoints.length < 2 || !projectLocal)
+            return false
+        var object = activeEditableObject()
+        if (!object) {
+            notify(qsTr("请先选择一个可编辑的网格对象"), "info")
+            return false
+        }
+        var mesh = object.mesh
+        var probe = Mesh.clone(mesh)
+        var preview = Mesh.freeformCut(probe, screenPoints, projectLocal)
+        if (!preview) {
+            notify(qsTr("曲线没有形成有效的贯穿切割，请画过模型的两侧边界"), "warning")
+            return false
+        }
+        var result = null
+        performEdit(qsTr("多切割"), function() {
+            result = Mesh.freeformCut(mesh, screenPoints, projectLocal)
+            if (!result)
+                return
+            selectionMode = "edge"
+            selectedEdges = result.selectedEdges.slice()
+            selectedVertices = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        if (!result) {
+            notify(qsTr("无法完成多切割"), "warning")
+            return false
+        }
+        notify(qsTr("已沿曲线切割 %1 个面").arg(result.cutFaces), "success")
+        return true
+    }
+
     function applyTopologyToolHover() {
         if (loopCutActive) {
             applyLoopCut()
@@ -468,6 +515,8 @@ Item {
     }
 
     function kindIcon(kind) {
+        if (kind === "imported")
+            return "mesh"
         var def = Mesh.primitiveDef(kind)
         if (def)
             return def.icon
@@ -481,6 +530,8 @@ Item {
     function objectTypeLabel(object) {
         if (!object)
             return ""
+        if (object.kind === "imported")
+            return qsTr("导入网格")
         if (object.kind === "barrelLid")
             return qsTr("箱盖网格")
         if (object.kind === "eyePair")
@@ -605,16 +656,19 @@ Item {
         activeObjectId = id || ""
         activeObjectData = activeObjectId ? (objectById[activeObjectId] || null) : null
         if (previous !== activeObjectId) {
+            var keepTool = activeTopologyTool
             faceCreateActive = false
             loopCutActive = false
             extrudeDragActive = false
-            activeTopologyTool = ""
+            activeTopologyTool = keepTool
             hoverTopologyType = ""
             hoverTopologyIndex = -1
             loopCutPreviewSegments = []
             selectedVertices = []
             selectedEdges = []
             selectedFaces = []
+            if (keepTool === "face" && activeEditableObject())
+                beginFaceCreation(true)
         }
     }
 
@@ -1401,6 +1455,53 @@ Item {
         return object
     }
 
+    function importMeshParts(parts, formatName) {
+        if (!parts || parts.length === 0) {
+            notify(qsTr("没有可导入的网格"), "warning")
+            return 0
+        }
+        if (activeTopologyTool !== "")
+            deactivateTopologyTool()
+        var created = []
+        performEdit(qsTr("导入 %1").arg(formatName || "Mesh"), function() {
+            for (var i = 0; i < parts.length; ++i) {
+                var part = parts[i]
+                if (!part || !part.mesh)
+                    continue
+                var object = _createObject("imported", {
+                    name: uniqueObjectName(part.name || "Imported"),
+                    mesh: part.mesh,
+                    position: [0, 0, 0],
+                    material: Materials.defaultMaterial()
+                })
+                _appendObject(object)
+                created.push(object.id)
+            }
+            if (created.length > 0) {
+                selectionMode = "object"
+                selectedVertices = []
+                selectedEdges = []
+                selectedFaces = []
+                _setSelectedObjectIds(created)
+            }
+        })
+        if (created.length === 0) {
+            notify(qsTr("导入失败：没有有效的网格"), "warning")
+            return 0
+        }
+        notify(qsTr("已导入 %1 个网格对象").arg(created.length), "success")
+        return created.length
+    }
+
+    function exportMeshText(format) {
+        var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
+        if (source.length === 0)
+            return ""
+        if (format === "fbx")
+            return FileFormats.stringifyFBX(source, sceneName)
+        return FileFormats.stringifyOBJ(source)
+    }
+
     function addPrimitive(kind, options) {
         options = options || {}
         if (!Mesh.primitiveDef(kind) && kind !== "barrelLid" && kind !== "eyePair") {
@@ -1411,9 +1512,11 @@ Item {
         performEdit(qsTr("添加 %1").arg(Mesh.defaultName(kind)), function() {
             result = _createObject(kind, options)
             _appendObject(result)
-            _setSelectedObjectIds([result.id])
             selectionMode = "object"
             selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            _setSelectedObjectIds([result.id])
             _refreshInteraction()
             selectionChanged()
         })
@@ -1489,9 +1592,11 @@ Item {
                 _appendObject(copy)
                 newIds.push(copy.id)
             }
-            _setSelectedObjectIds(newIds)
             selectionMode = "object"
             selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            _setSelectedObjectIds(newIds)
             _refreshInteraction()
             selectionChanged()
         })
@@ -1630,8 +1735,10 @@ Item {
 
     function translateSelection(delta) {
         if (selectionMode === "bone") {
-            if (activeBoneData)
+            if (activeBoneData) {
                 _moveBoneSubtree(activeBoneData, delta)
+                _afterBoneTransform()
+            }
             return
         }
         if (selectionMode === "vertex") {
@@ -1660,8 +1767,10 @@ Item {
             return
         var qDelta = M.quatFromAxisAngle(axis, degrees)
         if (selectionMode === "bone") {
-            if (activeBoneData)
+            if (activeBoneData) {
                 _rotateBoneSubtree(activeBoneData, qDelta)
+                _afterBoneTransform()
+            }
             return
         }
         if (selectionMode === "vertex") {
@@ -2182,18 +2291,19 @@ Item {
                 ? Math.max(0.001, Math.min(0.999, offset)) : 0.5
         var result = null
         performEdit(qsTr("环切"), function() {
-            result = Mesh.loopCut(mesh, pairs[0], t)
+            result = Mesh.loopCutEdgeLoop(mesh, pairs[0][0], pairs[0][1], t)
             if (!result)
                 return
             selectedEdges = result.selectedEdges.slice()
             selectedVertices = []
             selectedFaces = []
+            selectionMode = "edge"
             selectionRevision++
             _touchObject(object, "mesh")
             selectionChanged()
         })
         if (!result) {
-            notify(qsTr("该边方向的切面没有穿过网格，请换一条边"), "warning")
+            notify(qsTr("这条边无法形成有效的四边面环，请换一条内部边"), "warning")
             return false
         }
         notify(qsTr("已添加环切边 %1 条").arg(result.selectedEdges.length), "success")
@@ -2203,19 +2313,14 @@ Item {
     // Interactive Multi-Cut: the seed edge defines a plane family; the user
     // moves the plane along that edge, sees a live cut preview, and can click
     // repeatedly to add more parallel cuts before ending the tool.
-    function _loopCutOrigin() {
-        return [loopCutStart[0] + (loopCutEnd[0] - loopCutStart[0]) * loopCutOffset,
-                loopCutStart[1] + (loopCutEnd[1] - loopCutStart[1]) * loopCutOffset,
-                loopCutStart[2] + (loopCutEnd[2] - loopCutStart[2]) * loopCutOffset]
-    }
-
     function _refreshLoopCutPreview() {
         var object = activeObjectData
-        if (!loopCutActive || !object) {
+        if (!loopCutActive || !object || loopCutSeedA < 0 || loopCutSeedB < 0) {
             loopCutPreviewSegments = []
             return
         }
-        var result = Mesh.previewSlice(object.mesh, _loopCutOrigin(), loopCutNormal)
+        var result = Mesh.previewEdgeLoopCut(object.mesh, loopCutSeedA,
+                                             loopCutSeedB, loopCutOffset)
         loopCutPreviewSegments = result ? result.segments : []
     }
 
@@ -2234,8 +2339,10 @@ Item {
         var e = selectedEdges[0] * 2
         if (e + 1 >= mesh.edges.length)
             return false
-        var a = Mesh.uniqueVertexPosition(mesh, mesh.edges[e])
-        var b = Mesh.uniqueVertexPosition(mesh, mesh.edges[e + 1])
+        loopCutSeedA = mesh.edges[e]
+        loopCutSeedB = mesh.edges[e + 1]
+        var a = Mesh.uniqueVertexPosition(mesh, loopCutSeedA)
+        var b = Mesh.uniqueVertexPosition(mesh, loopCutSeedB)
         var dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
         var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
         if (dl < 1e-8) {
@@ -2273,8 +2380,10 @@ Item {
             return false
         }
         var mesh = object.mesh
-        var a = Mesh.uniqueVertexPosition(mesh, mesh.edges[edgeIndex * 2])
-        var b = Mesh.uniqueVertexPosition(mesh, mesh.edges[edgeIndex * 2 + 1])
+        loopCutSeedA = mesh.edges[edgeIndex * 2]
+        loopCutSeedB = mesh.edges[edgeIndex * 2 + 1]
+        var a = Mesh.uniqueVertexPosition(mesh, loopCutSeedA)
+        var b = Mesh.uniqueVertexPosition(mesh, loopCutSeedB)
         var dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
         var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
         if (dl < 1e-8) {
@@ -2287,7 +2396,8 @@ Item {
         loopCutOffset = Math.max(0.02, Math.min(0.98, offset))
         var preview = null
         try {
-            preview = Mesh.previewSlice(mesh, _loopCutOrigin(), loopCutNormal)
+            preview = Mesh.previewEdgeLoopCut(mesh, loopCutSeedA, loopCutSeedB,
+                                              loopCutOffset)
         } catch (error) {
             preview = null
         }
@@ -2314,16 +2424,16 @@ Item {
         var object = activeEditableObject()
         if (!object)
             return false
-        var origin = _loopCutOrigin()
-        var normal = loopCutNormal.slice()
         var probe = Mesh.clone(object.mesh)
-        if (!Mesh.sliceByPlane(probe, origin, normal)) {
+        if (!Mesh.loopCutEdgeLoop(probe, loopCutSeedA, loopCutSeedB,
+                                  loopCutOffset)) {
             clearLoopCutPreview()
             return false
         }
         var result = null
         performEdit(qsTr("环切"), function() {
-            result = Mesh.sliceByPlane(object.mesh, origin, normal)
+            result = Mesh.loopCutEdgeLoop(object.mesh, loopCutSeedA,
+                                          loopCutSeedB, loopCutOffset)
             if (!result)
                 return
             selectionMode = "edge"
@@ -2638,6 +2748,16 @@ Item {
         }
     }
 
+    function _afterBoneTransform() {
+        // Fast path for live gizmo drags: no bone-model rebuild, but the
+        // overlay line and joint spheres must be refreshed immediately.
+        _rebuildBoneVisuals()
+        skeletonRevision++
+        dataRevision++
+        skeletonChanged()
+        _refreshInteraction()
+    }
+
     function _afterBoneMutation() {
         _rebuildBoneMap()
         _syncSerials()
@@ -2793,6 +2913,7 @@ Item {
         if (!activeBoneData)
             return
         _moveBoneSubtree(activeBoneData, delta)
+        _afterBoneTransform()
     }
 
     function _rebuildBoneVisuals() {

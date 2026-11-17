@@ -5,6 +5,7 @@ import "../js/theme.js" as Ui
 Item {
     id: root
     property var editor: null
+    property var fileIo: null
     property int tab: 0
     property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
 
@@ -134,6 +135,7 @@ Item {
         Loader {
             id: pageLoader
             property var editor: root.editor
+            property var fileIo: root.fileIo
             x: 14
             y: 14
             width: flick.width - 28
@@ -144,8 +146,11 @@ Item {
                     : root.tab === 3 ? Qt.resolvedUrl("inspector/BonePage.qml")
                     : Qt.resolvedUrl("inspector/RenderPage.qml")
             onEditorChanged: if (item) item.editor = editor
+            onFileIoChanged: if (root.tab === 2 && item) item.fileIo = root.fileIo
             onLoaded: {
                 item.editor = editor
+                if (root.tab === 2)
+                    item.fileIo = root.fileIo
             }
         }
 

@@ -69,6 +69,21 @@ function makeMesh(positions, indices, quadCount) {
     return mesh
 }
 
+// Build a mesh from logical polygon topology (used by OBJ/FBX import). The
+// positions are welded through the normal render-mesh rebuild path.
+function fromFaces(positions, faces) {
+    if (!positions || !faces || positions.length < 3 || faces.length === 0)
+        return null
+    try {
+        var mesh = makeMesh([], [], 0)
+        _applyTopology(mesh, positions, faces)
+        return mesh
+    } catch (error) {
+        console.warn("Invalid polygon mesh:", error)
+        return null
+    }
+}
+
 function clone(mesh) {
     var copy = {
         vertices: new Float32Array(mesh.vertices),
@@ -1636,6 +1651,361 @@ function previewLoopCut(mesh, edgePair, offset) {
     return previewSlice(mesh, origin, dir)
 }
 
+// Insert a quad face loop through the selected edge. The loop starts from the
+// two faces adjacent to the seed edge and walks across the opposite edge of
+// each quad, producing two quad faces per cut face. Every rung edge is split
+// at the same physical ratio as the seed edge.
+function _edgeLoopPlan(mesh, seedA, seedB, offset) {
+    if (!mesh || !mesh.faces || mesh.faces.length === 0)
+        return null
+    if (seedA === seedB || seedA < 0 || seedB < 0
+            || seedA * 3 >= mesh.uniquePositions.length
+            || seedB * 3 >= mesh.uniquePositions.length)
+        return null
+    var t = Math.max(0.001, Math.min(0.999, offset === undefined ? 0.5 : offset))
+    var edgeFaces = Object.create(null)
+    for (var f = 0; f < mesh.faces.length; ++f) {
+        var face = mesh.faces[f]
+        for (var e = 0; e < face.length; ++e) {
+            var key = edgeKey(face[e], face[(e + 1) % face.length])
+            if (!edgeFaces[key])
+                edgeFaces[key] = []
+            edgeFaces[key].push(f)
+        }
+    }
+    var seedKey = edgeKey(seedA, seedB)
+    var seedFaces = edgeFaces[seedKey] || []
+    if (seedFaces.length === 0 || seedFaces.length > 2)
+        return null
+    var positions = mesh.uniquePositions
+    var splitMap = Object.create(null)
+    var cuts = []
+    var segments = []
+    var visited = Object.create(null)
+
+    function pointOn(a, b, ratio) {
+        return [positions[a * 3] + (positions[b * 3] - positions[a * 3]) * ratio,
+                positions[a * 3 + 1] + (positions[b * 3 + 1] - positions[a * 3 + 1]) * ratio,
+                positions[a * 3 + 2] + (positions[b * 3 + 2] - positions[a * 3 + 2]) * ratio]
+    }
+    function addSplit(a, b, ratio) {
+        var key = edgeKey(a, b)
+        var point = pointOn(a, b, ratio)
+        var existing = splitMap[key]
+        if (existing) {
+            var dx = existing.position[0] - point[0]
+            var dy = existing.position[1] - point[1]
+            var dz = existing.position[2] - point[2]
+            return (dx * dx + dy * dy + dz * dz) < 1e-10
+        }
+        splitMap[key] = { key: key, a: a, b: b, ratio: ratio, position: point }
+        return true
+    }
+
+    function walk(startFace, stateA, stateB, stateT) {
+        var faceIndex = startFace
+        var a = stateA
+        var b = stateB
+        var ratio = stateT
+        var guard = 0
+        while (faceIndex >= 0 && guard++ <= mesh.faces.length) {
+            if (visited[faceIndex])
+                return true
+            var face = mesh.faces[faceIndex]
+            if (!face || face.length !== 4)
+                return false
+            var at = -1
+            var localT = 0
+            for (var i = 0; i < 4; ++i) {
+                var v0 = face[i]
+                var v1 = face[(i + 1) % 4]
+                if (v0 === a && v1 === b) {
+                    at = i
+                    localT = ratio
+                    break
+                }
+                if (v0 === b && v1 === a) {
+                    at = i
+                    localT = 1 - ratio
+                    break
+                }
+            }
+            if (at < 0 || localT <= 0.0001 || localT >= 0.9999)
+                return false
+            if (!addSplit(a, b, ratio))
+                return false
+            var v0f = face[at]
+            var v1f = face[(at + 1) % 4]
+            var v2f = face[(at + 2) % 4]
+            var v3f = face[(at + 3) % 4]
+            // The opposite split point is at the same distance from v3 as
+            // the entry point is from v0. This keeps every cut segment
+            // parallel across the loop.
+            if (!addSplit(v3f, v2f, localT))
+                return false
+            visited[faceIndex] = true
+            var p = pointOn(v0f, v1f, localT)
+            var q = pointOn(v3f, v2f, localT)
+            cuts.push({ faceIndex: faceIndex, at: at, localT: localT,
+                        p: p, q: q })
+            segments.push({ a: p, b: q })
+            var nextFaces = edgeFaces[edgeKey(v2f, v3f)] || []
+            var nextFace = -1
+            for (var nf = 0; nf < nextFaces.length; ++nf) {
+                if (nextFaces[nf] !== faceIndex) {
+                    nextFace = nextFaces[nf]
+                    break
+                }
+            }
+            if (nextFace < 0)
+                return true
+            if (nextFaces.length > 2)
+                return false
+            if (!visited[nextFace] && (!mesh.faces[nextFace] || mesh.faces[nextFace].length !== 4))
+                return false
+            faceIndex = nextFace
+            a = v3f
+            b = v2f
+            ratio = localT
+        }
+        return true
+    }
+
+    // The two sides of the seed edge walk in opposite directions around the
+    // same face ring. Both use the seed's A->B ratio as the canonical start.
+    for (var sf = 0; sf < seedFaces.length; ++sf) {
+        if (!walk(seedFaces[sf], seedA, seedB, t))
+            return null
+    }
+    if (cuts.length === 0)
+        return null
+    return { cuts: cuts, splitMap: splitMap, segments: segments,
+             seedA: seedA, seedB: seedB, offset: t }
+}
+
+function previewEdgeLoopCut(mesh, seedA, seedB, offset) {
+    var plan = _edgeLoopPlan(mesh, seedA, seedB, offset)
+    if (!plan)
+        return null
+    return { segments: plan.segments, cutFaces: plan.cuts.length }
+}
+
+function loopCutEdgeLoop(mesh, seedA, seedB, offset) {
+    var plan = _edgeLoopPlan(mesh, seedA, seedB, offset)
+    if (!plan)
+        return null
+    var positions = Array.prototype.slice.call(mesh.uniquePositions)
+    var splitIndices = Object.create(null)
+    for (var key in plan.splitMap) {
+        var entry = plan.splitMap[key]
+        splitIndices[key] = positions.length / 3
+        positions.push(entry.position[0], entry.position[1], entry.position[2])
+    }
+    var cutByFace = Object.create(null)
+    for (var c = 0; c < plan.cuts.length; ++c)
+        cutByFace[plan.cuts[c].faceIndex] = plan.cuts[c]
+    var oldFaceCount = mesh.faces.length
+    var faces = []
+    var cutPairs = []
+    for (var f = 0; f < mesh.faces.length; ++f) {
+        var cut = cutByFace[f]
+        if (!cut) {
+            faces.push(mesh.faces[f].slice())
+            continue
+        }
+        var face = mesh.faces[f]
+        var v0 = face[cut.at]
+        var v1 = face[(cut.at + 1) % 4]
+        var v2 = face[(cut.at + 2) % 4]
+        var v3 = face[(cut.at + 3) % 4]
+        var p = splitIndices[edgeKey(v0, v1)]
+        var q = splitIndices[edgeKey(v3, v2)]
+        if (p === undefined || q === undefined)
+            return null
+        faces.push([v0, p, q, v3])
+        faces.push([p, v1, v2, q])
+        cutPairs.push([p, q])
+    }
+    _applyTopology(mesh, positions, faces)
+    var selected = []
+    for (var cp = 0; cp < cutPairs.length; ++cp) {
+        var wanted = edgeKey(cutPairs[cp][0], cutPairs[cp][1])
+        for (var e = 0; e < mesh.edges.length; e += 2) {
+            if (edgeKey(mesh.edges[e], mesh.edges[e + 1]) === wanted) {
+                selected.push(e / 2)
+                break
+            }
+        }
+    }
+    return { selectedEdges: selected, cutFaces: plan.cuts.length,
+             faceDelta: mesh.faces.length - oldFaceCount,
+             splitEdges: Object.keys(plan.splitMap).length }
+}
+
+// Cut every polygon whose projected boundary crosses a screen-space polyline.
+// The stroke is interpreted as a view-aligned cutting surface, so both front
+// and back faces can be cut in one gesture. Exactly two boundary crossings are
+// required per face; that keeps the result free of T-junctions.
+function freeformCut(mesh, screenPoints, projectLocal) {
+    if (!mesh || !mesh.faces || mesh.faces.length === 0
+            || !screenPoints || screenPoints.length < 2 || !projectLocal)
+        return null
+    var points = []
+    for (var sp = 0; sp < screenPoints.length; ++sp) {
+        var p = screenPoints[sp]
+        if (!p || !isFinite(p.x) || !isFinite(p.y))
+            continue
+        if (points.length === 0
+                || Math.abs(points[points.length - 1].x - p.x) > 0.5
+                || Math.abs(points[points.length - 1].y - p.y) > 0.5)
+            points.push({ x: p.x, y: p.y })
+    }
+    if (points.length < 2)
+        return null
+    // Extend the ends slightly so a stroke that starts/ends just inside a
+    // polygon still crosses its boundary. This is a screen-space extension;
+    // the visible stroke itself remains exactly where the user drew it.
+    var first = points[0]
+    var second = points[1]
+    var last = points[points.length - 1]
+    var prev = points[points.length - 2]
+    var e0x = first.x - second.x
+    var e0y = first.y - second.y
+    var e0l = Math.sqrt(e0x * e0x + e0y * e0y)
+    var e1x = last.x - prev.x
+    var e1y = last.y - prev.y
+    var e1l = Math.sqrt(e1x * e1x + e1y * e1y)
+    if (e0l > 1e-6 && e1l > 1e-6) {
+        // Replace the endpoints instead of keeping the original joints: a
+        // boundary edge exactly at a stroke endpoint is otherwise missed by
+        // the strict segment-intersection test.
+        var extended = [{ x: first.x + e0x / e0l * 24,
+                          y: first.y + e0y / e0l * 24 }]
+        for (var ep = 1; ep + 1 < points.length; ++ep)
+            extended.push(points[ep])
+        extended.push({ x: last.x + e1x / e1l * 24,
+                        y: last.y + e1y / e1l * 24 })
+        points = extended
+    }
+    function cross(o, a, b) {
+        return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+    }
+    function segmentHit(a, b, c, d) {
+        var d1 = cross(c, d, a)
+        var d2 = cross(c, d, b)
+        var d3 = cross(a, b, c)
+        var d4 = cross(a, b, d)
+        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
+                && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+            var denom = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x)
+            if (Math.abs(denom) < 1e-10)
+                return null
+            var t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / denom
+            return t
+        }
+        return null
+    }
+    var positions = mesh.uniquePositions
+    var projected = []
+    for (var v = 0; v < positions.length / 3; ++v) {
+        var screen = projectLocal([positions[v * 3], positions[v * 3 + 1],
+                                   positions[v * 3 + 2]])
+        projected.push(screen && isFinite(screen.x) && isFinite(screen.y)
+                       ? screen : null)
+    }
+    var splitMap = Object.create(null)
+    var splitEdges = []
+    for (var e = 0; e < mesh.edges.length; e += 2) {
+        var a = mesh.edges[e]
+        var b = mesh.edges[e + 1]
+        var sa = projected[a]
+        var sb = projected[b]
+        if (!sa || !sb)
+            continue
+        var best = null
+        for (var q = 0; q + 1 < points.length; ++q) {
+            var t = segmentHit(sa, sb, points[q], points[q + 1])
+            if (t !== null && t >= 0.0001 && t <= 0.9999) {
+                best = t
+                break
+            }
+        }
+        if (best === null)
+            continue
+        var key = edgeKey(a, b)
+        if (splitMap[key])
+            continue
+        splitMap[key] = {
+            a: a, b: b, t: best, index: -1,
+            position: [positions[a * 3] + (positions[b * 3] - positions[a * 3]) * best,
+                       positions[a * 3 + 1] + (positions[b * 3 + 1] - positions[a * 3 + 1]) * best,
+                       positions[a * 3 + 2] + (positions[b * 3 + 2] - positions[a * 3 + 2]) * best]
+        }
+        splitEdges.push(key)
+    }
+    if (splitEdges.length === 0)
+        return null
+    var newPositions = Array.prototype.slice.call(positions)
+    for (var sk = 0; sk < splitEdges.length; ++sk) {
+        var entry = splitMap[splitEdges[sk]]
+        entry.index = newPositions.length / 3
+        newPositions.push(entry.position[0], entry.position[1], entry.position[2])
+    }
+    var faces = []
+    var cutPairs = []
+    for (var f = 0; f < mesh.faces.length; ++f) {
+        var face = mesh.faces[f]
+        var expanded = []
+        var found = []
+        for (var i = 0; i < face.length; ++i) {
+            var va = face[i]
+            expanded.push(va)
+            var vb = face[(i + 1) % face.length]
+            var hit = splitMap[edgeKey(va, vb)]
+            if (hit) {
+                expanded.push(hit.index)
+                found.push(hit.index)
+            }
+        }
+        if (found.length === 0) {
+            faces.push(face.slice())
+            continue
+        }
+        if (found.length !== 2) {
+            // A stroke endpoint inside a face would leave a T-junction; reject
+            // the whole cut rather than modifying only part of the ring.
+            return null
+        }
+        var i1 = expanded.indexOf(found[0])
+        var i2 = expanded.indexOf(found[1])
+        if (i1 > i2) {
+            var tmp = i1; i1 = i2; i2 = tmp
+        }
+        var first = expanded.slice(i1, i2 + 1)
+        var second = expanded.slice(i2).concat(expanded.slice(0, i1 + 1))
+        if (first.length >= 3)
+            faces.push(first)
+        if (second.length >= 3)
+            faces.push(second)
+        cutPairs.push([found[0], found[1]])
+    }
+    if (cutPairs.length === 0)
+        return null
+    _applyTopology(mesh, newPositions, faces)
+    var selected = []
+    for (var cp = 0; cp < cutPairs.length; ++cp) {
+        var wanted = edgeKey(cutPairs[cp][0], cutPairs[cp][1])
+        for (var me = 0; me < mesh.edges.length; me += 2) {
+            if (edgeKey(mesh.edges[me], mesh.edges[me + 1]) === wanted) {
+                selected.push(me / 2)
+                break
+            }
+        }
+    }
+    return { selectedEdges: selected, cutFaces: cutPairs.length,
+             splitEdges: splitEdges.length, cutPairs: cutPairs }
+}
+
 function faceAreaForPositions(positions, face) {
     if (!face || face.length < 3)
         return 0
@@ -1712,6 +2082,48 @@ function faceAtPoint(mesh, point) {
 
 // ---------------------------------------------------------------------------
 // Render buffers
+
+function texturedTriangleVertexData(mesh, positions, normals, uvPositions, uvNormals) {
+    var srcPos = positions || mesh.vertices
+    var srcNormals = normals || mesh.normals
+    var uvPos = uvPositions || srcPos
+    var uvNorm = uvNormals || srcNormals
+    var count = mesh.vertexCount
+    var bounds = positionsBounds(uvPos)
+    var out = new Float32Array(count * 8)
+    var min = bounds.min
+    var max = bounds.max
+    var range = [Math.max(1e-8, max[0] - min[0]),
+                 Math.max(1e-8, max[1] - min[1]),
+                 Math.max(1e-8, max[2] - min[2])]
+    for (var i = 0; i < count; ++i) {
+        var o = i * 8
+        var o3 = i * 3
+        var x = srcPos[o3], y = srcPos[o3 + 1], z = srcPos[o3 + 2]
+        var ux = uvPos[o3], uy = uvPos[o3 + 1], uz = uvPos[o3 + 2]
+        var nx = Math.abs(uvNorm[o3])
+        var ny = Math.abs(uvNorm[o3 + 1])
+        var nz = Math.abs(uvNorm[o3 + 2])
+        var uAxis, vAxis
+        if (nx >= ny && nx >= nz) {
+            uAxis = 2; vAxis = 1
+        } else if (ny >= nx && ny >= nz) {
+            uAxis = 0; vAxis = 2
+        } else {
+            uAxis = 0; vAxis = 1
+        }
+        var pos = [ux, uy, uz]
+        out[o] = x
+        out[o + 1] = y
+        out[o + 2] = z
+        out[o + 3] = srcNormals[o3]
+        out[o + 4] = srcNormals[o3 + 1]
+        out[o + 5] = srcNormals[o3 + 2]
+        out[o + 6] = (pos[uAxis] - min[uAxis]) / range[uAxis]
+        out[o + 7] = (pos[vAxis] - min[vAxis]) / range[vAxis]
+    }
+    return out
+}
 
 function triangleVertexData(mesh, positions, normals) {
     var srcPos = positions || mesh.vertices

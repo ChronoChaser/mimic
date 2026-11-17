@@ -23,6 +23,8 @@ Item {
     property bool marqueeActive: false
     property string extrudePendingType: ""
     property int extrudePendingIndex: -1
+    property var multiCutPoints: []
+    property bool multiCutDrawing: false
     property real marqueeStartX: 0
     property real marqueeStartY: 0
     property real marqueeEndX: 0
@@ -364,6 +366,17 @@ Item {
         return M.inverseTransformPoint(object.position, object.rotation, object.scale, point)
     }
 
+    function _multiCutProjector(local) {
+        if (!editor || !editor.activeObjectData)
+            return null
+        var object = editor.activeObjectData
+        var world = M.transformPoint(object.position, object.rotation,
+                                    object.scale, local)
+        var screen = overlayView.mapFrom3DScene(
+                    Qt.vector3d(world[0], world[1], world[2]))
+        return { x: screen.x, y: screen.y }
+    }
+
     function extrudeDistanceFromMouse(mx, my) {
         if (!editor || !editor.extrudeDragActive || !editor.activeObjectData)
             return 0
@@ -626,7 +639,7 @@ Item {
             editor.applyLoopCut()
             return
         }
-        if (editor.activeTopologyTool === "face") {
+        if (editor.activeTopologyTool === "face" && editor.activeObjectData) {
             var faceVertex = nearestVertex(mx, my)
             if (faceVertex >= 0) {
                 editor.selectVertex(faceVertex, false, false)
@@ -637,7 +650,7 @@ Item {
             }
             return
         }
-        if (editor.activeTopologyTool !== "") {
+        if (editor.activeTopologyTool !== "" && editor.activeObjectData) {
             updateTopologyHover(mx, my)
             editor.applyTopologyToolHover()
             return
@@ -889,6 +902,51 @@ Item {
         }
     }
 
+    Canvas {
+        id: multiCutCanvas
+        anchors.fill: parent
+        z: 30
+        visible: viewport.multiCutDrawing || viewport.multiCutPoints.length > 1
+        antialiasing: true
+        renderStrategy: Canvas.Immediate
+        onVisibleChanged: if (visible) requestPaint()
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            var pts = viewport.multiCutPoints
+            if (pts.length < 2)
+                return
+            ctx.strokeStyle = Ui.info
+            ctx.lineWidth = 2
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+            ctx.beginPath()
+            ctx.moveTo(pts[0].x, pts[0].y)
+            for (var i = 1; i < pts.length; ++i)
+                ctx.lineTo(pts[i].x, pts[i].y)
+            ctx.stroke()
+            ctx.fillStyle = Ui.accentBright
+            ctx.beginPath()
+            ctx.arc(pts[pts.length - 1].x, pts[pts.length - 1].y, 2.4, 0, Math.PI * 2)
+            ctx.fill()
+        }
+    }
+
+    onMultiCutPointsChanged: multiCutCanvas.requestPaint()
+
+    Connections {
+        target: editor
+        enabled: editor !== null
+        function onActiveTopologyToolChanged() {
+            if (editor.activeTopologyTool !== "multicut") {
+                viewport.multiCutPoints = []
+                viewport.multiCutDrawing = false
+                if (viewport.dragMode === "multicut")
+                    viewport.dragMode = ""
+            }
+        }
+    }
+
     MouseArea {
         id: interaction
         anchors.fill: parent
@@ -932,7 +990,17 @@ Item {
                 dragMode = ""
                 return
             }
-            if (editor && editor.activeTopologyTool === "extrude" && !alt
+            if (editor && editor.activeObjectData
+                    && editor.activeTopologyTool === "multicut" && !alt
+                    && mouse.button === Qt.LeftButton) {
+                multiCutPoints = [{ x: mouse.x, y: mouse.y }]
+                multiCutDrawing = true
+                dragMode = "multicut"
+                gizmo.hoverAxis = ""
+                return
+            }
+            if (editor && editor.activeObjectData
+                    && editor.activeTopologyTool === "extrude" && !alt
                     && mouse.button === Qt.LeftButton) {
                 updateTopologyHover(mouse.x, mouse.y)
                 extrudePendingType = editor.hoverTopologyType
@@ -945,7 +1013,8 @@ Item {
                 gizmo.hoverAxis = ""
                 return
             }
-            if (editor && editor.activeTopologyTool !== "" && !alt
+            if (editor && editor.activeObjectData
+                    && editor.activeTopologyTool !== "" && !alt
                     && mouse.button === Qt.LeftButton) {
                 if (editor.activeTopologyTool === "loopcut")
                     updateLoopCutToolHover(mouse.x, mouse.y)
@@ -976,6 +1045,18 @@ Item {
         onPositionChanged: function(mouse) {
             var dx = mouse.x - lastX
             var dy = mouse.y - lastY
+            if (dragMode === "multicut") {
+                var trail = multiCutPoints
+                var lastPoint = trail.length > 0 ? trail[trail.length - 1] : null
+                if (!lastPoint
+                        || Math.abs(lastPoint.x - mouse.x) + Math.abs(lastPoint.y - mouse.y) > 1.5) {
+                    trail = trail.concat([{ x: mouse.x, y: mouse.y }])
+                    multiCutPoints = trail
+                }
+                lastX = mouse.x
+                lastY = mouse.y
+                return
+            }
             if (dragMode === "extrudePending") {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
@@ -1041,7 +1122,14 @@ Item {
         }
 
         onReleased: function(mouse) {
-            if (dragMode === "extrude") {
+            if (dragMode === "multicut") {
+                var stroke = multiCutPoints
+                multiCutPoints = []
+                multiCutDrawing = false
+                if (stroke.length >= 2 && editor)
+                    editor.applyFreeformCut(stroke, _multiCutProjector)
+                dragMode = ""
+            } else if (dragMode === "extrude") {
                 editor.endExtrudeDrag(true)
                 dragMode = ""
             } else if (dragMode === "extrudePending") {

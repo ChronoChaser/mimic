@@ -10,6 +10,9 @@ Item {
     property int mcpPort: 6712
     signal newSceneRequested()
     signal openRequested()
+    signal importRequested()
+    signal exportObjRequested()
+    signal exportFbxRequested()
     signal saveRequested()
     signal saveAsRequested()
     signal exampleRequested()
@@ -204,6 +207,10 @@ Item {
             { id: "new", label: qsTr("新建场景"), icon: "newFile", shortcut: "Ctrl+N" },
             { id: "open", label: qsTr("打开场景…"), icon: "folder", shortcut: "Ctrl+O" },
             { separator: true },
+            { id: "importMesh", label: qsTr("导入 OBJ / FBX…"), icon: "file" },
+            { id: "exportObj", label: qsTr("导出 OBJ…"), icon: "save" },
+            { id: "exportFbx", label: qsTr("导出 FBX…"), icon: "save" },
+            { separator: true },
             { id: "save", label: qsTr("保存"), icon: "save", shortcut: "Ctrl+S" },
             { id: "saveAs", label: qsTr("另存为…"), shortcut: "Ctrl+Shift+S" },
             { separator: true },
@@ -214,6 +221,9 @@ Item {
         onTriggered: function(id) {
             if (id === "new") root.newSceneRequested()
             else if (id === "open") root.openRequested()
+            else if (id === "importMesh") root.importRequested()
+            else if (id === "exportObj") root.exportObjRequested()
+            else if (id === "exportFbx") root.exportFbxRequested()
             else if (id === "save") root.saveRequested()
             else if (id === "saveAs") root.saveAsRequested()
             else if (id === "example") root.exampleRequested()

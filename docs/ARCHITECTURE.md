@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.6` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.7` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -47,7 +47,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 └─────────────────────────────────────────────────────────────┘
 ```
 
-快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、交互式 Multi-Cut 环切）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
+快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、边环循环切割）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
 
 **关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。
 
@@ -125,7 +125,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 渲染网格和焊接网格分离的原因：立方体需要硬边法线，必须复制接缝顶点；而用户编辑顶点时不应该出现裂缝。从 v0.3 起，拓扑面 `faces` 是权威数据（`v0.4` 增加孤立顶点与交互式环切）；拓扑变化后用 **auto-smooth 分组**（40° 阈值）重建渲染顶点——同一焊接顶点处、通过光滑边相连的面共享法线，硬边/边界则复制渲染顶点。普通顶点拖动（包括孤立顶点）仍走增量路径，不会重建拓扑；`Mesh.moveUniqueVertices`/`setUniqueVertexPosition` 会直接更新 `uniquePositions`，空焊接组不会产生 NaN。
 
-**几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据，`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`。
+**几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据；有图像贴图时 `Mesh.texturedTriangleVertexData()` 生成 `[pos(3), normal(3), uv(2)]`。`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`；`setTexturedTriangleData()` 额外注册 `TexCoord0Semantic`。
 
 **几何与渲染的持久化**：`.mimic` v2 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions` 和多边形面 `faces`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带这些字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
 
@@ -143,7 +143,8 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 - **合并顶点**：选中顶点求平均位置，重映射所有面；面中重复的角点被折叠去重，而不是整面删除。因此合并一条边时，相邻的四边形会变为合法三角形，边消失但面保留；只有在去重后少于 3 个角点或面积为零时才移除。
 - **挤出边**：沿相邻面的平均法线复制端点，每个选中边生成一个四边面。开放网格的所有面使用 NoCulling，避免背面消失。
 - **挤出面**：对选中多边形的顶点做区域级复制；只在区域边界生成四边侧壁，内部共享新顶点；原始面被移除，新顶面替换它们。
-- **环切 / Multi-Cut**：`Mesh._sliceByPlaneData()` 使用任意平面裁剪所有面，返回新拓扑与切边；`previewSlice()` 只返回预览线段，`sliceByPlane()` 才写回网格。工具模式下鼠标靠近边即确定种子边，并沿该边投影出 offset；`Editor.previewLoopCutAt()` 计算 `loopCutPreviewSegments` 驱动实时叠加。单击应用一刀，工具保持开启；无有效边、预览线段为空或解算失败时不保留 `loopCutActive` 预览，点击 `applyLoopCut()` 直接返回 false，不写网格也不报成功。`beginLoopCut()` / `loopCutSelectedEdge(offset)` 仍保留给 API、测试和 MCP 一次性入口。
+- **边环循环切割**：`Mesh._edgeLoopPlan()` 从种子边的两个相邻四边面出发，沿每个面的对边向两侧遍历；每个面用 `[v0,p,q,v3]` / `[p,v1,v2,q]` 一分为二。所有 rung 边共享从种子边传播的同一物理比例；遇到非四边面、不可达或无有效面环时返回 null。`previewEdgeLoopCut()` 只生成线段预览，`loopCutEdgeLoop()` 写回拓扑。`Editor.previewLoopCutAt()` 鼠标靠近边即确定种子边，沿边投影 offset；无预览时 `loopCutActive=false`，点击不写网格。旧平面切片函数保留给其他工具，不再用于边环工具。
+- **自由多切割（Multi-Cut）**：`Mesh.freeformCut(mesh, screenPoints, projectLocal)` 把焊接边投影到屏幕，筛选与屏幕曲线相交的边；每个被曲线穿过的面必须恰有两个交点，按边界顺序拆成两个多边形。这样等价于用曲线沿视角扫出的曲面贯穿模型，前后表面都会切开。端点沿首尾切线延长 24 px，避免起笔/收笔在边上的漏交。每个面得到两个交点后只做一次 `_applyTopology`；整个手势一个撤销节点。
 - **生成面**：`Mesh.addFace()` 从选中的 3–4 个焊接顶点构造一个多边形；按点击顺序确定绕向，并可选择朝向相机；重复/重叠面与共线面被拒绝。第 4 个顶点自动完成；空白点击通过 `Mesh.addVertex()` 在活动对象表面或构造平面上创建孤立顶点，且始终先做现有顶点的 13 px 屏幕命中。
 
 - **删除**：顶点删除会移除使用它的面；边删除删除相邻面；面删除直接移除。之后都压缩拓扑。
@@ -152,18 +153,27 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ### 4.2.2 拓扑工具与操作
 
-顶部 `TopologyToolBar.qml` 分成两组。**工具**有四个：添加顶点、挤出、环切、生成面；`Editor.activeTopologyTool` 只保存这些工具。**操作**是合并顶点、删除：它们是即时按钮，不设置 `activeTopologyTool`，直接调用 `mergeSelectedVertices()` / `deleteSelectedComponents()` 处理当前选择。
+顶部 `TopologyToolBar.qml` 分成两组。**工具**有五个：添加顶点、挤出、环切、生成面、多切割；`Editor.activeTopologyTool` 只保存这些工具。**操作**是合并顶点、删除：它们是即时按钮，不设置 `activeTopologyTool`，直接调用 `mergeSelectedVertices()` / `deleteSelectedComponents()` 处理当前选择。工具可在没有活动对象时先启用；选择对象后保持工具。激活工具会把 `transformTool` 设为 `select`，而 Q/W/E/R 的变换工具会退出拓扑工具，两者互斥。
 
 工具执行不依赖当前 `selectionMode`：
 
 - `split`：悬停边，点击调用 `splitEdgeAt()`；内部切到 edge 模式后拆分，再保留工具。
 - `extrude`：按住 LMB 拖动面或边。拖动超过 3 px 后调用 `beginExtrudeDrag()`，先以极小距离建立挤出拓扑，随后 `updateExtrudeDrag(distance)` 根据鼠标在投影法线上的位移移动新顶面/顶边；松开 LMB 时 `endExtrudeDrag()` 一次提交撤销节点。新元素在拖动期间实时跟随。
-- `loopcut`：鼠标靠近边就调用 `previewLoopCutAt(edge, t)` 计算切面预览，不需要先点击边；指针沿边投影决定 offset。单击执行当前预览并继续跟随。无有效边、预览线段为空或解算异常时清除预览，点击不执行。
-- `face`：工具启动时调用 `beginFaceCreation(true)`；第 4 点自动确认，成功后退出工具。
+- `loopcut`：鼠标靠近边就调用 `previewLoopCutAt(edge, t)` 计算**四边面环**预览，不需要先点击边；指针沿边投影决定统一比例。单击执行当前面环并继续跟随。无有效边、面环含非四边面、预览为空或解算异常时清除预览，点击不执行。
+- `face`：工具启动时调用 `beginFaceCreation(true)`；没有对象时先保持工具，选中对象后再启动；第 4 点自动确认，成功后退出工具。
+- `multicut`：按住 LMB 在屏幕空间采样曲线（`multiCutPoints`），Canvas 实时绘制；松开后 `Editor.applyFreeformCut(points, projector)` 调用 `Mesh.freeformCut`。工具保持开启，可连续绘制。
 
-`Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；环切使用 `updateLoopCutToolHover()` 同时计算种子边和切面位置。`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停/环切预览不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
+`Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；环切使用 `updateLoopCutToolHover()` 同时计算种子边、面环与比例；多切割使用 Canvas 路径和屏幕投影回调。`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停/环切预览不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
 
-## 4.2.3 材质面板刷新
+## 4.2.3 图像贴图与 UV
+
+材质新增 `material.texture`（图像 URL）。`FileIo.imageInfo()` 通过 `QImageReader` 验证 BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等格式；`MaterialPage` 的文件对话框只展示这些过滤项，并在接受前调用 `imageInfo`。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。UV 按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒；蒙皮变形时 UV 仍取绑定姿态的 `mesh.vertices/normals`，避免贴图游动。没有贴图时 `baseColorMap=null`。
+
+## 4.2.4 文件交换
+
+`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX。OBJ 解析 `v/f`、`o/g`、`usemtl` 和负索引，按组构造 `Mesh.fromFaces()`；导出时把对象世界变换烘焙进顶点。FBX 支持 ASCII 7.4 的 `Geometry` / `Vertices` / `PolygonVertexIndex` 子集，导出同样烘焙变换；二进制 FBX 会给出明确错误，要求转换为 ASCII。`Editor.importMeshParts()` 用一次 `performEdit` 创建 `kind:"imported"` 对象；`Editor.exportMeshText(format)` 优先导出选中对象，否则导出全部可见对象。OBJ/FBX 当前不交换材质、骨骼或蒙皮。
+
+## 4.2.5 材质面板刷新
 
 `MaterialPage.mat` 与 `presetName` 绑定显式依赖 `rev`（`dataRevision + selectionRevision`）。材质是 JS 对象内部的嵌套字段，仅修改 `object.material` 不会触发 `obj` 的 QML 属性通知；没有 `rev` 时预设/滑杆虽然能改渲染，但面板数值与滑条会停留在旧值。材质字段读取必须继续保留 `rev` 依赖。
 
@@ -248,7 +258,7 @@ Viewport.qml
 │   ├── 复制相机
 │   ├── SkeletonOverlay
 │   ├── VertexOverlay
-│   ├── TopologyOverlay（选中/悬停的边面轮廓、填充与 Multi-Cut 预览）
+│   ├── TopologyOverlay（选中/悬停的边面轮廓、填充与循环切割预览）
 │   └── TransformGizmo
 ├── Vignette Canvas
 ├── MouseArea
@@ -327,18 +337,18 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 }
 ```
 
-加载器会先完整解析并验证所有网格，再替换当前文档；失败时不会破坏当前场景。v2 文件优先恢复 `logicalPositions` 与 `faces`，保留 quads 和蒙皮权重；没有拓扑字段的 v1 文件回退为三角形面。当前版本不包含纹理、历史栈、组件选择状态和框选状态。
+加载器会先完整解析并验证所有网格，再替换当前文档；失败时不会破坏当前场景。v2 文件优先恢复 `logicalPositions` 与 `faces`，保留 quads 和蒙皮权重；没有拓扑字段的 v1 文件回退为三角形面。材质中的 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
 
 ## 9. C++ 边界
 
 | 类 | 行数量级 | 职责 | 明确不做 |
 | --- | --- | --- | --- |
-| `MeshGeometry` | ~150 | 把 QML 打包的顶点/索引/线数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
-| `FileIo` | ~100 | UTF-8 文件读写、QSaveFile 原子保存 | 不解析场景 JSON |
+| `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
+| `FileIo` | ~120 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测 | 不解析场景 JSON/OBJ/FBX |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 
-总计约 770 行（含头文件）。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
+总计约 820 行（含头文件）。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
 
 ## 10. I18N
 

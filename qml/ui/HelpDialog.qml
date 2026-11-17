@@ -86,7 +86,7 @@ Popup {
                         { title: qsTr("工具与选择"),
                           rows: [
                               { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
-                              { key: "顶部拓扑工具", label: qsTr("添加顶点 / 挤出 / 环切 / 生成面") },
+                              { key: "顶部拓扑工具", label: qsTr("添加顶点 / 挤出 / 环切 / 生成面 / 多切割") },
                               { key: "顶部拓扑操作", label: qsTr("合并 / 删除：对当前选中组件立即执行") },
                               { key: "悬停元素", label: qsTr("工具自动高亮可操作的顶点、边或面") },
                               { key: "F8", label: qsTr("对象 / 组件模式切换") },
@@ -95,7 +95,8 @@ Popup {
                               { key: "F / A", label: qsTr("聚焦选中 / 显示全部") },
                               { key: "M", label: qsTr("合并选中顶点") },
                               { key: "Ctrl + E", label: qsTr("挤出选中的边或面") },
-                              { key: "Ctrl + R", label: qsTr("进入/退出环切工具；移动鼠标预览，点击执行") },
+                              { key: "Ctrl + R", label: qsTr("进入/退出边环循环切割；移动鼠标预览，点击执行") },
+                              { key: "多切割拖拽", label: qsTr("沿模型画一条屏幕曲线，松开执行自由切割") },
                               { key: "Shift / Ctrl + 点击", label: qsTr("添加到选择 / 切换选择") },
                               { key: "左键拖拽", label: qsTr("框选对象或组件") },
                               { key: "Enter / Backspace", label: qsTr("生成面时完成 / 撤回顶点") },
@@ -119,7 +120,9 @@ Popup {
                         { title: qsTr("文件"),
                           rows: [
                               { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
-                              { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") }
+                              { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") },
+                              { key: "文件菜单", label: qsTr("导入 OBJ/FBX；导出 OBJ/FBX") },
+                              { key: "材质 → 图像贴图", label: qsTr("BMP / JPG / PNG / PSD / TGA / TIFF / WebP") }
                           ] }
                     ]
                     delegate: Column {
@@ -159,7 +162,7 @@ Popup {
 
                 Text {
                     width: parent.width
-                    text: qsTr("顶部工具栏中，添加顶点/挤出/环切/生成面是工具；合并/删除是操作。工具会自动高亮可操作元素，挤出按住拖动，环切移动即预览。F8–F11 只负责组件选择模式。")
+                    text: qsTr("顶部工具栏中，添加顶点/挤出/环切/生成面/多切割是工具；合并/删除是操作。工具可先于对象启用，并与移动/旋转/缩放互斥；挤出按住拖动，环切移动即预览，多切割按住画曲线。F8–F11 只负责组件选择模式。")
                     color: Ui.textFaint
                     font.family: Ui.fontFamily
                     font.pixelSize: 9

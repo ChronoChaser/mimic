@@ -1,6 +1,7 @@
 #include "fileio.h"
 
 #include <QFile>
+#include <QImageReader>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QTextStream>
@@ -23,6 +24,25 @@ QUrl FileIo::fromLocalPath(const QString &path) const
 QString FileIo::fileName(const QUrl &url) const
 {
     return QFileInfo(toLocalPath(url)).fileName();
+}
+
+QVariantMap FileIo::imageInfo(const QUrl &url) const
+{
+    m_lastError.clear();
+    const QString path = toLocalPath(url);
+    QImageReader reader(path);
+    reader.setDecideFormatFromContent(true);
+    if (!reader.canRead()) {
+        setError(tr("无法读取图像：%1").arg(reader.errorString()));
+        return {{QStringLiteral("valid"), false},
+                {QStringLiteral("error"), m_lastError}};
+    }
+    const QSize size = reader.size();
+    return {{QStringLiteral("valid"), true},
+            {QStringLiteral("width"), size.width()},
+            {QStringLiteral("height"), size.height()},
+            {QStringLiteral("format"), QString::fromLatin1(reader.format())},
+            {QStringLiteral("error"), QString()}};
 }
 
 QString FileIo::readText(const QUrl &url) const

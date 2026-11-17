@@ -43,6 +43,7 @@ function clone(material) {
         opacity: material.opacity === undefined ? 1.0 : material.opacity,
         emissive: material.emissive === undefined ? 0.0 : material.emissive,
         emissiveColor: material.emissiveColor || "#000000",
+        texture: material.texture || "",
         preset: material.preset || ""
     }
 }
@@ -58,6 +59,7 @@ function fromPreset(id) {
         opacity: preset.opacity,
         emissive: preset.emissive,
         emissiveColor: preset.emissiveColor,
+        texture: "",
         preset: preset.id
     }
 }

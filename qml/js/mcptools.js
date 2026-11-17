@@ -94,7 +94,7 @@ function definitions() {
         {
             name: "set_material",
             title: "Edit object material",
-            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity and emission strength/colour. Changes apply to one object; use the UI or duplicate objects to share a look.",
+            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Changes apply to one object.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -104,7 +104,9 @@ function definitions() {
                     metalness: { type: "number", minimum: 0, maximum: 1 },
                     opacity: { type: "number", minimum: 0, maximum: 1 },
                     emissive: { type: "number", minimum: 0, maximum: 10 },
-                    emissiveColor: { type: "string" }
+                    emissiveColor: { type: "string" },
+                    texture: { type: "string",
+                               description: "Local path or file URL to a base-colour image; empty clears it." }
                 },
                 required: ["objectId"],
                 additionalProperties: false
@@ -839,6 +841,10 @@ function setMaterial(editor, args) {
     if (args.emissiveColor !== undefined) {
         validateColor(args.emissiveColor)
         patch.emissiveColor = String(args.emissiveColor)
+    }
+    if (args.texture !== undefined) {
+        patch.texture = String(args.texture)
+        patch.preset = ""
     }
     if (Object.keys(patch).length === 0)
         throw new Error("Provide at least one material property")

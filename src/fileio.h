@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QVariantMap>
 
 // Tiny filesystem bridge. QML owns all project (de)serialisation; this class
 // only handles UTF-8 file IO and exposes errors to the UI.
@@ -20,6 +21,7 @@ public:
     Q_INVOKABLE QString toLocalPath(const QUrl &url) const;
     Q_INVOKABLE QUrl fromLocalPath(const QString &path) const;
     Q_INVOKABLE QString fileName(const QUrl &url) const;
+    Q_INVOKABLE QVariantMap imageInfo(const QUrl &url) const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     QString lastError() const { return m_lastError; }

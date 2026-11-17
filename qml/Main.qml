@@ -9,6 +9,7 @@ import "panels"
 import "viewport"
 import "js/theme.js" as Ui
 import "js/mcptools.js" as McpTools
+import "js/fileformats.js" as FileFormats
 
 ApplicationWindow {
     id: window
@@ -27,6 +28,8 @@ ApplicationWindow {
     property string pendingAction: ""
     property int startupMcpPort: MIMIC_MCP_PORT
     property bool fileDialogOpen: openDialog.visible || saveDialog.visible
+                                  || importMeshDialog.visible
+                                  || exportObjDialog.visible || exportFbxDialog.visible
     property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
                                       && !unsavedDialog.opened && !fileDialogOpen
 
@@ -94,6 +97,37 @@ ApplicationWindow {
         onRejected: window.pendingAction = ""
     }
 
+    FileDialog {
+        id: importMeshDialog
+        title: qsTr("导入 OBJ / FBX")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [
+            qsTr("3D 模型 (*.obj *.fbx)"),
+            qsTr("Wavefront OBJ (*.obj)"),
+            qsTr("Autodesk FBX (*.fbx)"),
+            qsTr("所有文件 (*)")
+        ]
+        onAccepted: window.importMeshFile(selectedFile)
+    }
+
+    FileDialog {
+        id: exportObjDialog
+        title: qsTr("导出 Wavefront OBJ")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "obj"
+        nameFilters: [qsTr("Wavefront OBJ (*.obj)"), qsTr("所有文件 (*)")]
+        onAccepted: window.exportMeshFile("obj", selectedFile)
+    }
+
+    FileDialog {
+        id: exportFbxDialog
+        title: qsTr("导出 Autodesk FBX")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "fbx"
+        nameFilters: [qsTr("Autodesk FBX (*.fbx)"), qsTr("所有文件 (*)")]
+        onAccepted: window.exportMeshFile("fbx", selectedFile)
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -106,6 +140,9 @@ ApplicationWindow {
             mcpPort: window.startupMcpPort > 0 ? window.startupMcpPort : 6712
             onNewSceneRequested: window.requestAction("new")
             onOpenRequested: window.requestAction("open")
+            onImportRequested: importMeshDialog.open()
+            onExportObjRequested: exportObjDialog.open()
+            onExportFbxRequested: exportFbxDialog.open()
             onSaveRequested: window.saveCurrent()
             onSaveAsRequested: window.openSaveDialog()
             onExampleRequested: window.requestAction("example")
@@ -157,6 +194,7 @@ ApplicationWindow {
                 Layout.preferredWidth: 306
                 Layout.fillHeight: true
                 editor: editor
+                fileIo: fileIo
             }
         }
 
@@ -488,6 +526,47 @@ ApplicationWindow {
         }
         editor.markSaved(path)
         return true
+    }
+
+    function importMeshFile(url) {
+        var path = fileIo.toLocalPath(url)
+        var text = fileIo.readText(url)
+        if (fileIo.lastError !== "") {
+            editor.notify(fileIo.lastError, "error")
+            return
+        }
+        var extension = path.toLowerCase().substring(path.lastIndexOf(".") + 1)
+        var parts = null
+        try {
+            if (extension === "obj")
+                parts = FileFormats.parseOBJ(text, editor.sceneNameForPath(path))
+            else if (extension === "fbx")
+                parts = FileFormats.parseFBX(text, editor.sceneNameForPath(path))
+            else
+                throw new Error(qsTr("不支持的模型格式：%1").arg(extension))
+        } catch (error) {
+            editor.notify(String(error.message || error), "error")
+            return
+        }
+        if (editor.importMeshParts(parts, extension.toUpperCase()) > 0) {
+            window.welcomeActive = false
+            outliner.tab = 0
+            inspector.tab = 0
+        }
+    }
+
+    function exportMeshFile(format, url) {
+        var path = fileIo.toLocalPath(url)
+        var text = editor.exportMeshText(format)
+        if (!text) {
+            editor.notify(qsTr("没有可导出的网格对象"), "warning")
+            return
+        }
+        if (!fileIo.writeText(url, text)) {
+            editor.notify(fileIo.lastError, "error")
+            return
+        }
+        editor.notify(qsTr("已导出 %1").arg(fileIo.fileName(url)), "success")
     }
 
     function showHelp(mode) {

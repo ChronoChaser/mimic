@@ -30,6 +30,7 @@ Item {
             tooltip: qsTr("选择 (Q)")
             tipSide: "right"
             active: root.editor && root.editor.transformTool === "select"
+                    && root.editor.activeTopologyTool === ""
             buttonSize: 34
             iconSize: 18
             onClicked: root.editor.setTransformTool("select")

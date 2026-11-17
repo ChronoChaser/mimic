@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Dialogs
 import "../../ui"
 import "../../js/theme.js" as Ui
 import "../../js/materials.js" as Materials
@@ -6,6 +7,7 @@ import "../../js/materials.js" as Materials
 Column {
     id: root
     property var editor: null
+    property var fileIo: null
     property int rev: editor ? editor.dataRevision + editor.selectionRevision : 0
     readonly property var obj: editor ? editor.activeObjectData : null
     readonly property var mat: {
@@ -23,6 +25,16 @@ Column {
     readonly property string presetName: {
         rev
         return editor && obj ? editor.materialPresetName(obj) : ""
+    }
+    readonly property string textureUrl: {
+        rev
+        return mat ? (mat.texture || "") : ""
+    }
+    readonly property string textureName: {
+        if (textureUrl === "")
+            return qsTr("无贴图")
+        var name = textureUrl.split("/").pop()
+        try { return decodeURIComponent(name) } catch (error) { return name }
     }
 
     // The inspector is a fixed 306 px side panel; content column is 278 px.
@@ -174,6 +186,55 @@ Column {
 
     Item { width: 1; height: 3 }
 
+    SectionHeader {
+        visible: !!root.obj
+        width: parent.width
+        title: qsTr("图像贴图")
+        hint: root.textureName
+        line: true
+    }
+
+    Item {
+        visible: !!root.obj
+        width: parent.width
+        height: 30
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("基础色贴图")
+            color: Ui.textMuted
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            FlatButton {
+                text: qsTr("选择…")
+                compact: true
+                enabled: root.editable
+                onClicked: textureDialog.open()
+            }
+            FlatButton {
+                text: qsTr("清除")
+                compact: true
+                enabled: root.editable && root.textureUrl !== ""
+                onClicked: root.setField("texture", "")
+            }
+        }
+    }
+
+    Text {
+        visible: !!root.obj
+        width: parent.width
+        text: qsTr("支持 BMP、JPG、PNG、PSD、TGA、TIFF、WebP 等 Qt 图像格式。")
+        color: Ui.textFaint
+        font.family: Ui.fontFamily
+        font.pixelSize: 9
+        wrapMode: Text.WordWrap
+    }
+
     SliderField {
         visible: !!root.obj
         width: parent.width
@@ -269,4 +330,29 @@ Column {
     }
 
     Item { width: 1; height: 4 }
+
+    FileDialog {
+        id: textureDialog
+        title: qsTr("选择基础色贴图")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [
+            qsTr("图像文件 (*.bmp *.jpg *.jpeg *.png *.psd *.tga *.tif *.tiff *.webp)"),
+            qsTr("BMP 图像 (*.bmp)"),
+            qsTr("JPEG 图像 (*.jpg *.jpeg)"),
+            qsTr("PNG 图像 (*.png)"),
+            qsTr("Photoshop 图像 (*.psd)"),
+            qsTr("所有文件 (*)")
+        ]
+        onAccepted: {
+            if (root.fileIo) {
+                var info = root.fileIo.imageInfo(selectedFile)
+                if (!info || info.valid !== true) {
+                    if (root.editor)
+                        root.editor.notify(root.fileIo.lastError, "error")
+                    return
+                }
+            }
+            root.setField("texture", selectedFile.toString())
+        }
+    }
 }

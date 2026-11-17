@@ -41,6 +41,9 @@ Node {
         arrowGeometry.setTriangleData(arrow.data, arrow.indices, arrow.min, arrow.max)
         var center = Mesh.buildCubeData(0.16)
         centerGeometry.setTriangleData(center.data, center.indices, center.min, center.max)
+        var handle = Mesh.buildCubeData(0.18)
+        scaleHandleGeometry.setTriangleData(handle.data, handle.indices,
+                                             handle.min, handle.max)
         var ringMesh = Mesh.create("torus", { radius: 1.0, minorRadius: 0.012 })
         var ringBounds = ringMesh.bounds
         var ringData = Mesh.triangleVertexData(ringMesh)
@@ -311,6 +314,7 @@ Node {
     MeshGeometry { id: arrowGeometry }
     MeshGeometry { id: centerGeometry }
     MeshGeometry { id: ringGeometry }
+    MeshGeometry { id: scaleHandleGeometry }
 
     PrincipledMaterial {
         id: xMaterial
@@ -351,7 +355,18 @@ Node {
             Model {
                 geometry: arrowGeometry
                 materials: xMaterial
-                visible: root.editor ? root.editor.transformTool !== "rotate" : true
+                visible: root.editor ? (root.editor.transformTool !== "rotate"
+                                        && root.editor.transformTool !== "scale") : true
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                depthBias: -1.0
+            }
+            Model {
+                geometry: scaleHandleGeometry
+                materials: xMaterial
+                position: Qt.vector3d(0, 1.0, 0)
+                visible: root.editor ? root.editor.transformTool === "scale" : false
                 pickable: false
                 castsShadows: false
                 receivesShadows: false
@@ -373,7 +388,18 @@ Node {
             Model {
                 geometry: arrowGeometry
                 materials: yMaterial
-                visible: root.editor ? root.editor.transformTool !== "rotate" : true
+                visible: root.editor ? (root.editor.transformTool !== "rotate"
+                                        && root.editor.transformTool !== "scale") : true
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                depthBias: -1.0
+            }
+            Model {
+                geometry: scaleHandleGeometry
+                materials: yMaterial
+                position: Qt.vector3d(0, 1.0, 0)
+                visible: root.editor ? root.editor.transformTool === "scale" : false
                 pickable: false
                 castsShadows: false
                 receivesShadows: false
@@ -396,7 +422,18 @@ Node {
             Model {
                 geometry: arrowGeometry
                 materials: zMaterial
-                visible: root.editor ? root.editor.transformTool !== "rotate" : true
+                visible: root.editor ? (root.editor.transformTool !== "rotate"
+                                        && root.editor.transformTool !== "scale") : true
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                depthBias: -1.0
+            }
+            Model {
+                geometry: scaleHandleGeometry
+                materials: zMaterial
+                position: Qt.vector3d(0, 1.0, 0)
+                visible: root.editor ? root.editor.transformTool === "scale" : false
                 pickable: false
                 castsShadows: false
                 receivesShadows: false

@@ -31,6 +31,12 @@ public:
                                      const QVector3D &boundsMin,
                                      const QVector3D &boundsMax);
 
+    // Interleaved [x, y, z, nx, ny, nz, u, v] floats + Uint32 indices.
+    Q_INVOKABLE void setTexturedTriangleData(const QByteArray &vertexData,
+                                             const QByteArray &indexData,
+                                             const QVector3D &boundsMin,
+                                             const QVector3D &boundsMax);
+
     // Interleaved [x, y, z, r, g, b, a] floats + Uint32 line indices.
     // Vertex colors are intentionally kept for gizmos and overlays.
     Q_INVOKABLE void setLineData(const QByteArray &vertexData,

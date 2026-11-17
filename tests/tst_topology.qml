@@ -153,11 +153,12 @@ Item {
             verify(vertical !== null)
             var beforeFaces = mesh.faces.length
             var beforeVerts = mesh.uniquePositions.length / 3
-            var result = Mesh.loopCut(mesh, vertical, 0.5)
+            var result = Mesh.loopCutEdgeLoop(mesh, vertical[0], vertical[1], 0.5)
             verify(result !== null)
-            verify(mesh.faces.length > beforeFaces)
+            compare(result.cutFaces, 4)
+            compare(mesh.faces.length, beforeFaces + 4)
             verify(mesh.uniquePositions.length / 3 > beforeVerts)
-            verify(result.selectedEdges.length >= 4)
+            compare(result.selectedEdges.length, 4)
             // Cutting a quad strip must not cut the hidden triangulation
             // diagonals: all resulting faces stay four-sided.
             for (var lf = 0; lf < mesh.faces.length; ++lf)
@@ -179,19 +180,12 @@ Item {
             checkMeshValid(mesh, "add face")
         }
 
-        function test_loopCutOnCone() {
+        function test_loopCutRejectsNonQuads() {
             var mesh = Mesh.create("cone")
             var a = mesh.edges[0]
             var b = mesh.edges[1]
-            var preview = Mesh.previewLoopCut(mesh, [a, b], 0.35)
-            verify(preview !== null)
-            verify(preview.segments.length > 0)
-            var beforeFaces = mesh.faces.length
-            var result = Mesh.loopCut(mesh, [a, b], 0.35)
-            verify(result !== null)
-            verify(result.selectedEdges.length > 0)
-            verify(mesh.faces.length > beforeFaces)
-            checkMeshValid(mesh, "cone loop cut")
+            verify(Mesh.previewEdgeLoopCut(mesh, a, b, 0.35) === null)
+            verify(Mesh.loopCutEdgeLoop(mesh, a, b, 0.35) === null)
         }
 
         function test_loopCutPosition() {
@@ -216,11 +210,11 @@ Item {
             var ya = mesh.uniquePositions[a * 3 + 1]
             var yb = mesh.uniquePositions[b * 3 + 1]
             var expectedY = ya + (yb - ya) * 0.25
-            var preview = Mesh.previewLoopCut(mesh, [a, b], 0.25)
+            var preview = Mesh.previewEdgeLoopCut(mesh, a, b, 0.25)
             verify(preview !== null)
             verify(preview.segments.length > 0)
             fuzzyCompare(preview.segments[0].a[1], expectedY, 0.01)
-            var result = Mesh.loopCut(mesh, [a, b], 0.25)
+            var result = Mesh.loopCutEdgeLoop(mesh, a, b, 0.25)
             verify(result !== null)
             verify(result.selectedEdges.length > 0)
             for (var e = 0; e < result.selectedEdges.length; ++e) {
@@ -233,6 +227,22 @@ Item {
             for (var f = 0; f < mesh.faces.length; ++f)
                 compare(mesh.faces[f].length, 4)
             checkMeshValid(mesh, "loop cut at 25 percent")
+        }
+
+        function test_freeformCut() {
+            var mesh = Mesh.create("plane", { size: 4, divisions: 4 })
+            var beforeFaces = mesh.faces.length
+            function project(p) {
+                return { x: p[0] * 50, y: p[2] * 50 }
+            }
+            var result = Mesh.freeformCut(mesh,
+                                          [{ x: 10, y: -100 }, { x: 10, y: 100 }],
+                                          project)
+            verify(result !== null)
+            compare(result.cutFaces, 4)
+            compare(result.selectedEdges.length, 4)
+            compare(mesh.faces.length, beforeFaces + 4)
+            checkMeshValid(mesh, "freeform cut")
         }
 
         function test_faceAtPoint() {

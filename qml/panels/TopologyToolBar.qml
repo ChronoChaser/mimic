@@ -27,7 +27,8 @@ Rectangle {
                                           || (editor.selectionMode === "face" && selectedFaces > 0))
 
     function toolEnabled() {
-        return !!editor && (canEdit || toolActive)
+        // Topology tools can be armed before an object is selected.
+        return !!editor
     }
 
     Rectangle {
@@ -40,9 +41,9 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 4
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
+        spacing: 2
 
         Text {
             text: qsTr("工具")
@@ -57,6 +58,7 @@ Rectangle {
             text: qsTr("添加顶点")
             icon: "plus"
             compact: true
+            horizontalPadding: 6
             active: root.editor && root.editor.activeTopologyTool === "split"
             enabled: root.toolEnabled()
             tooltip: qsTr("添加顶点：点击边插入顶点")
@@ -66,6 +68,7 @@ Rectangle {
             text: qsTr("挤出")
             icon: "extrude"
             compact: true
+            horizontalPadding: 6
             active: root.editor && root.editor.activeTopologyTool === "extrude"
             enabled: root.toolEnabled()
             tooltip: qsTr("挤出：按住并拖动面或边")
@@ -75,6 +78,7 @@ Rectangle {
             text: qsTr("环切")
             icon: "loopCut"
             compact: true
+            horizontalPadding: 6
             active: root.editor && root.editor.activeTopologyTool === "loopcut"
             enabled: root.toolEnabled()
             tooltip: qsTr("环切：移动鼠标预览，点击执行")
@@ -84,10 +88,21 @@ Rectangle {
             text: qsTr("生成面")
             icon: "face"
             compact: true
+            horizontalPadding: 6
             active: root.editor && root.editor.activeTopologyTool === "face"
             enabled: root.toolEnabled()
             tooltip: qsTr("生成面：点选 3–4 个顶点")
             onClicked: root.editor.setTopologyTool("face")
+        }
+        FlatButton {
+            text: qsTr("多切割")
+            icon: "multiCut"
+            compact: true
+            horizontalPadding: 6
+            active: root.editor && root.editor.activeTopologyTool === "multicut"
+            enabled: root.toolEnabled()
+            tooltip: qsTr("多切割：按住拖动绘制切割曲线")
+            onClicked: root.editor.setTopologyTool("multicut")
         }
 
         Rectangle {
@@ -110,6 +125,7 @@ Rectangle {
             text: qsTr("合并")
             icon: "merge"
             compact: true
+            horizontalPadding: 6
             enabled: root.canMerge
             tooltip: qsTr("合并选中的顶点 (M)")
             onClicked: {
@@ -122,6 +138,7 @@ Rectangle {
             text: qsTr("删除")
             icon: "trash"
             compact: true
+            horizontalPadding: 6
             danger: true
             enabled: root.canDelete
             tooltip: qsTr("删除选中的顶点、边或面 (Del)")

@@ -3,6 +3,7 @@ import QtTest 6.0
 import "../qml"
 import "../qml/js/math3d.js" as M
 import "../qml/js/mesh.js" as Mesh
+import "../qml/js/fileformats.js" as FileFormats
 import "../qml/js/skin.js" as Skin
 
 Item {
@@ -30,6 +31,12 @@ Item {
             verify(editor.objectById["obj-2"].skin.enabled)
             verify(editor.objectById["obj-2"].mesh.uniqueToVertices.length > 0)
             compare(editor.objectById["obj-1"].name, qsTr("箱体"))
+        }
+
+        function checkMeshValid(mesh, label) {
+            verify(mesh.faces.length > 0, label + " has no faces")
+            verify(mesh.vertexCount > 0, label + " has no vertices")
+            verify(mesh.indices.length === mesh.triangleCount * 3)
         }
 
         function test_addUndoRedo() {
@@ -487,9 +494,49 @@ Item {
             verify(editor.selectedEdges.length > 0)
         }
 
+        function test_importExportMeshParts() {
+            editor.loadDemo()
+            var before = editor.objects.length
+            var objText = editor.exportMeshText("obj")
+            verify(objText.indexOf("o ") >= 0)
+            var objParts = FileFormats.parseOBJ(objText, "demo")
+            verify(objParts.length > 0)
+            compare(editor.importMeshParts(objParts, "OBJ"), objParts.length)
+            compare(editor.objects.length, before + objParts.length)
+            var fbxText = editor.exportMeshText("fbx")
+            var fbxParts = FileFormats.parseFBX(fbxText, "demo")
+            verify(fbxParts.length > 0)
+            var afterObj = editor.objects.length
+            compare(editor.importMeshParts(fbxParts, "FBX"), fbxParts.length)
+            compare(editor.objects.length, afterObj + fbxParts.length)
+            checkMeshValid(editor.objects[editor.objects.length - 1].mesh, "imported mesh")
+        }
+
+        function test_toolBeforeObjectAndTransformExclusive() {
+            editor.newScene()
+            editor.setTopologyTool("split")
+            compare(editor.activeTopologyTool, "split")
+            var cube = editor.addPrimitive("box")
+            verify(cube !== null)
+            compare(editor.activeTopologyTool, "split")
+            editor.setTransformTool("move")
+            compare(editor.activeTopologyTool, "")
+            compare(editor.transformTool, "move")
+
+            editor.newScene()
+            editor.setTopologyTool("face")
+            compare(editor.activeTopologyTool, "face")
+            var faceCube = editor.addPrimitive("box")
+            verify(faceCube !== null)
+            verify(editor.faceCreateActive)
+            compare(editor.activeTopologyTool, "face")
+            editor.deactivateTopologyTool()
+        }
+
         function test_vertexModeSelection() {
             editor.selectObject("obj-1", false, false)
             editor.setSelectionMode("vertex")
+            editor.setTransformTool("move")
             compare(editor.selectionMode, "vertex")
             editor.selectVertex(3, false, false)
             compare(editor.selectedVertices.length, 1)
