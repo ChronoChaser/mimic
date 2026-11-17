@@ -86,6 +86,8 @@ Popup {
                         { title: qsTr("工具与选择"),
                           rows: [
                               { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
+                              { key: "顶部拓扑栏", label: qsTr("添加顶点 / 合并 / 挤出 / 环切 / 生成面 / 删除") },
+                              { key: "悬停元素", label: qsTr("自动高亮当前工具可操作的顶点、边或面") },
                               { key: "F8", label: qsTr("对象 / 组件模式切换") },
                               { key: "F9 / F10 / F11", label: qsTr("顶点 / 边 / 面模式") },
                               { key: "4 / 5 / 6", label: qsTr("线框 / 实体 / 材质预览") },
@@ -111,7 +113,7 @@ Popup {
                               { key: "Ctrl + Shift + Z", label: qsTr("重做") },
                               { key: "Del / Backspace", label: qsTr("删除选中顶点、边或面") },
                               { key: "Ctrl + D", label: qsTr("复制选中对象") },
-                              { key: "Ctrl + A / Esc", label: qsTr("全选 / 取消选择") }
+                              { key: "Ctrl + A / Esc", label: qsTr("全选 / 退出工具或取消选择") }
                           ] },
                         { title: qsTr("文件"),
                           rows: [
@@ -156,7 +158,7 @@ Popup {
 
                 Text {
                     width: parent.width
-                    text: qsTr("M 与 Ctrl+R 是 Mimic 便利键；其余核心交互优先遵循 Maya。")
+                    text: qsTr("拓扑工具位于顶部工具栏，指向可操作元素会自动高亮；F8–F11 只负责组件选择模式。M 与 Ctrl+R 是 Mimic 便利键。")
                     color: Ui.textFaint
                     font.family: Ui.fontFamily
                     font.pixelSize: 9

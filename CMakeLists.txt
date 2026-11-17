@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(Mimic VERSION 0.4.0 LANGUAGES CXX)
+project(Mimic VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,6 +105,13 @@ if(BUILD_TESTING)
             COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
                     -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_topology.qml")
         set_tests_properties(mimic_topology_qml PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+        )
+        add_test(NAME mimic_material_qml
+            COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                    -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_material.qml")
+        set_tests_properties(mimic_material_qml PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
         )

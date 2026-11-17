@@ -40,6 +40,14 @@ Item {
             modeLabel = qsTr("生成面")
             detailLabel = qsTr("已指定 %1/4 · 满 4 自动生成 · Esc 取消")
                           .arg(editor.selectedVertices.length)
+        } else if (editor.activeTopologyTool !== "") {
+            modeLabel = editor.topologyToolLabel(editor.activeTopologyTool)
+            detailLabel = editor.hoverTopologyType !== ""
+                          ? qsTr("点击%1应用 · Esc 退出")
+                            .arg(editor.hoverTopologyType === "vertex" ? qsTr("顶点")
+                                 : editor.hoverTopologyType === "edge" ? qsTr("边")
+                                 : qsTr("面"))
+                          : editor.topologyToolHint(editor.activeTopologyTool)
         } else if (editor.selectionMode === "vertex") {
             modeLabel = qsTr("顶点模式")
             detailLabel = editor.activeObjectData
@@ -120,6 +128,9 @@ Item {
         function onLoopCutActiveChanged() { viewport.refreshLabels() }
         function onLoopCutOffsetChanged() { viewport.refreshLabels() }
         function onLoopCutAppliedChanged() { viewport.refreshLabels() }
+        function onActiveTopologyToolChanged() { viewport.refreshLabels() }
+        function onHoverTopologyTypeChanged() { viewport.refreshLabels() }
+        function onHoverTopologyIndexChanged() { viewport.refreshLabels() }
         function onActiveObjectIdChanged() { viewport.refreshLabels() }
         function onActiveBoneIdChanged() { viewport.refreshLabels() }
         function onDataRevisionChanged() { viewport.refreshLabels() }
@@ -344,6 +355,51 @@ Item {
         return M.inverseTransformPoint(object.position, object.rotation, object.scale, point)
     }
 
+    function updateTopologyHover(mx, my) {
+        if (!editor || editor.activeTopologyTool === "" || !editor.activeObjectData
+                || editor.loopCutActive) {
+            if (editor)
+                editor.setHoverTopology("", -1)
+            return
+        }
+        var tool = editor.activeTopologyTool
+        var type = ""
+        var index = -1
+        if (tool === "split" || tool === "loopcut") {
+            index = nearestEdge(mx, my, 11)
+            if (index >= 0)
+                type = "edge"
+        } else if (tool === "merge" || tool === "face") {
+            index = nearestVertex(mx, my)
+            if (index >= 0)
+                type = "vertex"
+        } else if (tool === "extrude") {
+            index = nearestEdge(mx, my, 8)
+            if (index >= 0) {
+                type = "edge"
+            } else {
+                index = faceIndexAt(mx, my)
+                if (index >= 0)
+                    type = "face"
+            }
+        } else if (tool === "delete") {
+            index = nearestVertex(mx, my)
+            if (index >= 0) {
+                type = "vertex"
+            } else {
+                index = nearestEdge(mx, my, 9)
+                if (index >= 0) {
+                    type = "edge"
+                } else {
+                    index = faceIndexAt(mx, my)
+                    if (index >= 0)
+                        type = "face"
+                }
+            }
+        }
+        editor.setHoverTopology(type, index)
+    }
+
     function updateLoopCutFromMouse(mx, my) {
         if (!editor || !editor.loopCutActive || !editor.activeObjectData)
             return
@@ -408,8 +464,8 @@ Item {
         return M.transformPoint(object.position, object.rotation, object.scale, local)
     }
 
-    function nearestEdge(mx, my) {
-        if (!editor || editor.selectionMode !== "edge" || !editor.activeObjectData)
+    function nearestEdge(mx, my, threshold) {
+        if (!editor || !editor.activeObjectData)
             return -1
         var object = editor.activeObjectData
         var mesh = object.mesh
@@ -438,7 +494,7 @@ Item {
         }
         var cam = overlayCamera.position
         var best = -1
-        var bestDistance = 9
+        var bestDistance = threshold === undefined ? 9 : threshold
         for (var e = 0; e < edgeCount; ++e) {
             var ai = mesh.edges[e * 2]
             var bi = mesh.edges[e * 2 + 1]
@@ -468,20 +524,26 @@ Item {
         return best
     }
 
-    function pickFace(mx, my, additive, toggle) {
-        if (!editor || editor.selectionMode !== "face" || !editor.activeObjectData)
-            return false
+    function faceIndexAt(mx, my) {
+        if (!editor || !editor.activeObjectData)
+            return -1
         var object = editor.activeObjectData
         var hit = view3d.pick(mx, my)
         if (!hit || !hit.objectHit)
-            return false
+            return -1
         var name = hit.objectHit.objectName || ""
         if (name !== "mesh:" + object.id)
-            return false
+            return -1
         var scenePoint = hit.scenePosition
         var local = M.inverseTransformPoint(object.position, object.rotation, object.scale,
                                             [scenePoint.x, scenePoint.y, scenePoint.z])
-        var face = Mesh.faceAtPoint(object.mesh, local)
+        return Mesh.faceAtPoint(object.mesh, local)
+    }
+
+    function pickFace(mx, my, additive, toggle) {
+        if (!editor || editor.selectionMode !== "face")
+            return false
+        var face = faceIndexAt(mx, my)
         if (face < 0)
             return false
         editor.selectFaces([face], additive, toggle)
@@ -510,6 +572,22 @@ Item {
     function handleClick(mx, my, modifiers) {
         if (editor.loopCutActive) {
             editor.applyLoopCut()
+            return
+        }
+        if (editor.activeTopologyTool === "face") {
+            var faceVertex = nearestVertex(mx, my)
+            if (faceVertex >= 0) {
+                editor.selectVertex(faceVertex, false, false)
+            } else {
+                var facePoint = faceConstructionPoint(mx, my)
+                if (facePoint)
+                    editor.addFaceVertex(facePoint)
+            }
+            return
+        }
+        if (editor.activeTopologyTool !== "") {
+            updateTopologyHover(mx, my)
+            editor.applyTopologyToolHover()
             return
         }
         var additive = (modifiers & Qt.ShiftModifier) !== 0
@@ -773,7 +851,7 @@ Item {
                 return Qt.SizeVerCursor
             if (dragMode === "marquee")
                 return Qt.CrossCursor
-            if (editor && editor.loopCutActive)
+            if (editor && (editor.loopCutActive || editor.activeTopologyTool !== ""))
                 return Qt.CrossCursor
             if (gizmo.hoverAxis === "screen")
                 return Qt.SizeAllCursor
@@ -809,6 +887,13 @@ Item {
                 gizmo.hoverAxis = ""
                 return
             }
+            if (editor && editor.activeTopologyTool !== "" && !alt
+                    && mouse.button === Qt.LeftButton) {
+                updateTopologyHover(mouse.x, mouse.y)
+                dragMode = "click"
+                gizmo.hoverAxis = ""
+                return
+            }
             if (alt && mouse.button === Qt.LeftButton) {
                 dragMode = "orbit"
                 gizmo.hoverAxis = ""
@@ -834,6 +919,10 @@ Item {
                     && dragMode !== "orbit" && dragMode !== "pan"
                     && dragMode !== "dolly" && dragMode !== "gizmo")
                 updateLoopCutFromMouse(mouse.x, mouse.y)
+            if (editor && editor.activeTopologyTool !== "" && !editor.loopCutActive
+                    && dragMode !== "orbit" && dragMode !== "pan"
+                    && dragMode !== "dolly" && dragMode !== "gizmo")
+                updateTopologyHover(mouse.x, mouse.y)
             if (dragMode === "orbit") {
                 editor.orbitCamera(dx, dy)
             } else if (dragMode === "pan") {
@@ -846,7 +935,8 @@ Item {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
                 if ((mouse.buttons & Qt.LeftButton) && moved > 4
-                        && editor && !editor.faceCreateActive && !editor.loopCutActive) {
+                        && editor && !editor.faceCreateActive && !editor.loopCutActive
+                        && editor.activeTopologyTool === "") {
                     dragMode = "marquee"
                     marqueeActive = true
                     marqueeEndX = Math.max(0, Math.min(width, mouse.x))
@@ -893,7 +983,11 @@ Item {
             wheel.accepted = true
         }
 
-        onExited: gizmo.hoverAxis = ""
+        onExited: {
+            gizmo.hoverAxis = ""
+            if (editor)
+                editor.setHoverTopology("", -1)
+        }
     }
 
     // ------------------------------------------------------------------

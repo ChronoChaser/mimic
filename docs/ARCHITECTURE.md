@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.4` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.5` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -47,7 +47,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 └─────────────────────────────────────────────────────────────┘
 ```
 
-快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、交互式 Multi-Cut 环切）使用显式便利键并在帮助中标注；左键拖拽框选。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
+快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、交互式 Multi-Cut 环切）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
 
 **关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。
 
@@ -150,6 +150,24 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 所有操作通过 `Editor` 的公开方法执行；UI、快捷键和 MCP 共用这些方法，并且每个操作恰好进入一个撤销节点。操作后若切换了组件类型（如拆分边后进入顶点模式），会显式发出 `selectionChanged`，并更新 Gizmo 枢轴与叠加层。
 
+### 4.2.2 拓扑工具模式
+
+顶部 `TopologyToolBar.qml` 提供六个工具：添加顶点、合并顶点、挤出、环切、生成面、删除。`Editor.activeTopologyTool` 保存当前工具；`setTopologyTool()` 切换时清理上一切面/生成面会话。工具操作不依赖当前 `selectionMode`：
+
+- `split`：悬停边，点击调用 `splitEdgeAt()`；内部切到 edge 模式后拆分，再保留工具。
+- `merge`：悬停顶点，点击依次累积两个顶点并自动合并；工具保持开启，可继续下一对。
+- `extrude`：悬停时优先 8 px 内的边，否则取面；点击调用 `extrudeAt()`。
+- `loopcut`：悬停边，点击调用 `beginLoopCutAt()` 启动 Multi-Cut；之后鼠标定位、点击切面。
+- `face`：工具启动时调用 `beginFaceCreation(true)`；第 4 点自动确认，成功后退出工具。
+- `delete`：悬停优先级为顶点 → 边 → 面；点击调用 `deleteAt()`，工具保持开启。
+
+`Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停高亮不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
+
+## 4.2.3 材质面板刷新
+
+`MaterialPage.mat` 与 `presetName` 绑定显式依赖 `rev`（`dataRevision + selectionRevision`）。材质是 JS 对象内部的嵌套字段，仅修改 `object.material` 不会触发 `obj` 的 QML 属性通知；没有 `rev` 时预设/滑杆虽然能改渲染，但面板数值与滑条会停留在旧值。材质字段读取必须继续保留 `rev` 依赖。
+
+
 组件变换复用顶点变换数学：`selectedComponentVertices()` 收集当前选中的边端点或面顶点，`translateSelection` / `rotateSelection` / `scaleSelection` 统一处理。Gizmo 枢轴是这些顶点的世界坐标平均值；修改只影响选中组件所属的焊接顶点。
 
 ### 4.3 蒙皮（Skin）
@@ -230,7 +248,7 @@ Viewport.qml
 │   ├── 复制相机
 │   ├── SkeletonOverlay
 │   ├── VertexOverlay
-│   ├── TopologyOverlay（选中的边/面轮廓与填充）
+│   ├── TopologyOverlay（选中/悬停的边面轮廓、填充与 Multi-Cut 预览）
 │   └── TransformGizmo
 ├── Vignette Canvas
 ├── MouseArea
@@ -274,7 +292,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 ## 7. 撤销与文档
 
 - `Editor` 使用**快照式撤销**，栈上限 60。
-- 一个快照包括对象（含网格、材质、蒙皮）、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；不包含相机/渲染设置与环切工具会话。
+- 一个快照包括对象（含网格、材质、蒙皮）、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；不包含相机/渲染设置、`activeTopologyTool`、`loopCutActive` 或悬停状态。撤销会退出当前拓扑工具。
 - 连续操作：`beginUserEdit(label)` 拍快照；连续修改通过 `performEdit` 自动检测已有事务，不再重复入栈；`endUserEdit()` 落事务并标记 dirty。
 - 单次操作：`performEdit(label, op)` 自动开始/结束事务。
 - `restoreSnapshot` 重建对象/骨骼 map、ListModel，并通过 `sceneReloaded` 让 `MeshLayer` 重建所有节点。

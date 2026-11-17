@@ -114,6 +114,12 @@ ApplicationWindow {
             onAboutRequested: window.showHelp("about")
         }
 
+        TopologyToolBar {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 40
+            editor: editor
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -357,7 +363,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+R"
         enabled: window.shortcutsEnabled
-        onActivated: editor.toggleLoopCut()
+        onActivated: editor.toggleLoopCutTool()
     }
     Shortcut {
         sequence: "F"
@@ -502,12 +508,12 @@ ApplicationWindow {
     }
 
     function deleteSelection() {
-        if (editor.loopCutActive) {
-            editor.endLoopCut()
-            return
-        }
         if (editor.faceCreateActive) {
             editor.removeLastFaceVertex()
+            return
+        }
+        if (editor.activeTopologyTool !== "" && editor.selectionMode === "object") {
+            editor.deactivateTopologyTool()
             return
         }
         if (editor.selectionMode === "bone") {
@@ -536,6 +542,10 @@ ApplicationWindow {
     }
 
     function escapeAction() {
+        if (editor.activeTopologyTool !== "") {
+            editor.deactivateTopologyTool()
+            return
+        }
         if (editor.loopCutActive) {
             editor.endLoopCut()
             return

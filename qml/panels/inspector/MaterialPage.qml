@@ -8,7 +8,10 @@ Column {
     property var editor: null
     property int rev: editor ? editor.dataRevision + editor.selectionRevision : 0
     readonly property var obj: editor ? editor.activeObjectData : null
-    readonly property var mat: obj ? obj.material : null
+    readonly property var mat: {
+        rev
+        return obj ? obj.material : null
+    }
     readonly property bool editable: obj && !obj.locked
     readonly property color color: { rev; return mat ? mat.color : "#C48D68" }
     readonly property real roughness: { rev; return mat ? mat.roughness : 0.5 }
@@ -17,7 +20,10 @@ Column {
     readonly property real emissive: { rev; return mat ? (mat.emissive || 0) : 0.0 }
     readonly property color emissiveColor: { rev; return mat ? (mat.emissiveColor || "#000000")
                                                              : "#000000" }
-    readonly property string presetName: editor && obj ? editor.materialPresetName(obj) : ""
+    readonly property string presetName: {
+        rev
+        return editor && obj ? editor.materialPresetName(obj) : ""
+    }
 
     // The inspector is a fixed 306 px side panel; content column is 278 px.
     width: 278

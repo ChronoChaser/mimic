@@ -306,6 +306,85 @@ Item {
                     beforeVerts + 4)
         }
 
+        function test_topologyToolSplitAndExtrude() {
+            var cube = editor.addPrimitive("box")
+            editor.selectObject(cube.id, false, false)
+            var mesh = editor.objectById[cube.id].mesh
+            editor.setTopologyTool("split")
+            compare(editor.activeTopologyTool, "split")
+            editor.setHoverTopology("edge", 0)
+            var beforeVerts = mesh.uniquePositions.length / 3
+            verify(editor.applyTopologyToolHover())
+            verify(mesh.uniquePositions.length / 3 > beforeVerts)
+            compare(editor.activeTopologyTool, "split")
+            compare(editor.hoverTopologyType, "")
+            editor.deactivateTopologyTool()
+            compare(editor.activeTopologyTool, "")
+
+            editor.setTopologyTool("extrude")
+            editor.setHoverTopology("face", 0)
+            var beforeFaces = mesh.faces.length
+            verify(editor.applyTopologyToolHover())
+            verify(mesh.faces.length > beforeFaces)
+            compare(editor.activeTopologyTool, "extrude")
+            editor.deactivateTopologyTool()
+        }
+
+        function test_topologyToolMergeAndDelete() {
+            var cube = editor.addPrimitive("box")
+            editor.selectObject(cube.id, false, false)
+            var mesh = editor.objectById[cube.id].mesh
+            editor.setTopologyTool("merge")
+            compare(editor.activeTopologyTool, "merge")
+            var beforeVerts = mesh.uniquePositions.length / 3
+            editor.setHoverTopology("vertex", 0)
+            verify(editor.applyTopologyToolHover())
+            editor.setHoverTopology("vertex", 1)
+            verify(editor.applyTopologyToolHover())
+            verify(mesh.uniquePositions.length / 3 < beforeVerts)
+            compare(editor.activeTopologyTool, "merge")
+            editor.deactivateTopologyTool()
+
+            editor.setTopologyTool("delete")
+            editor.setHoverTopology("face", 0)
+            var beforeFaces = mesh.faces.length
+            verify(editor.applyTopologyToolHover())
+            verify(mesh.faces.length < beforeFaces)
+            compare(editor.activeTopologyTool, "delete")
+            editor.deactivateTopologyTool()
+        }
+
+        function test_topologyToolLoopAndFace() {
+            var cube = editor.addPrimitive("box")
+            editor.selectObject(cube.id, false, false)
+            editor.setTopologyTool("loopcut")
+            compare(editor.activeTopologyTool, "loopcut")
+            editor.setHoverTopology("edge", 0)
+            verify(editor.applyTopologyToolHover())
+            verify(editor.loopCutActive)
+            editor.endLoopCut()
+            verify(!editor.loopCutActive)
+            compare(editor.activeTopologyTool, "")
+
+            editor.setTopologyTool("face")
+            verify(editor.faceCreateActive)
+            compare(editor.activeTopologyTool, "face")
+            editor.deactivateTopologyTool()
+            verify(!editor.faceCreateActive)
+            compare(editor.activeTopologyTool, "")
+        }
+
+        function test_deleteSelectedComponentsStillWorks() {
+            var cube = editor.addPrimitive("box")
+            editor.selectObject(cube.id, false, false)
+            var mesh = editor.objectById[cube.id].mesh
+            editor.setSelectionMode("vertex")
+            editor.selectVertex(0, false, false)
+            var before = mesh.uniquePositions.length / 3
+            verify(editor.deleteSelectedComponents())
+            verify(mesh.uniquePositions.length / 3 < before)
+        }
+
         function test_loopCutToolContinuous() {
             var cube = editor.addPrimitive("box")
             verify(cube !== null)
