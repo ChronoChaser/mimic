@@ -26,12 +26,14 @@ Item {
             editor.selectObject("obj-1", false, false)
         }
 
-        function test_presetRefreshesFields() {
-            editor.setObjectMaterial("obj-1", Materials.fromPreset("gold"))
-            compare(page.presetName, qsTr("黄金"))
-            fuzzyCompare(page.roughness, 0.22, 0.0001)
-            fuzzyCompare(page.metalness, 0.52, 0.0001)
-            compare(String(page.color).toUpperCase(), "#E4B54F")
+        function test_presetMaterialRefreshesFields() {
+            var entry = editor.createMaterial("clay")
+            verify(entry !== null)
+            compare(page.mat.id, entry.id)
+            compare(page.mat.name, qsTr("陶土"))
+            fuzzyCompare(page.roughness, 0.7, 0.0001)
+            fuzzyCompare(page.metalness, 0.0, 0.0001)
+            compare(String(page.color).toUpperCase(), "#C48D68")
         }
 
         function test_textureFieldUpdates() {
@@ -50,6 +52,19 @@ Item {
             fuzzyCompare(page.metalness, 0.42, 0.0001)
             fuzzyCompare(page.materialOpacity, 0.75, 0.0001)
             fuzzyCompare(page.emissive, 0.3, 0.0001)
+        }
+
+        function test_sharedMaterialAssignment() {
+            editor.selectObject("obj-1", false, false)
+            editor.selectObject("obj-2", true, false)
+            var entry = editor.createMaterial("brass", true)
+            verify(entry !== null)
+            compare(editor.objectById["obj-1"].materialId, entry.id)
+            compare(editor.objectById["obj-2"].materialId, entry.id)
+            compare(editor.materialUsageCount(entry.id), 2)
+            editor.setMaterial(entry.id, { roughness: 0.123 })
+            fuzzyCompare(editor.objectById["obj-1"].material.roughness, 0.123, 0.0001)
+            fuzzyCompare(editor.objectById["obj-2"].material.roughness, 0.123, 0.0001)
         }
     }
 }

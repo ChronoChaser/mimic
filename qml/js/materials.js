@@ -1,8 +1,8 @@
 .pragma library
 
-// Material presets are deliberately simple, direct PBR values. Image textures
-// are a later feature; this keeps the first version predictable and editable
-// with MCP as well as through the UI.
+// Material presets are deliberately simple, direct PBR values. They are
+// templates for the scene-level shared material library; objects reference a
+// library entry by materialId. Image textures are supported on library entries.
 
 var PRESETS = [
     { id: "walnut", name: qsTr("胡桃木"), color: "#7A4A32", roughness: 0.56,

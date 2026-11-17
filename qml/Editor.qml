@@ -441,6 +441,10 @@ Item {
 
     property int nextObjectSerial: 1
     property int nextBoneSerial: 1
+    property int nextMaterialSerial: 1
+    property var materials: []
+    property var materialById: ({})
+    property string activeMaterialId: ""
 
     ListModel { id: objectModel }
     ListModel { id: boneModel }
@@ -450,6 +454,125 @@ Item {
 
     function cloneMaterial(material) {
         return Materials.clone(material || {})
+    }
+
+    function cloneMaterialEntry(material) {
+        var copy = Materials.clone(material || {})
+        copy.id = material && material.id ? material.id : ""
+        copy.name = material && material.name ? material.name : ""
+        return copy
+    }
+
+    function _rebuildMaterialMap() {
+        var map = Object.create(null)
+        for (var i = 0; i < materials.length; ++i)
+            map[materials[i].id] = materials[i]
+        materialById = map
+    }
+
+    function _newMaterialId() {
+        while (materialById["mat-" + nextMaterialSerial])
+            ++nextMaterialSerial
+        return "mat-" + (nextMaterialSerial++)
+    }
+
+    function _materialSignature(material) {
+        var m = material || {}
+        return [m.color || "#C48D68", m.roughness === undefined ? 0.55 : m.roughness,
+                m.metalness === undefined ? 0 : m.metalness,
+                m.opacity === undefined ? 1 : m.opacity,
+                m.emissive === undefined ? 0 : m.emissive,
+                m.emissiveColor || "#000000", m.texture || "",
+                m.preset || ""].join("|")
+    }
+
+    function uniqueMaterialName(base) {
+        var wanted = (base || qsTr("材质")).trim()
+        if (wanted === "")
+            wanted = qsTr("材质")
+        var taken = Object.create(null)
+        for (var i = 0; i < materials.length; ++i)
+            taken[materials[i].name] = true
+        if (!taken[wanted])
+            return wanted
+        var n = 2
+        while (taken[wanted + " " + n])
+            ++n
+        return wanted + " " + n
+    }
+
+    function _materialNameForPayload(payload) {
+        if (payload && payload.name)
+            return payload.name
+        if (payload && payload.preset) {
+            var preset = Materials.byId(payload.preset)
+            if (preset)
+                return preset.name
+        }
+        return materials.length > 0 ? qsTr("材质 %1").arg(materials.length + 1) : qsTr("材质")
+    }
+
+    function _addMaterialEntry(payload, name, id) {
+        var entry = Materials.clone(payload || {})
+        entry.id = id || _newMaterialId()
+        entry.name = uniqueMaterialName(name || _materialNameForPayload(payload))
+        materials = materials.concat([entry])
+        materialById[entry.id] = entry
+        return entry
+    }
+
+    function _ensureMaterialLibrary() {
+        var bySignature = Object.create(null)
+        for (var m = 0; m < materials.length; ++m) {
+            var existing = materials[m]
+            if (!existing || !existing.id)
+                continue
+            bySignature[_materialSignature(existing)] = existing
+        }
+        for (var i = 0; i < objects.length; ++i) {
+            var object = objects[i]
+            if (object.materialId && materialById[object.materialId]) {
+                object.material = materialById[object.materialId]
+                bySignature[_materialSignature(object.material)] = object.material
+                continue
+            }
+            var payload = object.material ? cloneMaterial(object.material)
+                                          : Materials.defaultMaterial()
+            var signature = _materialSignature(payload)
+            var entry = bySignature[signature]
+            if (!entry) {
+                entry = _addMaterialEntry(payload, _materialNameForPayload(payload))
+                bySignature[signature] = entry
+            }
+            object.materialId = entry.id
+            object.material = entry
+        }
+        if (!activeMaterialId || !materialById[activeMaterialId]) {
+            if (activeObjectData && activeObjectData.materialId)
+                activeMaterialId = activeObjectData.materialId
+            else if (materials.length > 0)
+                activeMaterialId = materials[0].id
+            else
+                activeMaterialId = ""
+        }
+    }
+
+    function _defaultMaterial() {
+        if (activeMaterialId && materialById[activeMaterialId])
+            return materialById[activeMaterialId]
+        if (activeObjectData && activeObjectData.materialId && materialById[activeObjectData.materialId])
+            return materialById[activeObjectData.materialId]
+        if (materials.length > 0)
+            return materials[0]
+        return _addMaterialEntry(Materials.defaultMaterial(), qsTr("默认材质"))
+    }
+
+    function materialForObject(object) {
+        if (!object)
+            return null
+        if (object.materialId && materialById[object.materialId])
+            return materialById[object.materialId]
+        return object.material || null
     }
 
     function cloneObject(object) {
@@ -462,7 +585,8 @@ Item {
             position: (object.position || [0, 0, 0]).slice(),
             rotation: (object.rotation || [0, 0, 0]).slice(),
             scale: (object.scale || [1, 1, 1]).slice(),
-            material: cloneMaterial(object.material),
+            materialId: object.materialId || "",
+            material: object.material || null,
             mesh: Mesh.clone(object.mesh),
             skin: Skin.clone(object.skin)
         }
@@ -655,6 +779,9 @@ Item {
         var previous = activeObjectId
         activeObjectId = id || ""
         activeObjectData = activeObjectId ? (objectById[activeObjectId] || null) : null
+        if (activeObjectData && activeObjectData.materialId
+                && materialById[activeObjectData.materialId])
+            activeMaterialId = activeObjectData.materialId
         if (previous !== activeObjectId) {
             var keepTool = activeTopologyTool
             faceCreateActive = false
@@ -1184,11 +1311,17 @@ Item {
         var objectCopies = []
         for (var i = 0; i < objects.length; ++i)
             objectCopies.push(cloneObject(objects[i]))
+        var materialCopies = []
+        for (var mi = 0; mi < materials.length; ++mi)
+            materialCopies.push(cloneMaterialEntry(materials[mi]))
         var boneCopies = []
         for (var b = 0; b < bones.length; ++b)
             boneCopies.push(cloneBone(bones[b]))
         return {
             objects: objectCopies,
+            materials: materialCopies,
+            activeMaterialId: activeMaterialId,
+            nextMaterialSerial: nextMaterialSerial,
             bones: boneCopies,
             selectedObjectIds: selectedObjectIds.slice(),
             activeObjectId: activeObjectId,
@@ -1251,9 +1384,20 @@ Item {
 
     function restoreSnapshot(state) {
         transactionActive = false
+        var restoredMaterials = []
+        for (var mi = 0; mi < (state.materials || []).length; ++mi)
+            restoredMaterials.push(cloneMaterialEntry(state.materials[mi]))
+        materials = restoredMaterials
+        materialById = ({})
+        _rebuildMaterialMap()
+        nextMaterialSerial = state.nextMaterialSerial || 1
         var restoredObjects = []
-        for (var i = 0; i < state.objects.length; ++i)
-            restoredObjects.push(cloneObject(state.objects[i]))
+        for (var i = 0; i < state.objects.length; ++i) {
+            var restoredObject = cloneObject(state.objects[i])
+            if (restoredObject.materialId && materialById[restoredObject.materialId])
+                restoredObject.material = materialById[restoredObject.materialId]
+            restoredObjects.push(restoredObject)
+        }
         var restoredBones = []
         for (var b = 0; b < state.bones.length; ++b)
             restoredBones.push(cloneBone(state.bones[b]))
@@ -1265,6 +1409,7 @@ Item {
         _rebuildObjectMap()
         _rebuildBoneMap()
         _syncSerials()
+        _ensureMaterialLibrary()
         _rebuildObjectModel()
         _rebuildBoneModel()
 
@@ -1288,6 +1433,11 @@ Item {
                          ? state.activeObjectId : (clean.length ? clean[clean.length - 1] : ""))
         _setActiveBone(state.activeBoneId && boneById[state.activeBoneId]
                        ? state.activeBoneId : "")
+        activeMaterialId = state.activeMaterialId && materialById[state.activeMaterialId]
+                           ? state.activeMaterialId
+                           : (activeObjectData && activeObjectData.materialId
+                              ? activeObjectData.materialId
+                              : (materials.length > 0 ? materials[0].id : ""))
         selectedVertices = []
         selectedEdges = []
         selectedFaces = []
@@ -1427,8 +1577,10 @@ Item {
         var mesh = options.mesh ? Mesh.clone(options.mesh) : Mesh.create(kind, options.meshOptions || {})
         if (!mesh)
             throw new Error("无法创建网格")
-        var material = options.material ? cloneMaterial(options.material)
-                                       : Materials.defaultMaterial()
+        var material = options.material || null
+        var materialId = options.materialId || (material ? material.id : "")
+        if (!material && materialId)
+            material = materialById[materialId] || null
         var object = {
             id: options.id || _newObjectId(),
             name: options.name || uniqueObjectName(Mesh.defaultName(kind)),
@@ -1438,6 +1590,7 @@ Item {
             position: _placeObjectDefault(kind, mesh, options),
             rotation: (options.rotation || [0, 0, 0]).slice(),
             scale: (options.scale || [1, 1, 1]).slice(),
+            materialId: material ? (material.id || materialId) : materialId,
             material: material,
             mesh: mesh,
             skin: options.skin ? Skin.clone(options.skin) : null
@@ -1464,15 +1617,27 @@ Item {
             deactivateTopologyTool()
         var created = []
         performEdit(qsTr("导入 %1").arg(formatName || "Mesh"), function() {
+            var importMaterials = Object.create(null)
             for (var i = 0; i < parts.length; ++i) {
                 var part = parts[i]
                 if (!part || !part.mesh)
                     continue
+                var materialName = part.materialName || (part.material ? part.material.name : "")
+                var signature = part.material ? _materialSignature(part.material) : ""
+                var material = signature !== "" ? importMaterials[signature] : null
+                if (!material && part.material) {
+                    material = _addMaterialEntry(part.material,
+                        materialName || _materialNameForPayload(part.material))
+                    importMaterials[signature] = material
+                }
+                if (!material)
+                    material = _defaultMaterial()
                 var object = _createObject("imported", {
                     name: uniqueObjectName(part.name || "Imported"),
                     mesh: part.mesh,
                     position: [0, 0, 0],
-                    material: Materials.defaultMaterial()
+                    materialId: material.id,
+                    material: material
                 })
                 _appendObject(object)
                 created.push(object.id)
@@ -1510,7 +1675,16 @@ Item {
         }
         var result = null
         performEdit(qsTr("添加 %1").arg(Mesh.defaultName(kind)), function() {
-            result = _createObject(kind, options)
+            var material = options.materialId && materialById[options.materialId]
+                           ? materialById[options.materialId]
+                           : (options.material ? _addMaterialEntry(options.material, _materialNameForPayload(options.material))
+                                               : _defaultMaterial())
+            var createOptions = {}
+            for (var key in options)
+                createOptions[key] = options[key]
+            createOptions.materialId = material.id
+            createOptions.material = material
+            result = _createObject(kind, createOptions)
             _appendObject(result)
             selectionMode = "object"
             selectedVertices = []
@@ -2678,32 +2852,126 @@ Item {
         var object = objectById[id]
         if (!object)
             return false
+        if (!object.materialId || !materialById[object.materialId]) {
+            _ensureMaterialLibrary()
+            if (!object.materialId)
+                return false
+        }
+        return setMaterial(object.materialId, patch)
+    }
+
+    function setMaterial(materialId, patch) {
+        var entry = materialById[materialId]
+        if (!entry)
+            return false
         performEdit(qsTr("调整材质"), function() {
-            var next = cloneMaterial(object.material)
+            var next = cloneMaterial(entry)
             for (var key in patch)
                 next[key] = patch[key]
-            object.material = next
-            _touchObject(object, "material")
+            next.id = entry.id
+            next.name = entry.name
+            materialById[entry.id] = next
+            var updated = []
+            for (var i = 0; i < materials.length; ++i)
+                updated.push(materials[i].id === entry.id ? next : materials[i])
+            materials = updated
+            for (var o = 0; o < objects.length; ++o) {
+                var object = objects[o]
+                if (object.materialId === entry.id) {
+                    object.material = next
+                    _touchObject(object, "material")
+                }
+            }
+            if (activeMaterialId === entry.id)
+                dataRevision++
         })
         return true
     }
 
-    function applyMaterialToSelected(patch) {
-        if (selectedObjectIds.length === 0)
-            return
-        performEdit(qsTr("应用材质"), function() {
+    function createMaterial(presetId, assignToSelected) {
+        var payload = (typeof presetId === "string" && presetId !== "")
+                      ? Materials.fromPreset(presetId)
+                      : Materials.defaultMaterial()
+        var entry = null
+        performEdit(qsTr("创建材质"), function() {
+            entry = _addMaterialEntry(payload, _materialNameForPayload(payload))
+            activeMaterialId = entry.id
+            if (assignToSelected === true && selectedObjectIds.length > 0) {
+                for (var i = 0; i < selectedObjectIds.length; ++i) {
+                    var object = objectById[selectedObjectIds[i]]
+                    if (!object)
+                        continue
+                    object.materialId = entry.id
+                    object.material = entry
+                    _touchObject(object, "material")
+                }
+            }
+            dataRevision++
+        })
+        if (entry)
+            notify(qsTr("已创建材质「%1」").arg(entry.name), "success")
+        return entry
+    }
+
+    function assignMaterialToSelected(materialId) {
+        var entry = materialById[materialId]
+        if (!entry) {
+            notify(qsTr("材质不存在"), "warning")
+            return false
+        }
+        if (selectedObjectIds.length === 0) {
+            notify(qsTr("请先选择对象"), "info")
+            return false
+        }
+        performEdit(qsTr("指定材质"), function() {
             for (var i = 0; i < selectedObjectIds.length; ++i) {
                 var object = objectById[selectedObjectIds[i]]
                 if (!object)
                     continue
-                var next = cloneMaterial(object.material)
-                for (var key in patch)
-                    next[key] = patch[key]
-                object.material = next
+                object.materialId = entry.id
+                object.material = entry
                 _touchObject(object, "material")
             }
+            activeMaterialId = entry.id
+            dataRevision++
+        })
+        notify(qsTr("已将「%1」指定给 %2 个对象")
+               .arg(entry.name).arg(selectedObjectIds.length), "success")
+        return true
+    }
+
+    function renameMaterial(materialId, name) {
+        var entry = materialById[materialId]
+        if (!entry)
+            return
+        var nextName = String(name || "").trim()
+        if (nextName === "" || nextName === entry.name)
+            return
+        performEdit(qsTr("重命名材质"), function() {
+            var next = cloneMaterialEntry(entry)
+            next.name = uniqueMaterialName(nextName)
+            materialById[entry.id] = next
+            var updated = []
+            for (var i = 0; i < materials.length; ++i)
+                updated.push(materials[i].id === entry.id ? next : materials[i])
+            materials = updated
+            for (var o = 0; o < objects.length; ++o) {
+                if (objects[o].materialId === entry.id)
+                    objects[o].material = next
+            }
+            dataRevision++
         })
     }
+
+    function materialUsageCount(materialId) {
+        var count = 0
+        for (var i = 0; i < objects.length; ++i) {
+            if (objects[i].materialId === materialId)
+                ++count
+        }
+        return count
+    }
+
 
     // -----------------------------------------------------------------
     // Skeleton
@@ -3241,7 +3509,7 @@ Item {
                 position: object.position,
                 rotation: object.rotation,
                 scale: object.scale,
-                material: object.material,
+                materialId: object.materialId || "",
                 mesh: Mesh.toSerialized(object.mesh),
                 skin: Skin.toSerialized(object.skin)
             })
@@ -3257,11 +3525,28 @@ Item {
                 length: bones[b].length
             })
         }
+        var materialData = []
+        for (var mi = 0; mi < materials.length; ++mi) {
+            var material = materials[mi]
+            materialData.push({
+                id: material.id,
+                name: material.name,
+                color: material.color,
+                roughness: material.roughness,
+                metalness: material.metalness,
+                opacity: material.opacity,
+                emissive: material.emissive,
+                emissiveColor: material.emissiveColor,
+                texture: material.texture || "",
+                preset: material.preset || ""
+            })
+        }
         var project = {
             format: "mimic-scene",
-            version: 2,
+            version: 3,
             name: nameOverride || sceneName,
             objects: objectData,
+            materials: materialData,
             bones: boneData,
             selection: {
                 objects: selectedObjectIds,
@@ -3309,7 +3594,7 @@ Item {
             return false
         }
         if (!data || data.format !== "mimic-scene"
-                || (data.version !== 1 && data.version !== 2)) {
+                || (data.version !== 1 && data.version !== 2 && data.version !== 3)) {
             lastError = qsTr("这不是有效的 Mimic 场景文件")
             return false
         }
@@ -3336,6 +3621,19 @@ Item {
                 newBones.push(bone)
                 mapBones[bone.id] = bone
             }
+            var loadedMaterials = []
+            var materialMap = Object.create(null)
+            var savedMaterials = data.materials || []
+            for (var lm = 0; lm < savedMaterials.length; ++lm) {
+                var md = savedMaterials[lm]
+                if (!md || !md.id)
+                    continue
+                var material = cloneMaterial(md)
+                material.id = String(md.id)
+                material.name = String(md.name || qsTr("材质"))
+                loadedMaterials.push(material)
+                materialMap[material.id] = material
+            }
             var objectList = data.objects || []
             for (var i = 0; i < objectList.length; ++i) {
                 var od = objectList[i]
@@ -3356,7 +3654,11 @@ Item {
                               ? [Number(od.rotation[0]), Number(od.rotation[1]), Number(od.rotation[2])] : [0, 0, 0],
                     scale: od.scale && od.scale.length === 3
                            ? [Number(od.scale[0]), Number(od.scale[1]), Number(od.scale[2])] : [1, 1, 1],
-                    material: cloneMaterial(od.material || {}),
+                    materialId: od.materialId && materialMap[od.materialId]
+                                ? String(od.materialId) : "",
+                    material: od.materialId && materialMap[od.materialId]
+                              ? materialMap[od.materialId]
+                              : cloneMaterial(od.material || {}),
                     mesh: mesh,
                     skin: Skin.fromSerialized(od.skin)
                 }
@@ -3369,7 +3671,12 @@ Item {
 
         objects = newObjects
         bones = newBones
+        materials = loadedMaterials
+        materialById = materialMap
+        activeMaterialId = ""
+        nextMaterialSerial = loadedMaterials.length + 1
         _rebuildObjectMap()
+        _ensureMaterialLibrary()
         _rebuildBoneMap()
         _syncSerials()
         _rebuildObjectModel()
@@ -3448,6 +3755,10 @@ Item {
         selectedVertices = []
         selectedEdges = []
         selectedFaces = []
+        materials = []
+        materialById = ({})
+        activeMaterialId = ""
+        nextMaterialSerial = 1
         selectionMode = "object"
         lastComponentMode = "vertex"
         faceCreateActive = false
@@ -3578,6 +3889,10 @@ Item {
         coin2.name = qsTr("金币 · 二")
         _appendObject(coin2)
 
+        _ensureMaterialLibrary()
+        if (materials.length > 0)
+            activeMaterialId = materials[0].id
+
         var hinge = {
             id: "bone-1",
             name: qsTr("箱盖铰链"),
@@ -3644,6 +3959,7 @@ Item {
                 rotation: object.rotation.slice(),
                 scale: object.scale.slice()
             },
+            materialId: object.materialId || "",
             material: cloneMaterial(object.material),
             stats: {
                 vertices: object.mesh.vertexCount,
@@ -3682,11 +3998,25 @@ Item {
                 rotation: M.eulerFromQuat(bones[b].quat)
             })
         }
+        var materialSummaries = []
+        for (var m = 0; m < materials.length; ++m) {
+            materialSummaries.push({
+                id: materials[m].id,
+                name: materials[m].name,
+                color: materials[m].color,
+                roughness: materials[m].roughness,
+                metalness: materials[m].metalness,
+                opacity: materials[m].opacity,
+                texture: materials[m].texture || "",
+                usage: materialUsageCount(materials[m].id)
+            })
+        }
         return {
             scene: sceneName,
             path: filePath,
             dirty: dirty,
             objects: objectSummaries,
+            materials: materialSummaries,
             bones: boneSummaries,
             selection: {
                 objects: selectedObjectIds.slice(),

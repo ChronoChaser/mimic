@@ -101,12 +101,32 @@ struct ModelInfo {
     qint64 parent = 0;
 };
 
+struct MaterialInfo {
+    QString name;
+    QString color = QStringLiteral("#C48D68");
+    double roughness = 0.55;
+    double metalness = 0.0;
+    double opacity = 1.0;
+    double emissive = 0.0;
+    QString emissiveColor = QStringLiteral("#000000");
+    QString texturePath;
+};
+
 struct ParseContext {
     int version = 0;
     int wordSize = 4;
     QHash<qint64, ModelInfo> models;
     QHash<qint64, qint64> geometryToModel;
     QHash<qint64, QMatrix4x4> modelMatrices;
+    QHash<qint64, bool> geometryIds;
+    QHash<qint64, MaterialInfo> materials;
+    QHash<QString, MaterialInfo> oldMaterials;
+    QHash<QString, QStringList> oldNodeMaterials;
+    QHash<qint64, QString> texturePaths;
+    QHash<qint64, QString> videoPaths;
+    QHash<qint64, QVector<qint64>> nodeMaterials;
+    QHash<qint64, qint64> textureToMaterial;
+    QHash<qint64, qint64> videoToTexture;
 };
 
 bool parseArray(Cursor &cursor, char type, QVariantList &result)
@@ -368,6 +388,109 @@ ModelInfo readModelInfo(const Node &model)
     return info;
 }
 
+QString stringChild(const Node &node, const QStringList &names)
+{
+    for (const Node &child : node.children) {
+        if (!names.contains(child.name) || child.properties.isEmpty())
+            continue;
+        if (child.properties.first().typeId() == QMetaType::QString) {
+            const QString value = child.properties.first().toString().trimmed();
+            if (!value.isEmpty())
+                return value;
+        }
+    }
+    return QString();
+}
+
+QString colorHex(const QVariantList &values, int from)
+{
+    if (values.size() < from + 3)
+        return QStringLiteral("#C48D68");
+    auto channel = [](const QVariant &value) {
+        return qBound(0, qRound(value.toDouble() * 255.0), 255);
+    };
+    const int r = channel(values[from]);
+    const int g = channel(values[from + 1]);
+    const int b = channel(values[from + 2]);
+    return QStringLiteral("#%1%2%3")
+        .arg(r, 2, 16, QLatin1Char('0'))
+        .arg(g, 2, 16, QLatin1Char('0'))
+        .arg(b, 2, 16, QLatin1Char('0'))
+        .toUpper();
+}
+
+QString stripObjectPrefix(QString name, const QString &prefix)
+{
+    if (name.startsWith(prefix))
+        name = name.mid(prefix.size());
+    return name;
+}
+
+void applyMaterialProperty(MaterialInfo &info, const Node &p, int valueStart)
+{
+    if (p.properties.size() < valueStart + 1)
+        return;
+    const QString key = p.properties[0].toString();
+    if (key == QStringLiteral("DiffuseColor")) {
+        info.color = colorHex(p.properties, valueStart);
+    } else if (key == QStringLiteral("TransparencyFactor")) {
+        info.opacity = qBound(0.02, 1.0 - p.properties[valueStart].toDouble(), 1.0);
+    } else if (key == QStringLiteral("Opacity")) {
+        info.opacity = qBound(0.02, p.properties[valueStart].toDouble(), 1.0);
+    } else if (key == QStringLiteral("Shininess")
+               || key == QStringLiteral("ShininessExponent")) {
+        info.roughness = qBound(0.02, 1.0 - p.properties[valueStart].toDouble() / 100.0, 1.0);
+    } else if (key == QStringLiteral("EmissiveColor")) {
+        info.emissiveColor = colorHex(p.properties, valueStart);
+        info.emissive = 0.35;
+    }
+}
+
+MaterialInfo readMaterial(const Node &node)
+{
+    MaterialInfo info;
+    if (node.properties.size() >= 2
+            && node.properties[0].typeId() != QMetaType::QString) {
+        info.name = sanitizedName(stripObjectPrefix(node.properties[1].toString(),
+                                                     QStringLiteral("Material::")),
+                                  QStringLiteral("FBX Material"));
+        if (const Node *props = childNamed(node, QStringLiteral("Properties70"))) {
+            for (const Node &p : props->children) {
+                if (p.name == QStringLiteral("P"))
+                    applyMaterialProperty(info, p, 4);
+            }
+        }
+        if (const Node *props = childNamed(node, QStringLiteral("Properties60"))) {
+            for (const Node &p : props->children) {
+                if (p.name == QStringLiteral("Property"))
+                    applyMaterialProperty(info, p, 3);
+            }
+        }
+    } else {
+        info.name = sanitizedName(node.properties.isEmpty() ? QString()
+                                                            : node.properties[0].toString(),
+                                  QStringLiteral("FBX Material"));
+        if (const Node *props = childNamed(node, QStringLiteral("Properties60"))) {
+            for (const Node &p : props->children) {
+                if (p.name == QStringLiteral("Property"))
+                    applyMaterialProperty(info, p, 3);
+            }
+        }
+    }
+    return info;
+}
+
+QString filenameForNode(const Node &node)
+{
+    QString path = stringChild(node, {QStringLiteral("FileName"),
+                                      QStringLiteral("RelativeFilename"),
+                                      QStringLiteral("Filename")});
+    if (path.isEmpty() && node.properties.size() >= 2
+            && node.properties.last().typeId() == QMetaType::QString)
+        path = node.properties.last().toString();
+    return path;
+}
+
 QMatrix4x4 localMatrix(const ModelInfo &model)
 {
     QMatrix4x4 matrix;
@@ -402,15 +525,34 @@ void parseObjects(const QVector<Node> &roots, ParseContext &context)
         if (root.name != QStringLiteral("Objects"))
             continue;
         for (const Node &object : root.children) {
-            if (object.name != QStringLiteral("Model") || object.properties.size() < 2)
-                continue;
-            // FBX 7.x stores an id + "Model::name" + type; FBX 6.x stores
-            // just name + type and embeds geometry directly in the model.
-            if (object.properties[0].typeId() == QMetaType::QString)
-                continue;
-            const qint64 id = object.properties[0].toLongLong();
-            ModelInfo info = readModelInfo(object);
-            context.models.insert(id, info);
+            if (object.name == QStringLiteral("Model") && object.properties.size() >= 2
+                    && object.properties[0].typeId() != QMetaType::QString) {
+                const qint64 id = object.properties[0].toLongLong();
+                context.models.insert(id, readModelInfo(object));
+            } else if (object.name == QStringLiteral("Geometry")
+                       && object.properties.size() >= 1
+                       && object.properties[0].typeId() != QMetaType::QString) {
+                context.geometryIds.insert(object.properties[0].toLongLong(), true);
+            } else if (object.name == QStringLiteral("Material")) {
+                if (object.properties.size() >= 2
+                        && object.properties[0].typeId() != QMetaType::QString) {
+                    context.materials.insert(object.properties[0].toLongLong(),
+                                             readMaterial(object));
+                } else if (!object.properties.isEmpty()) {
+                    const MaterialInfo info = readMaterial(object);
+                    context.oldMaterials.insert(info.name, info);
+                }
+            } else if (object.name == QStringLiteral("Texture")
+                       && object.properties.size() >= 1
+                       && object.properties[0].typeId() != QMetaType::QString) {
+                context.texturePaths.insert(object.properties[0].toLongLong(),
+                                            filenameForNode(object));
+            } else if (object.name == QStringLiteral("Video")
+                       && object.properties.size() >= 1
+                       && object.properties[0].typeId() != QMetaType::QString) {
+                context.videoPaths.insert(object.properties[0].toLongLong(),
+                                          filenameForNode(object));
+            }
         }
     }
     for (const Node &root : roots) {
@@ -421,15 +563,171 @@ void parseObjects(const QVector<Node> &roots, ParseContext &context)
                  && connection.name != QStringLiteral("Connect"))
                     || connection.properties.size() < 3)
                 continue;
+            if (connection.properties[1].typeId() == QMetaType::QString
+                    && connection.properties[2].typeId() == QMetaType::QString) {
+                const QString childName = sanitizedName(connection.properties[1].toString(),
+                                                        QString());
+                const QString parentName = sanitizedName(connection.properties[2].toString(),
+                                                         QString());
+                if (context.oldMaterials.contains(childName))
+                    context.oldNodeMaterials[parentName].push_back(childName);
+                continue;
+            }
             const qint64 child = connection.properties[1].toLongLong();
             const qint64 parent = connection.properties[2].toLongLong();
-            if (context.models.contains(child) && (parent == 0 || context.models.contains(parent))) {
+            if (context.models.contains(child)
+                    && (parent == 0 || context.models.contains(parent))) {
                 ModelInfo &model = context.models[child];
                 model.parent = parent;
-            } else if (context.models.contains(parent)) {
+            } else if (context.geometryIds.contains(child)
+                       && context.models.contains(parent)) {
                 context.geometryToModel.insert(child, parent);
+            } else if (context.materials.contains(child)
+                       && (context.models.contains(parent)
+                           || context.geometryIds.contains(parent))) {
+                context.nodeMaterials[parent].push_back(child);
+            } else if (context.texturePaths.contains(child)
+                       && context.materials.contains(parent)) {
+                context.textureToMaterial.insert(child, parent);
+            } else if (context.videoPaths.contains(child)
+                       && context.texturePaths.contains(parent)) {
+                context.videoToTexture.insert(child, parent);
             }
         }
+    }
+    // Video -> Texture -> Material; use the video filename when the texture
+    // node itself has no FileName.
+    for (auto it = context.videoToTexture.constBegin();
+         it != context.videoToTexture.constEnd(); ++it) {
+        if (context.texturePaths.value(it.value()).isEmpty())
+            context.texturePaths[it.value()] = context.videoPaths.value(it.key());
+    }
+    for (auto it = context.textureToMaterial.constBegin();
+         it != context.textureToMaterial.constEnd(); ++it) {
+        if (!context.materials.contains(it.value()))
+            continue;
+        MaterialInfo &material = context.materials[it.value()];
+        if (material.texturePath.isEmpty())
+            material.texturePath = context.texturePaths.value(it.key());
+    }
+}
+
+struct FbxFace {
+    QVector<int> vertices;
+    QVector<QPair<double, double>> uvs;
+    bool hasUV = false;
+    int materialIndex = 0;
+};
+
+struct UVLayer {
+    QVariantList uvs;
+    QVariantList indices;
+    QString mapping;
+    QString reference;
+};
+
+struct MaterialLayer {
+    QVariantList indices;
+    QString mapping;
+};
+
+bool readUVLayer(const Node &geometry, UVLayer &layer)
+{
+    for (const Node &child : geometry.children) {
+        if (child.name != QStringLiteral("LayerElementUV"))
+            continue;
+        const Node *uvNode = childNamed(child, QStringLiteral("UV"));
+        if (!uvNode)
+            continue;
+        QVariantList uvs;
+        if (!numericArrayProperty(*uvNode, uvs) || uvs.size() < 2)
+            continue;
+        layer.uvs = uvs;
+        if (const Node *indexNode = childNamed(child, QStringLiteral("UVIndex")))
+            numericArrayProperty(*indexNode, layer.indices);
+        layer.mapping = stringChild(child, {QStringLiteral("MappingInformationType")});
+        layer.reference = stringChild(child, {QStringLiteral("ReferenceInformationType")});
+        return true;
+    }
+    return false;
+}
+
+bool readMaterialLayer(const Node &geometry, MaterialLayer &layer)
+{
+    for (const Node &child : geometry.children) {
+        if (child.name != QStringLiteral("LayerElementMaterial"))
+            continue;
+        const Node *materialNode = childNamed(child, QStringLiteral("Materials"));
+        if (!materialNode)
+            continue;
+        if (!numericArrayProperty(*materialNode, layer.indices))
+            continue;
+        layer.mapping = stringChild(child, {QStringLiteral("MappingInformationType")});
+        return true;
+    }
+    return false;
+}
+
+void applyUVs(const UVLayer &layer, QVector<FbxFace> &faces)
+{
+    const int uvCount = layer.uvs.size() / 2;
+    if (uvCount <= 0)
+        return;
+    const QString mapping = layer.mapping.isEmpty()
+                            ? QStringLiteral("ByPolygonVertex") : layer.mapping;
+    const bool byPolygonVertex = mapping == QStringLiteral("ByPolygonVertex");
+    const bool byVertex = mapping == QStringLiteral("ByVertice")
+                          || mapping == QStringLiteral("ByVertex");
+    const bool byPolygon = mapping == QStringLiteral("ByPolygon");
+    const bool allSame = mapping == QStringLiteral("AllSame");
+    if (!byPolygonVertex && !byVertex && !byPolygon && !allSame)
+        return;
+
+    int corner = 0;
+    for (int f = 0; f < faces.size(); ++f) {
+        FbxFace &face = faces[f];
+        face.uvs.reserve(face.vertices.size());
+        for (int c = 0; c < face.vertices.size(); ++c, ++corner) {
+            int index = 0;
+            if (byPolygonVertex)
+                index = corner;
+            else if (byVertex)
+                index = face.vertices[c];
+            else if (byPolygon)
+                index = f;
+            if (!layer.indices.isEmpty()) {
+                const int sourceIndex = (byVertex && layer.indices.size() > face.vertices[c])
+                                        ? face.vertices[c]
+                                        : (byPolygonVertex ? corner : (byPolygon ? f : 0));
+                if (sourceIndex >= 0 && sourceIndex < layer.indices.size())
+                    index = layer.indices[sourceIndex].toInt();
+            }
+            // Fuzzed/unsafe FBX files can contain invalid UV indices. Keep
+            // the face textured with a neutral coordinate instead of
+            // discarding the whole UV layer.
+            if (index < 0 || index >= uvCount)
+                index = 0;
+            face.uvs.push_back({layer.uvs[index * 2].toDouble(),
+                               layer.uvs[index * 2 + 1].toDouble()});
+        }
+        face.hasUV = true;
+    }
+}
+
+void applyMaterials(const MaterialLayer &layer, QVector<FbxFace> &faces)
+{
+    if (layer.indices.isEmpty())
+        return;
+    const QString mapping = layer.mapping.isEmpty()
+                            ? QStringLiteral("AllSame") : layer.mapping;
+    if (mapping == QStringLiteral("ByPolygon")) {
+        for (int f = 0; f < faces.size(); ++f)
+            faces[f].materialIndex = f < layer.indices.size()
+                                     ? layer.indices[f].toInt() : 0;
+    } else if (mapping == QStringLiteral("AllSame")) {
+        const int index = layer.indices.first().toInt();
+        for (FbxFace &face : faces)
+            face.materialIndex = index;
     }
 }
 
@@ -438,18 +736,18 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
     QVariantList parts;
     int partNumber = 0;
 
-    auto appendPart = [&](const Node &geometry, const QMatrix4x4 &transform,
-                          const QString &rawName) {
+    auto appendGeometry = [&](const Node &geometry, const QMatrix4x4 &transform,
+                              const QString &rawName, QVector<MaterialInfo> materialList) {
         const Node *verticesNode = childNamed(geometry, QStringLiteral("Vertices"));
         const Node *indicesNode = childNamed(geometry, QStringLiteral("PolygonVertexIndex"));
         if (!verticesNode || !indicesNode)
             return false;
         QVariantList vertices;
-        QVariantList indices;
+        QVariantList sourceIndices;
         if (!numericArrayProperty(*verticesNode, vertices)
-                || !numericArrayProperty(*indicesNode, indices))
+                || !numericArrayProperty(*indicesNode, sourceIndices))
             return false;
-        if (vertices.size() < 3 || vertices.size() % 3 != 0 || indices.size() < 3)
+        if (vertices.size() < 3 || vertices.size() % 3 != 0 || sourceIndices.size() < 3)
             return false;
 
         QVariantList positions;
@@ -462,13 +760,88 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
             positions.push_back(double(v.y()));
             positions.push_back(double(v.z()));
         }
-        ++partNumber;
-        QVariantMap part;
-        part.insert(QStringLiteral("name"),
-                    sanitizedName(rawName, QStringLiteral("FBX Mesh %1").arg(partNumber)));
-        part.insert(QStringLiteral("positions"), positions);
-        part.insert(QStringLiteral("indices"), indices);
-        parts.push_back(part);
+
+        QVector<FbxFace> faces;
+        FbxFace current;
+        for (const QVariant &value : sourceIndices) {
+            const int index = value.toInt();
+            if (index < 0) {
+                current.vertices.push_back(-index - 1);
+                if (current.vertices.size() >= 3)
+                    faces.push_back(current);
+                current = FbxFace();
+            } else {
+                current.vertices.push_back(index);
+            }
+        }
+
+        UVLayer uvLayer;
+        if (readUVLayer(geometry, uvLayer))
+            applyUVs(uvLayer, faces);
+        MaterialLayer materialLayer;
+        if (readMaterialLayer(geometry, materialLayer))
+            applyMaterials(materialLayer, faces);
+
+        QMap<int, QVector<int>> groups;
+        for (int f = 0; f < faces.size(); ++f)
+            groups[faces[f].materialIndex].push_back(f);
+
+        for (auto it = groups.constBegin(); it != groups.constEnd(); ++it) {
+            const int materialIndex = it.key();
+            const bool hasMaterial = !materialList.isEmpty();
+            const MaterialInfo material = hasMaterial
+                ? (materialIndex >= 0 && materialIndex < materialList.size()
+                   ? materialList[materialIndex] : materialList.first())
+                : MaterialInfo();
+            QString name = sanitizedName(rawName, QStringLiteral("FBX Mesh %1").arg(partNumber + 1));
+            if (groups.size() > 1 && hasMaterial && !material.name.isEmpty())
+                name += QStringLiteral(" · ") + material.name;
+
+            QVariantList outIndices;
+            QVariantList outFaceUVs;
+            bool hasUVs = true;
+            for (int groupIndex = 0; groupIndex < it.value().size(); ++groupIndex) {
+                const FbxFace &face = faces[it.value()[groupIndex]];
+                for (int c = 0; c < face.vertices.size(); ++c) {
+                    const int index = face.vertices[c];
+                    outIndices.push_back(c + 1 == face.vertices.size() ? -index - 1 : index);
+                }
+                if (face.hasUV) {
+                    QVariantList uvs;
+                    for (const auto &uv : face.uvs) {
+                        QVariantList pair;
+                        pair.push_back(uv.first);
+                        pair.push_back(uv.second);
+                        uvs.push_back(pair);
+                    }
+                    outFaceUVs.push_back(uvs);
+                } else {
+                    hasUVs = false;
+                }
+            }
+
+            QVariantMap part;
+            part.insert(QStringLiteral("name"), name);
+            part.insert(QStringLiteral("positions"), positions);
+            part.insert(QStringLiteral("indices"), outIndices);
+            if (hasUVs && !faces.isEmpty())
+                part.insert(QStringLiteral("faceUVs"), outFaceUVs);
+            if (hasMaterial) {
+                QVariantMap payload;
+                payload.insert(QStringLiteral("color"), material.color);
+                payload.insert(QStringLiteral("roughness"), material.roughness);
+                payload.insert(QStringLiteral("metalness"), material.metalness);
+                payload.insert(QStringLiteral("opacity"), material.opacity);
+                payload.insert(QStringLiteral("emissive"), material.emissive);
+                payload.insert(QStringLiteral("emissiveColor"), material.emissiveColor);
+                payload.insert(QStringLiteral("texturePath"), material.texturePath);
+                payload.insert(QStringLiteral("preset"), QString());
+                part.insert(QStringLiteral("material"), payload);
+                part.insert(QStringLiteral("materialName"), material.name);
+            }
+            parts.push_back(part);
+            ++partNumber;
+        }
         return true;
     };
 
@@ -476,29 +849,40 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
         if (root.name != QStringLiteral("Objects"))
             continue;
         for (const Node &object : root.children) {
-            // FBX 7.x: separate Geometry objects connected to a Model.
             if (object.name == QStringLiteral("Geometry") && object.properties.size() >= 3
                     && object.properties[2].toString() == QStringLiteral("Mesh")) {
                 QString name = object.properties[1].toString();
                 if (name.startsWith(QStringLiteral("Geometry::")))
                     name = name.mid(10);
+                const qint64 geometryId = object.properties[0].toLongLong();
+                qint64 modelId = 0;
                 QMatrix4x4 transform;
-                if (context.geometryToModel.contains(object.properties[0].toLongLong())) {
-                    const qint64 modelId = context.geometryToModel.value(object.properties[0].toLongLong());
+                if (context.geometryToModel.contains(geometryId)) {
+                    modelId = context.geometryToModel.value(geometryId);
                     transform = modelMatrix(context, modelId);
                     if (context.models.contains(modelId))
                         name = context.models[modelId].name;
                 }
-                appendPart(object, transform, name);
-            }
-            // FBX 6.x: geometry arrays live directly under a Model.
-            if (object.name == QStringLiteral("Model")) {
+                QVector<MaterialInfo> materialsForGeometry;
+                QVector<qint64> materialIds;
+                if (modelId != 0 && context.nodeMaterials.contains(modelId))
+                    materialIds = context.nodeMaterials.value(modelId);
+                else if (geometryId != 0 && context.nodeMaterials.contains(geometryId))
+                    materialIds = context.nodeMaterials.value(geometryId);
+                for (qint64 id : materialIds)
+                    materialsForGeometry.push_back(context.materials.value(id));
+                appendGeometry(object, transform, name, materialsForGeometry);
+            } else if (object.name == QStringLiteral("Model")) {
                 const Node *verticesNode = childNamed(object, QStringLiteral("Vertices"));
                 const Node *indicesNode = childNamed(object, QStringLiteral("PolygonVertexIndex"));
                 if (!verticesNode || !indicesNode)
                     continue;
                 const ModelInfo info = readModelInfo(object);
-                appendPart(object, localMatrix(info), info.name);
+                QVector<MaterialInfo> materialsForModel;
+                const QStringList names = context.oldNodeMaterials.value(info.name);
+                for (const QString &materialName : names)
+                    materialsForModel.push_back(context.oldMaterials.value(materialName));
+                appendGeometry(object, localMatrix(info), info.name, materialsForModel);
             }
         }
     }

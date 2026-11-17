@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(Mimic VERSION 0.8.0 LANGUAGES CXX)
+project(Mimic VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -125,7 +125,7 @@ if(BUILD_TESTING)
                     -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_fileformats.qml")
         set_tests_properties(mimic_fileformats_qml PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1;QML_XHR_ALLOW_FILE_READ=1"
         )
     else()
         message(STATUS "qmltestrunner not found; QML tests will not be registered")

@@ -81,7 +81,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `create_primitive` | 写 | `kind`, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
 | `delete_objects` | 写 / 破坏性 | `ids[]` |
 | `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?` |
-| `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?` |
+| `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
 | `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
 | `split_edges` | 写 | `objectId`, `edges[]`（焊接顶点对） |
@@ -110,7 +110,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - **面**用 `get_mesh.faces` 的下标指定；面以四边形为主，也允许三角形/高阶多边形。面点击只选择单面，不再自动扩展共面组。
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
 - `loop_cut` 从给定边两侧的四边面出发遍历完整面环；`offset` 是所有受影响 rung 边共用的切分比例（0–1，默认中点）。非四边面环会返回错误。编辑器 UI 的环切工具是同一算法的连续预览版本。
-- `set_material.texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。贴图与场景一起保存。
+- `set_material` 修改对象当前使用的共享材质库条目，因此会影响所有使用该材质的对象。`texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。贴图与场景一起保存。
 - `extrude_faces` 是区域挤出：相邻选中面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。侧壁与顶面优先保持四边形。
 - `extrude_edges` 沿相邻面平均法线复制边，生成四边形侧带，返回新边的选择。
 - `create_face` 用现有焊接顶点生成三角面/四边面；顶点顺序即绕向，不能与已有面重叠或重复。
@@ -130,11 +130,17 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
     "visible": true,
     "locked": false,
     "transform": { "position": [0, 0.56, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+    "materialId": "mat-1",
     "material": { "color": "#7A4A32", "roughness": 0.56, "metalness": 0,
-                  "opacity": 1, "emissive": 0, "emissiveColor": "#000000" },
+                  "opacity": 1, "emissive": 0, "emissiveColor": "#000000",
+                  "texture": "" },
     "stats": { "vertices": 216, "uniqueVertices": 152, "faces": 150,
                "quads": 150, "triangles": 300, "bones": 0 },
     "skin": { "bound": false, "bones": [] }
+  }],
+  "materials": [{
+    "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
+    "metalness": 0, "opacity": 1, "texture": "", "usage": 1
   }],
   "bones": [{ "id": "bone-1", "name": "箱盖铰链", "parentId": "",
               "head": [0, 1.12, -0.77], "rotation": [-32, 0, 0] }],

@@ -149,14 +149,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+61"/>
-        <location line="+3366"/>
-        <location line="+42"/>
+        <location line="+3674"/>
+        <location line="+46"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3373"/>
+        <location line="-3685"/>
         <location line="+128"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -228,7 +228,25 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+129"/>
+        <location line="+85"/>
+        <location line="+2"/>
+        <location line="+20"/>
+        <location line="+3122"/>
+        <source>材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-3122"/>
+        <source>材质 %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+55"/>
+        <source>默认材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+91"/>
         <source>导入网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -248,18 +266,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+318"/>
+        <location line="+321"/>
         <source>一个面最多使用 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+257"/>
-        <location line="+934"/>
+        <location line="+981"/>
         <source>请先选择一个网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-930"/>
+        <location line="-977"/>
         <source>该对象已绑定蒙皮，请先解除绑定后再编辑网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -274,7 +292,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+172"/>
+        <location line="+195"/>
         <source>没有可撤销的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -294,7 +312,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+101"/>
         <source>没有可导入的网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -304,7 +322,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+35"/>
         <source>导入失败：没有有效的网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -324,7 +342,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+20"/>
         <source>已添加 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -579,8 +597,43 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2415"/>
-        <location line="+2426"/>
+        <location line="+197"/>
+        <source>创建材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>已创建材质「%1」</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>材质不存在</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>请先选择对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>指定材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>已将「%1」指定给 %2 个对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>重命名材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2840"/>
+        <location line="+2600"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -600,8 +653,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2164"/>
-        <location line="+2181"/>
+        <location line="-2338"/>
+        <location line="+2355"/>
         <location line="+141"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
@@ -652,13 +705,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2488"/>
-        <location line="+2492"/>
+        <location line="-2662"/>
+        <location line="+2666"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2485"/>
+        <location line="-2659"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -668,7 +721,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2504"/>
+        <location line="+2678"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -688,28 +741,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+46"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>应用材质</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+104"/>
+        <location line="+199"/>
         <source>添加骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+529"/>
+        <location line="+547"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-512"/>
+        <location line="-530"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -779,7 +827,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+294"/>
+        <location line="+312"/>
         <source>已保存 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -799,7 +847,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+32"/>
         <source>对象数据不完整</source>
         <translation type="unfinished"></translation>
     </message>
@@ -814,12 +862,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+21"/>
         <source>无法加载场景：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="+137"/>
         <source>宝箱怪 · 示例</source>
         <translation type="unfinished"></translation>
     </message>
@@ -878,7 +926,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>箱盖铰链</source>
         <translation type="unfinished"></translation>
     </message>
@@ -886,7 +934,7 @@
 <context>
     <name>FileIo</name>
     <message>
-        <location filename="../src/fileio.cpp" line="+37"/>
+        <location filename="../src/fileio.cpp" line="+42"/>
         <source>无法读取图像：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -925,12 +973,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+186"/>
+        <location line="+187"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-150"/>
+        <location line="-151"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1086,7 +1134,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>导入 OBJ/ASCII 或二进制 FBX；导出 OBJ/ASCII FBX</source>
+        <source>导入 OBJ/ASCII 或二进制 FBX（含 UV/材质/贴图）；导出 OBJ/ASCII FBX</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>场景材质库列表；创建材质、编辑共享材质、指定给选中对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1277,12 +1330,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+119"/>
         <source>不支持的模型格式：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>没有可导出的网格对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1300,42 +1353,22 @@
 <context>
     <name>MaterialPage</name>
     <message>
-        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+35"/>
+        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+38"/>
         <source>无贴图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+20"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
-        <source>选择一个对象以编辑材质</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>材质</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>自定义</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
+        <location line="+141"/>
         <source>基础色</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
-        <source>预设</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+58"/>
+        <location line="+56"/>
         <source>图像贴图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1360,12 +1393,52 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-75"/>
         <source>粗糙度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="-151"/>
+        <source>材质库</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 个材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>创建材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+74"/>
+        <source>尚无材质。创建材质后可为选中对象指定，并在对象之间共享编辑。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>材质设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>%1 个对象使用</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>未指定</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+11"/>
+        <source>名称</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
         <source>金属度</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1375,7 +1448,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+63"/>
         <source>自发光</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1395,12 +1468,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
-        <source>应用到选中对象</source>
+        <location line="+23"/>
+        <source>指定给 %1 个选中对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+1"/>
+        <source>选择对象后可指定材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>从预设创建材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>选择基础色贴图</source>
         <translation type="unfinished"></translation>
     </message>

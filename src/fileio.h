@@ -22,6 +22,7 @@ public:
     Q_INVOKABLE QUrl fromLocalPath(const QString &path) const;
     Q_INVOKABLE QString fileName(const QUrl &url) const;
     Q_INVOKABLE QVariantMap imageInfo(const QUrl &url) const;
+    Q_INVOKABLE bool fileExists(const QUrl &url) const;
     Q_INVOKABLE QVariantMap readBinaryFbx(const QUrl &url) const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)

@@ -52,6 +52,7 @@ private:
         const QVariantList indices = part.value(QStringLiteral("indices")).toList();
         QCOMPARE(positions.size(), 24); // eight vertices
         QCOMPARE(indices.size(), 24);   // six quads
+        QCOMPARE(part.value(QStringLiteral("faceUVs")).toList().size(), 6);
 
         int polygons = 0;
         int current = 0;
@@ -65,6 +66,11 @@ private:
             }
         }
         QCOMPARE(polygons, 6);
+        QCOMPARE(part.value(QStringLiteral("materialName")).toString(),
+                 QStringLiteral("lambert1"));
+        const QVariantMap material = part.value(QStringLiteral("material")).toMap();
+        QCOMPARE(material.value(QStringLiteral("color")).toString(),
+                 QStringLiteral("#808080"));
     }
 };
 

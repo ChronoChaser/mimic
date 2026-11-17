@@ -93,8 +93,8 @@ function definitions() {
         },
         {
             name: "set_material",
-            title: "Edit object material",
-            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Changes apply to one object.",
+            title: "Edit shared material",
+            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Materials are shared: changes apply to every object using the same material.",
             inputSchema: {
                 type: "object",
                 properties: {

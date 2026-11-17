@@ -544,5 +544,80 @@ Item {
             editor.clearVertexSelection()
             compare(editor.selectedVertices.length, 0)
         }
+
+        function test_materialLibraryPersistence() {
+            editor.loadDemo()
+            editor.selectObject("obj-1", false, false)
+            editor.selectObject("obj-2", true, false)
+            var entry = editor.createMaterial("jade", true)
+            verify(entry !== null)
+            editor.setMaterial(entry.id, { roughness: 0.31,
+                                            texture: "file:///tmp/wood.png" })
+            var serialized = editor.serializeScene()
+            verify(serialized.indexOf("\"materials\"") > 0)
+            verify(editor.loadScene(serialized, ""))
+            compare(editor.objectById["obj-1"].materialId,
+                    editor.objectById["obj-2"].materialId)
+            compare(editor.objectById["obj-1"].material.roughness, 0.31)
+            compare(editor.objectById["obj-1"].material.texture,
+                    "file:///tmp/wood.png")
+            verify(editor.materials.length > 0)
+        }
+
+        function test_materialCreationUndoRedo() {
+            editor.newScene()
+            var before = editor.materials.length
+            var entry = editor.createMaterial("gold")
+            verify(entry !== null)
+            compare(editor.materials.length, before + 1)
+            editor.undo()
+            compare(editor.materials.length, before)
+            editor.redo()
+            compare(editor.materials.length, before + 1)
+        }
+
+
+        function test_importedMaterialAndUv() {
+            editor.newScene()
+            var mesh = Mesh.fromFaces(
+                [0,0,0, 1,0,0, 1,0,1, 0,0,1],
+                [[0,1,2,3]],
+                [[[0,0],[1,0],[1,1],[0,1]]])
+            var parts = [{
+                name: "Textured Quad",
+                mesh: mesh,
+                materialName: "Imported Wood",
+                material: { color: "#336699", roughness: 0.4,
+                            texture: "file:///tmp/wood.png" }
+            }]
+            compare(editor.importMeshParts(parts, "OBJ"), 1)
+            var object = editor.objects[0]
+            compare(object.material.name, "Imported Wood")
+            compare(object.material.texture, "file:///tmp/wood.png")
+            compare(object.mesh.uvs.length, 8)
+            compare(editor.materialUsageCount(object.materialId), 1)
+        }
+
+
+        function test_v2InlineMaterialMigration() {
+            editor.loadDemo()
+            var data = JSON.parse(editor.serializeScene())
+            data.version = 2
+            delete data.materials
+            for (var i = 0; i < data.objects.length; ++i) {
+                delete data.objects[i].materialId
+                data.objects[i].material = {
+                    color: "#123456", roughness: 0.42, metalness: 0.1,
+                    opacity: 1, emissive: 0, emissiveColor: "#000000"
+                }
+            }
+            verify(editor.loadScene(JSON.stringify(data), ""))
+            verify(editor.materials.length > 0)
+            for (var o = 0; o < editor.objects.length; ++o) {
+                verify(editor.objects[o].materialId !== "")
+                compare(editor.objects[o].material.color, "#123456")
+            }
+        }
+
     }
 }

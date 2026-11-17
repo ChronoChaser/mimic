@@ -12,9 +12,16 @@ Column {
     readonly property var obj: editor ? editor.activeObjectData : null
     readonly property var mat: {
         rev
-        return obj ? obj.material : null
+        if (!editor || !editor.activeMaterialId)
+            return null
+        return editor.materialById[editor.activeMaterialId] || null
     }
-    readonly property bool editable: obj && !obj.locked
+    readonly property bool editable: !!mat
+    readonly property int usageCount: {
+        rev
+        return mat && editor ? editor.materialUsageCount(mat.id) : 0
+    }
+    readonly property int selectedCount: editor ? editor.selectedObjectIds.length : 0
     readonly property color color: { rev; return mat ? mat.color : "#C48D68" }
     readonly property real roughness: { rev; return mat ? mat.roughness : 0.5 }
     readonly property real metalness: { rev; return mat ? mat.metalness : 0.0 }
@@ -22,10 +29,6 @@ Column {
     readonly property real emissive: { rev; return mat ? (mat.emissive || 0) : 0.0 }
     readonly property color emissiveColor: { rev; return mat ? (mat.emissiveColor || "#000000")
                                                              : "#000000" }
-    readonly property string presetName: {
-        rev
-        return editor && obj ? editor.materialPresetName(obj) : ""
-    }
     readonly property string textureUrl: {
         rev
         return mat ? (mat.texture || "") : ""
@@ -40,15 +43,14 @@ Column {
     // The inspector is a fixed 306 px side panel; content column is 278 px.
     width: 278
     x: 0
-    spacing: 10
+    spacing: 8
 
     function setField(field, value) {
-        if (!obj || !editable)
+        if (!mat || !editor)
             return
         var patch = {}
         patch[field] = value
-        patch.preset = ""
-        editor.setObjectMaterial(obj.id, patch)
+        editor.setMaterial(mat.id, patch)
     }
 
     function beginEdit() {
@@ -61,51 +63,134 @@ Column {
             editor.endUserEdit()
     }
 
-    function applyToSelected() {
-        if (!editor || !obj)
-            return
-        editor.applyMaterialToSelected({
-            color: String(root.color),
-            roughness: root.roughness,
-            metalness: root.metalness,
-            opacity: root.materialOpacity,
-            emissive: root.emissive,
-            emissiveColor: String(root.emissiveColor),
-            preset: root.mat ? root.mat.preset || "" : ""
-        })
+    SectionHeader {
+        width: parent.width
+        title: qsTr("材质库")
+        hint: editor ? qsTr("%1 个材质").arg(editor.materials.length) : ""
+        line: true
     }
 
-    Rectangle {
-        visible: !root.obj
+    FlatButton {
+        id: createMaterialButton
         width: parent.width
-        height: 112
-        radius: 8
-        color: Ui.bgSoft
-        border.width: 1
-        border.color: Ui.borderSoft
-        Column {
-            anchors.centerIn: parent
-            spacing: 7
-            Icon { anchors.horizontalCenter: parent.horizontalCenter; name: "material"; size: 22; color: Ui.textFaint }
-            Text {
-                text: qsTr("选择一个对象以编辑材质")
-                color: Ui.textMuted
-                font.family: Ui.fontFamily
-                font.pixelSize: 11
+        text: qsTr("创建材质")
+        icon: "plus"
+        compact: true
+        enabled: !!editor
+        onClicked: createMaterialMenu.open()
+    }
+
+    Column {
+        width: parent.width
+        spacing: 3
+
+        Repeater {
+            model: editor ? editor.materials : []
+            delegate: Rectangle {
+                width: parent.width
+                height: 36
+                radius: 6
+                color: root.editor && root.editor.activeMaterialId === modelData.id
+                       ? Ui.accentSoft : (materialHover.hovered ? Ui.surfaceHover : Ui.bgSoft)
+                border.width: 1
+                border.color: root.editor && root.editor.activeMaterialId === modelData.id
+                              ? Ui.alpha(Ui.accent, 0.40) : Ui.borderSoft
+                HoverHandler { id: materialHover }
+                Rectangle {
+                    x: 8
+                    width: 16
+                    height: 16
+                    radius: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: modelData.color
+                    border.width: 1
+                    border.color: Ui.alpha("#FFFFFF", 0.18)
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 32
+                    anchors.right: usageLabel.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData.name
+                    color: root.editor && root.editor.activeMaterialId === modelData.id
+                           ? Ui.text : Ui.textSecondary
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+                Text {
+                    id: usageLabel
+                    anchors.right: parent.right
+                    anchors.rightMargin: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: {
+                        root.rev
+                        return root.editor ? root.editor.materialUsageCount(modelData.id) : 0
+                    }
+                    color: Ui.textFaint
+                    font.family: Ui.monoFamily
+                    font.pixelSize: 9
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (root.editor)
+                            root.editor.activeMaterialId = modelData.id
+                    }
+                }
             }
         }
     }
 
-    SectionHeader {
-        visible: !!root.obj
+    Text {
+        visible: !!editor && editor.materials.length === 0
         width: parent.width
-        title: qsTr("材质")
-        hint: root.obj ? (root.presetName !== "" ? root.presetName : qsTr("自定义")) : ""
+        text: qsTr("尚无材质。创建材质后可为选中对象指定，并在对象之间共享编辑。")
+        color: Ui.textFaint
+        font.family: Ui.fontFamily
+        font.pixelSize: 10
+        wrapMode: Text.WordWrap
+    }
+
+    Item { width: 1; height: 2 }
+
+    SectionHeader {
+        visible: !!root.mat
+        width: parent.width
+        title: qsTr("材质设置")
+        hint: root.usageCount > 0 ? qsTr("%1 个对象使用").arg(root.usageCount) : qsTr("未指定")
         line: true
     }
 
     Item {
-        visible: !!root.obj
+        visible: !!root.mat
+        width: parent.width
+        height: 30
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("名称")
+            color: Ui.textMuted
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+        }
+        TextInputField {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: 188
+            text: root.mat ? root.mat.name : ""
+            enabled: root.editable
+            onEdited: function(text) {
+                if (root.mat)
+                    root.editor.renameMaterial(root.mat.id, text)
+            }
+        }
+    }
+
+    Item {
+        visible: !!root.mat
         width: parent.width
         height: 30
         Text {
@@ -128,66 +213,44 @@ Column {
         }
     }
 
-    SectionHeader {
-        visible: !!root.obj
+    SliderField {
+        visible: !!root.mat
         width: parent.width
-        title: qsTr("预设")
+        label: qsTr("粗糙度")
+        value: root.roughness
+        valueText: root.roughness.toFixed(3)
+        enabled: root.editable
+        onEditStarted: root.beginEdit()
+        onEdited: function(value) { root.setField("roughness", value) }
+        onEditFinished: root.finishEdit()
+    }
+    SliderField {
+        visible: !!root.mat
+        width: parent.width
+        label: qsTr("金属度")
+        value: root.metalness
+        valueText: root.metalness.toFixed(3)
+        enabled: root.editable
+        onEditStarted: root.beginEdit()
+        onEdited: function(value) { root.setField("metalness", value) }
+        onEditFinished: root.finishEdit()
+    }
+    SliderField {
+        visible: !!root.mat
+        width: parent.width
+        label: qsTr("不透明度")
+        value: root.materialOpacity
+        from: 0.02
+        to: 1
+        valueText: Math.round(root.materialOpacity * 100) + "%"
+        enabled: root.editable
+        onEditStarted: root.beginEdit()
+        onEdited: function(value) { root.setField("opacity", value) }
+        onEditFinished: root.finishEdit()
     }
 
-    Grid {
-        visible: !!root.obj
-        width: parent.width
-        columns: 2
-        rowSpacing: 5
-        columnSpacing: 6
-        Repeater {
-            model: Materials.PRESETS
-            delegate: Rectangle {
-                width: Math.floor((root.width - 6) / 2)
-                height: 30
-                radius: 5
-                color: presetHover.hovered ? Ui.surfaceHover : Ui.bgSoft
-                border.width: 1
-                border.color: root.mat && root.mat.preset === modelData.id
-                              ? Ui.alpha(Ui.accent, 0.45) : Ui.borderSoft
-                HoverHandler { id: presetHover }
-                Rectangle {
-                    x: 7
-                    width: 16
-                    height: 16
-                    radius: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: modelData.color
-                    border.width: 1
-                    border.color: Ui.alpha("#FFFFFF", 0.16)
-                }
-                Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 30
-                    anchors.right: parent.right
-                    anchors.rightMargin: 6
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: modelData.name
-                    color: root.mat && root.mat.preset === modelData.id ? Ui.text : Ui.textSecondary
-                    font.family: Ui.fontFamily
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: root.editable
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.editor.setObjectMaterial(root.obj.id,
-                                                             Materials.fromPreset(modelData.id))
-                }
-            }
-        }
-    }
-
-    Item { width: 1; height: 3 }
-
     SectionHeader {
-        visible: !!root.obj
+        visible: !!root.mat
         width: parent.width
         title: qsTr("图像贴图")
         hint: root.textureName
@@ -195,7 +258,7 @@ Column {
     }
 
     Item {
-        visible: !!root.obj
+        visible: !!root.mat
         width: parent.width
         height: 30
         Text {
@@ -226,7 +289,7 @@ Column {
     }
 
     Text {
-        visible: !!root.obj
+        visible: !!root.mat
         width: parent.width
         text: qsTr("支持 BMP、JPG、PNG、PSD、TGA、TIFF、WebP 等 Qt 图像格式。")
         color: Ui.textFaint
@@ -235,44 +298,8 @@ Column {
         wrapMode: Text.WordWrap
     }
 
-    SliderField {
-        visible: !!root.obj
-        width: parent.width
-        label: qsTr("粗糙度")
-        value: root.roughness
-        valueText: root.roughness.toFixed(3)
-        enabled: root.editable
-        onEditStarted: root.beginEdit()
-        onEdited: function(value) { root.setField("roughness", value) }
-        onEditFinished: root.finishEdit()
-    }
-    SliderField {
-        visible: !!root.obj
-        width: parent.width
-        label: qsTr("金属度")
-        value: root.metalness
-        valueText: root.metalness.toFixed(3)
-        enabled: root.editable
-        onEditStarted: root.beginEdit()
-        onEdited: function(value) { root.setField("metalness", value) }
-        onEditFinished: root.finishEdit()
-    }
-    SliderField {
-        visible: !!root.obj
-        width: parent.width
-        label: qsTr("不透明度")
-        value: root.materialOpacity
-        from: 0.02
-        to: 1
-        valueText: Math.round(root.materialOpacity * 100) + "%"
-        enabled: root.editable
-        onEditStarted: root.beginEdit()
-        onEdited: function(value) { root.setField("opacity", value) }
-        onEditFinished: root.finishEdit()
-    }
-
     SectionHeader {
-        visible: !!root.obj
+        visible: !!root.mat
         width: parent.width
         title: qsTr("自发光")
         hint: root.emissive > 0 ? root.emissive.toFixed(2) : qsTr("关闭")
@@ -280,7 +307,7 @@ Column {
     }
 
     SliderField {
-        visible: !!root.obj
+        visible: !!root.mat
         width: parent.width
         label: qsTr("强度")
         value: root.emissive
@@ -294,7 +321,7 @@ Column {
     }
 
     Item {
-        visible: !!root.obj && root.emissive > 0.01
+        visible: !!root.mat && root.emissive > 0.01
         width: parent.width
         height: 28
         Text {
@@ -320,16 +347,32 @@ Column {
     Item { width: 1; height: 3 }
 
     FlatButton {
-        visible: !!root.obj
+        visible: !!root.mat
         width: parent.width
-        text: qsTr("应用到选中对象")
+        text: root.selectedCount > 0
+              ? qsTr("指定给 %1 个选中对象").arg(root.selectedCount)
+              : qsTr("选择对象后可指定材质")
         icon: "material"
         compact: true
-        enabled: root.editable && root.editor && root.editor.selectedObjectIds.length > 0
-        onClicked: root.applyToSelected()
+        enabled: !!root.mat && root.selectedCount > 0
+        onClicked: root.editor.assignMaterialToSelected(root.mat.id)
     }
 
     Item { width: 1; height: 4 }
+
+    MenuPopup {
+        id: createMaterialMenu
+        target: createMaterialButton
+        header: qsTr("从预设创建材质")
+        menuWidth: 190
+        items: Materials.PRESETS.map(function(preset) {
+            return { id: preset.id, label: preset.name, icon: "material" }
+        })
+        onTriggered: function(id) {
+            if (root.editor)
+                root.editor.createMaterial(id, root.selectedCount > 0)
+        }
+    }
 
     FileDialog {
         id: textureDialog

@@ -59,6 +59,8 @@ function makeMesh(positions, indices, quadCount) {
         featureEdges: new Uint32Array(0),
         faces: [],
         faceCount: 0,
+        uvs: new Float32Array(0),
+        faceUVs: [],
         bounds: { min: [0, 0, 0], max: [0, 0, 0] }
     }
     computeWelds(mesh)
@@ -71,12 +73,12 @@ function makeMesh(positions, indices, quadCount) {
 
 // Build a mesh from logical polygon topology (used by OBJ/FBX import). The
 // positions are welded through the normal render-mesh rebuild path.
-function fromFaces(positions, faces) {
+function fromFaces(positions, faces, faceUVs) {
     if (!positions || !faces || positions.length < 3 || faces.length === 0)
         return null
     try {
         var mesh = makeMesh([], [], 0)
-        _applyTopology(mesh, positions, faces)
+        _applyTopology(mesh, positions, faces, faceUVs)
         return mesh
     } catch (error) {
         console.warn("Invalid polygon mesh:", error)
@@ -98,7 +100,9 @@ function clone(mesh) {
         featureEdges: new Uint32Array(mesh.featureEdges || mesh.edges),
         bounds: { min: mesh.bounds.min.slice(), max: mesh.bounds.max.slice() },
         faces: [],
-        faceCount: 0
+        faceCount: 0,
+        uvs: new Float32Array(mesh.uvs || []),
+        faceUVs: []
     }
     for (var i = 0; i < mesh.uniqueToVertices.length; ++i)
         copy.uniqueToVertices.push(mesh.uniqueToVertices[i].slice())
@@ -106,6 +110,9 @@ function clone(mesh) {
     for (var f = 0; f < sourceFaces.length; ++f)
         copy.faces.push(sourceFaces[f].slice())
     copy.faceCount = copy.faces.length
+    var sourceUVs = mesh.faceUVs || []
+    for (var uf = 0; uf < sourceUVs.length; ++uf)
+        copy.faceUVs.push(sourceUVs[uf].map(function(uv) { return [uv[0], uv[1]] }))
     return copy
 }
 
@@ -159,6 +166,14 @@ function fromSerialized(data) {
                     mesh.uniqueToVertices = groups
                     mesh.faces = savedFaces
                     mesh.faceCount = savedFaces.length
+                    mesh.uvs = new Float32Array(data.uvs || [])
+                    mesh.faceUVs = data.faceUVs ? data.faceUVs.map(function(face) {
+                        return face.map(function(uv) { return [Number(uv[0]), Number(uv[1])] })
+                    }) : []
+                    if (mesh.uvs.length !== mesh.vertexCount * 2)
+                        mesh.uvs = new Float32Array(0)
+                    if (mesh.faceUVs.length !== mesh.faces.length)
+                        mesh.faceUVs = []
                     computeEdges(mesh)
                     computeBounds(mesh)
                     return mesh
@@ -181,7 +196,13 @@ function toSerialized(mesh) {
         normals: Array.prototype.slice.call(mesh.normals),
         indices: Array.prototype.slice.call(mesh.indices),
         logicalPositions: Array.prototype.slice.call(mesh.uniquePositions),
-        faces: mesh.faces.map(function(face) { return face.slice() })
+        faces: mesh.faces.map(function(face) { return face.slice() }),
+        uvs: mesh.uvs && mesh.uvs.length === mesh.vertexCount * 2
+             ? Array.prototype.slice.call(mesh.uvs) : [],
+        faceUVs: mesh.faceUVs && mesh.faceUVs.length === mesh.faces.length
+                 ? mesh.faceUVs.map(function(face) {
+                       return face.map(function(uv) { return [uv[0], uv[1]] })
+                   }) : []
     }
 }
 
@@ -743,11 +764,23 @@ function _compactTopology(positions, faces) {
 }
 
 function rebuildRenderFromFaces(mesh) {
-    var faces = _filterFaces(Array.prototype.slice.call(mesh.uniquePositions), mesh.faces || [])
+    var sourceFaces = mesh.faces || []
+    var sourceFaceUVs = mesh.faceUVs && mesh.faceUVs.length === sourceFaces.length
+                        ? mesh.faceUVs : []
+    var faces = _filterFaces(Array.prototype.slice.call(mesh.uniquePositions), sourceFaces)
     var positions = mesh.uniquePositions
     var uniqueCount = positions.length / 3
+    var faceUVs = sourceFaceUVs.length === faces.length ? sourceFaceUVs : []
+    var hasUVs = faceUVs.length === faces.length && faces.length > 0
+    if (hasUVs) {
+        for (var uvFace = 0; uvFace < faces.length && hasUVs; ++uvFace) {
+            if (!faceUVs[uvFace] || faceUVs[uvFace].length !== faces[uvFace].length)
+                hasUVs = false
+        }
+    }
     mesh.faces = faces
     mesh.faceCount = faces.length
+    mesh.faceUVs = hasUVs ? faceUVs : []
 
     if (faces.length === 0 || uniqueCount === 0) {
         mesh.vertices = new Float32Array(0)
@@ -761,6 +794,8 @@ function rebuildRenderFromFaces(mesh) {
             mesh.uniqueToVertices.push([])
         mesh.edges = new Uint32Array(0)
         mesh.featureEdges = new Uint32Array(0)
+        mesh.uvs = new Float32Array(0)
+        mesh.faceUVs = []
         computeBounds(mesh)
         return
     }
@@ -837,10 +872,29 @@ function rebuildRenderFromFaces(mesh) {
         }
     }
 
+    var cornerUV = []
+    if (hasUVs) {
+        for (var uvf = 0; uvf < faces.length; ++uvf) {
+            for (var uvc = 0; uvc < faces[uvf].length; ++uvc) {
+                var uv = faceUVs[uvf][uvc]
+                if (!uv || !isFinite(uv[0]) || !isFinite(uv[1])) {
+                    hasUVs = false
+                    break
+                }
+                cornerUV.push([uv[0], uv[1]])
+            }
+            if (!hasUVs)
+                break
+        }
+    }
+    if (!hasUVs)
+        cornerUV = []
+
     var rootRender = Object.create(null)
     var rootVertex = Object.create(null)
     var renderPositions = []
     var renderNormals = []
+    var renderUVs = []
     var renderToUnique = []
     var uniqueToRender = []
     for (var v0 = 0; v0 < uniqueCount; ++v0)
@@ -850,11 +904,18 @@ function rebuildRenderFromFaces(mesh) {
 
     for (var c2 = 0; c2 < cornerCount; ++c2) {
         var root2 = _findRoot(parent, c2)
-        if (rootRender[root2] === undefined) {
+        var uvKey = ""
+        if (hasUVs) {
+            var cuv = cornerUV[c2]
+            uvKey = "|" + Math.round(cuv[0] * 100000) + ","
+                   + Math.round(cuv[1] * 100000)
+        }
+        var renderKey = String(root2) + uvKey
+        if (rootRender[renderKey] === undefined) {
             var vertex = cornerVertex[c2]
             var id = renderCount++
-            rootRender[root2] = id
-            rootVertex[root2] = vertex
+            rootRender[renderKey] = id
+            rootVertex[renderKey] = vertex
             renderPositions.push(positions[vertex * 3],
                                  positions[vertex * 3 + 1],
                                  positions[vertex * 3 + 2])
@@ -868,10 +929,14 @@ function rebuildRenderFromFaces(mesh) {
                 nx /= nl; ny /= nl; nz /= nl
             }
             renderNormals.push(nx, ny, nz)
+            if (hasUVs) {
+                var pushUV = cornerUV[c2]
+                renderUVs.push(pushUV[0], pushUV[1])
+            }
             renderToUnique.push(vertex)
             uniqueToRender[vertex].push(id)
         }
-        cornerRender[c2] = rootRender[root2]
+        cornerRender[c2] = rootRender[renderKey]
     }
 
     var outIndices = []
@@ -885,6 +950,7 @@ function rebuildRenderFromFaces(mesh) {
 
     mesh.vertices = new Float32Array(renderPositions)
     mesh.normals = new Float32Array(renderNormals)
+    mesh.uvs = hasUVs ? new Float32Array(renderUVs) : new Float32Array(0)
     mesh.indices = new Uint32Array(outIndices)
     mesh.vertexCount = renderCount
     mesh.triangleCount = outIndices.length / 3
@@ -894,10 +960,14 @@ function rebuildRenderFromFaces(mesh) {
     computeBounds(mesh)
 }
 
-function _applyTopology(mesh, positions, faces) {
+function _applyTopology(mesh, positions, faces, faceUVs) {
     var filtered = _filterFaces(positions, faces)
     mesh.uniquePositions = new Float32Array(positions)
     mesh.faces = filtered
+    if (faceUVs && faceUVs.length === faces.length && filtered.length === faces.length)
+        mesh.faceUVs = faceUVs
+    else
+        mesh.faceUVs = []
     rebuildRenderFromFaces(mesh)
     return mesh
 }
@@ -2089,6 +2159,7 @@ function texturedTriangleVertexData(mesh, positions, normals, uvPositions, uvNor
     var uvPos = uvPositions || srcPos
     var uvNorm = uvNormals || srcNormals
     var count = mesh.vertexCount
+    var importedUVs = mesh.uvs && mesh.uvs.length === count * 2 ? mesh.uvs : null
     var bounds = positionsBounds(uvPos)
     var out = new Float32Array(count * 8)
     var min = bounds.min
@@ -2119,8 +2190,10 @@ function texturedTriangleVertexData(mesh, positions, normals, uvPositions, uvNor
         out[o + 3] = srcNormals[o3]
         out[o + 4] = srcNormals[o3 + 1]
         out[o + 5] = srcNormals[o3 + 2]
-        out[o + 6] = (pos[uAxis] - min[uAxis]) / range[uAxis]
-        out[o + 7] = (pos[vAxis] - min[vAxis]) / range[vAxis]
+        out[o + 6] = importedUVs ? importedUVs[i * 2]
+                                 : (pos[uAxis] - min[uAxis]) / range[uAxis]
+        out[o + 7] = importedUVs ? importedUVs[i * 2 + 1]
+                                 : (pos[vAxis] - min[vAxis]) / range[vAxis]
     }
     return out
 }

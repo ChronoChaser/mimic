@@ -528,6 +528,38 @@ ApplicationWindow {
         return true
     }
 
+    function resolveLocalRelative(rawPath, baseFile) {
+        var p = String(rawPath || "").replace(/\\/g, "/")
+        if (p === "")
+            return ""
+        if (p.charAt(0) === "/" || /^[A-Za-z]:\//.test(p))
+            return p
+        if (p.indexOf("./") === 0)
+            p = p.substring(2)
+        var base = String(baseFile || "").replace(/\\/g, "/")
+        return base.substring(0, base.lastIndexOf("/") + 1) + p
+    }
+
+    function resolveImportedTexture(rawPath, baseFile) {
+        var path = resolveLocalRelative(rawPath, baseFile)
+        if (path === "")
+            return ""
+        var url = fileIo.fromLocalPath(path)
+        var info = fileIo.imageInfo(url)
+        return info && info.valid ? url.toString() : ""
+    }
+
+    function prepareImportedMaterials(parts, baseFile) {
+        for (var i = 0; i < parts.length; ++i) {
+            var material = parts[i].material
+            if (!material)
+                continue
+            var raw = material.texturePath || ""
+            material.texture = raw !== "" ? resolveImportedTexture(raw, baseFile) : (material.texture || "")
+            delete material.texturePath
+        }
+    }
+
     function importMeshFile(url) {
         var path = fileIo.toLocalPath(url)
         var extension = path.toLowerCase().substring(path.lastIndexOf(".") + 1)
@@ -537,7 +569,19 @@ ApplicationWindow {
                 var text = fileIo.readText(url)
                 if (fileIo.lastError !== "")
                     throw new Error(fileIo.lastError)
-                parts = FileFormats.parseOBJ(text, editor.sceneNameForPath(path))
+                var mtlTexts = []
+                var libraries = FileFormats.objMaterialLibraries(text)
+                for (var ml = 0; ml < libraries.length; ++ml) {
+                    var mtlPath = resolveLocalRelative(libraries[ml], path)
+                    var mtlUrl = fileIo.fromLocalPath(mtlPath)
+                    if (!fileIo.fileExists(mtlUrl))
+                        continue
+                    var mtlText = fileIo.readText(mtlUrl)
+                    if (mtlText !== "")
+                        mtlTexts.push(mtlText)
+                }
+                parts = FileFormats.parseOBJ(text, editor.sceneNameForPath(path),
+                                             mtlTexts.join("\n"))
             } else if (extension === "fbx") {
                 // Binary FBX uses the C++ zlib-backed reader; ASCII files are
                 // parsed by fileformats.js after the binary probe declines.
@@ -555,6 +599,7 @@ ApplicationWindow {
             } else {
                 throw new Error(qsTr("不支持的模型格式：%1").arg(extension))
             }
+            prepareImportedMaterials(parts, path)
         } catch (error) {
             editor.notify(String(error.message || error), "error")
             return

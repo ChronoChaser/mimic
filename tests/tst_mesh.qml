@@ -136,5 +136,25 @@ Item {
             compare(mesh.triangleCount, 32)
             verify(mesh.bounds.max[1] > 0.1)
         }
+
+        function test_importedUvPersistence() {
+            var mesh = Mesh.fromFaces(
+                [0,0,0, 1,0,0, 1,0,1, 0,0,1],
+                [[0,1,2,3]],
+                [[[0,0],[1,0],[1,1],[0,1]]])
+            verify(mesh !== null)
+            compare(mesh.uvs.length, 8)
+            compare(mesh.faceUVs.length, 1)
+            var data = Mesh.toSerialized(mesh)
+            var restored = Mesh.fromSerialized(data)
+            verify(restored !== null)
+            compare(restored.uvs.length, 8)
+            compare(restored.faceUVs.length, 1)
+            var textured = Mesh.texturedTriangleVertexData(restored, restored.vertices,
+                                                           restored.normals)
+            compare(textured.length, restored.vertexCount * 8)
+            fuzzyCompare(textured[6], 0, 0.0001)
+        }
+
     }
 }

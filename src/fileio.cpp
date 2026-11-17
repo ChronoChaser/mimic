@@ -27,6 +27,11 @@ QString FileIo::fileName(const QUrl &url) const
     return QFileInfo(toLocalPath(url)).fileName();
 }
 
+bool FileIo::fileExists(const QUrl &url) const
+{
+    return QFileInfo::exists(toLocalPath(url));
+}
+
 QVariantMap FileIo::imageInfo(const QUrl &url) const
 {
     m_lastError.clear();
