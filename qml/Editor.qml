@@ -27,6 +27,14 @@ Item {
     property var bones: []
     property var boneById: ({})
     property string activeBoneId: ""
+    property bool bonePreviewActive: false
+    property var previewBoneState: ({})
+    property var previewRestLocal: ({})
+    property vector3d ikTargetWorld: Qt.vector3d(0, 0, 0)
+    property bool ikTargetActive: false
+    property bool ikDragging: false
+    property string previewPreviousSelectionMode: "object"
+    property string previewPreviousTransformTool: "move"
     property var activeBoneData: null
     property alias boneList: boneModel
     readonly property int boneCount: bones.length
@@ -599,7 +607,8 @@ Item {
             parentId: bone.parentId || "",
             head: bone.head.slice(),
             quat: bone.quat.slice(),
-            length: bone.length === undefined ? 0.5 : bone.length
+            length: bone.length === undefined ? 0.5 : bone.length,
+            limit: bone.limit === undefined ? 75 : bone.limit
         }
     }
 
@@ -802,6 +811,8 @@ Item {
     function _setActiveBone(id) {
         activeBoneId = id || ""
         activeBoneData = activeBoneId ? (boneById[activeBoneId] || null) : null
+        if (bonePreviewActive && !ikDragging)
+            _refreshIKTarget()
     }
 
     function _syncSerials() {
@@ -1315,8 +1326,14 @@ Item {
         for (var mi = 0; mi < materials.length; ++mi)
             materialCopies.push(cloneMaterialEntry(materials[mi]))
         var boneCopies = []
-        for (var b = 0; b < bones.length; ++b)
-            boneCopies.push(cloneBone(bones[b]))
+        for (var b = 0; b < bones.length; ++b) {
+            var boneCopy = cloneBone(bones[b])
+            if (bonePreviewActive && previewBoneState[bones[b].id]) {
+                boneCopy.head = previewBoneState[bones[b].id].head.slice()
+                boneCopy.quat = previewBoneState[bones[b].id].quat.slice()
+            }
+            boneCopies.push(boneCopy)
+        }
         return {
             objects: objectCopies,
             materials: materialCopies,
@@ -1483,6 +1500,10 @@ Item {
     }
 
     function undo() {
+        if (bonePreviewActive) {
+            notify(qsTr("请先退出骨骼预览，再撤销文档操作"), "info")
+            return
+        }
         if (undoStack.length === 0) {
             notify(qsTr("没有可撤销的操作"), "info")
             return
@@ -1498,6 +1519,10 @@ Item {
     }
 
     function redo() {
+        if (bonePreviewActive) {
+            notify(qsTr("请先退出骨骼预览，再重做文档操作"), "info")
+            return
+        }
         if (redoStack.length === 0) {
             notify(qsTr("没有可重做的操作"), "info")
             return
@@ -1909,6 +1934,10 @@ Item {
 
     function translateSelection(delta) {
         if (selectionMode === "bone") {
+            if (bonePreviewActive) {
+                notify(qsTr("预览模式只支持旋转和 IK 控制点；退出预览后可移动关节"), "info")
+                return
+            }
             if (activeBoneData) {
                 _moveBoneSubtree(activeBoneData, delta)
                 _afterBoneTransform()
@@ -1943,6 +1972,8 @@ Item {
         if (selectionMode === "bone") {
             if (activeBoneData) {
                 _rotateBoneSubtree(activeBoneData, qDelta)
+                if (bonePreviewActive)
+                    _clampPreviewBone(activeBoneData)
                 _afterBoneTransform()
             }
             return
@@ -2963,6 +2994,82 @@ Item {
         })
     }
 
+    function objectHasUVs(objectId) {
+        var object = objectById[objectId]
+        return !!(object && object.mesh && object.mesh.faceUVs
+                  && object.mesh.faceUVs.length === object.mesh.faces.length)
+    }
+
+    function ensureObjectFaceUVs(objectId) {
+        var object = objectById[objectId]
+        if (!object || !object.mesh)
+            return false
+        if (object.locked || isSkinned(object)) {
+            notify(qsTr("锁定或已蒙皮的对象不能编辑 UV"), "warning")
+            return false
+        }
+        if (objectHasUVs(objectId))
+            return true
+        var faceUVs = Mesh.boxFaceUVs(object.mesh)
+        if (!faceUVs || faceUVs.length === 0)
+            return false
+        performEdit(qsTr("生成盒式 UV"), function() {
+            Mesh.setFaceUVs(object.mesh, faceUVs)
+            _touchObject(object, "mesh")
+        })
+        return objectHasUVs(objectId)
+    }
+
+    function setObjectFaceUVs(objectId, faceUVs, live) {
+        var object = objectById[objectId]
+        if (!object || !object.mesh)
+            return false
+        if (object.locked || isSkinned(object))
+            return false
+        var apply = function() {
+            if (!Mesh.setFaceUVs(object.mesh, faceUVs))
+                return false
+            _touchObject(object, "mesh")
+            return true
+        }
+        if (live)
+            return apply()
+        return performEdit(qsTr("编辑 UV"), apply)
+    }
+
+    function resetObjectBoxUVs(objectId) {
+        var object = objectById[objectId]
+        if (!object || !object.mesh || object.locked || isSkinned(object)) {
+            notify(qsTr("锁定或已蒙皮的对象不能编辑 UV"), "warning")
+            return false
+        }
+        var faceUVs = Mesh.boxFaceUVs(object.mesh)
+        if (!faceUVs || faceUVs.length === 0)
+            return false
+        var changed = false
+        performEdit(qsTr("重置盒式 UV"), function() {
+            changed = Mesh.setFaceUVs(object.mesh, faceUVs)
+            if (changed)
+                _touchObject(object, "mesh")
+        })
+        return changed
+    }
+
+    function flipObjectUVs(objectId, axis) {
+        var object = objectById[objectId]
+        if (!object || !object.mesh || object.locked || isSkinned(object))
+            return false
+        if (!ensureObjectFaceUVs(objectId))
+            return false
+        var changed = false
+        performEdit(qsTr("翻转 UV"), function() {
+            changed = Mesh.flipFaceUVs(object.mesh, axis === "v" ? "v" : "u")
+            if (changed)
+                _touchObject(object, "mesh")
+        })
+        return changed
+    }
+
     function materialUsageCount(materialId) {
         var count = 0
         for (var i = 0; i < objects.length; ++i) {
@@ -3020,6 +3127,8 @@ Item {
         // Fast path for live gizmo drags: no bone-model rebuild, but the
         // overlay line and joint spheres must be refreshed immediately.
         _rebuildBoneVisuals()
+        if (bonePreviewActive && !ikDragging)
+            _refreshIKTarget()
         skeletonRevision++
         dataRevision++
         skeletonChanged()
@@ -3039,7 +3148,206 @@ Item {
         _refreshInteraction()
     }
 
+    function _boneEndWorld(bone) {
+        if (!bone)
+            return [0, 0, 0]
+        return M.add(bone.head, M.quatRotate(bone.quat, [0, bone.length || 0.5, 0]))
+    }
+
+    function _boneLocalRest(bone) {
+        var parent = bone.parentId ? boneById[bone.parentId] : null
+        var parentQuat = parent ? parent.quat : M.quatIdentity()
+        return M.quatMul(M.quatConjugate(parentQuat), bone.quat)
+    }
+
+    function _refreshIKTarget() {
+        if (!bonePreviewActive || !activeBoneData) {
+            ikTargetActive = false
+            return
+        }
+        var end = _boneEndWorld(activeBoneData)
+        ikTargetWorld = Qt.vector3d(end[0], end[1], end[2])
+        ikTargetActive = true
+    }
+
+    function enterBonePreview() {
+        if (bonePreviewActive)
+            return true
+        if (bones.length === 0) {
+            notify(qsTr("请先创建骨架"), "warning")
+            return false
+        }
+        previewPreviousSelectionMode = selectionMode
+        previewPreviousTransformTool = transformTool
+        var state = Object.create(null)
+        var rest = Object.create(null)
+        for (var i = 0; i < bones.length; ++i) {
+            var bone = bones[i]
+            state[bone.id] = { head: bone.head.slice(), quat: bone.quat.slice() }
+            rest[bone.id] = _boneLocalRest(bone)
+        }
+        previewBoneState = state
+        previewRestLocal = rest
+        bonePreviewActive = true
+        ikDragging = false
+        activeTopologyTool = ""
+        faceCreateActive = false
+        loopCutActive = false
+        if (!activeBoneData)
+            _setActiveBone(bones[0].id)
+        selectionMode = "bone"
+        transformTool = "rotate"
+        showSkeleton = true
+        _refreshIKTarget()
+        _rebuildBoneVisuals()
+        skeletonRevision++
+        dataRevision++
+        skeletonChanged()
+        selectionChanged()
+        _refreshInteraction()
+        notify(qsTr("已进入骨骼预览；退出时会恢复进入前的姿态"), "info")
+        return true
+    }
+
+    function exitBonePreview() {
+        if (!bonePreviewActive)
+            return false
+        var restored = false
+        for (var i = 0; i < bones.length; ++i) {
+            var bone = bones[i]
+            var saved = previewBoneState[bone.id]
+            if (!saved)
+                continue
+            bone.head = saved.head.slice()
+            bone.quat = saved.quat.slice()
+            restored = true
+        }
+        bonePreviewActive = false
+        ikDragging = false
+        ikTargetActive = false
+        previewBoneState = ({})
+        previewRestLocal = ({})
+        selectionMode = previewPreviousSelectionMode || "bone"
+        transformTool = previewPreviousTransformTool || "rotate"
+        _rebuildBoneMap()
+        _rebuildBoneModel()
+        _rebuildBoneVisuals()
+        if (activeBoneId)
+            activeBoneData = boneById[activeBoneId] || null
+        skeletonRevision++
+        dataRevision++
+        skeletonChanged()
+        selectionChanged()
+        _refreshInteraction()
+        if (restored)
+            notify(qsTr("已退出预览，骨骼姿态已恢复"), "success")
+        return restored
+    }
+
+    function toggleBonePreview() {
+        return bonePreviewActive ? exitBonePreview() : enterBonePreview()
+    }
+
+    function setBoneLimit(id, value) {
+        var bone = boneById[id]
+        if (!bone)
+            return
+        var limit = Math.max(0, Math.min(180, Number(value)))
+        performEdit(qsTr("设置骨骼约束"), function() {
+            bone.limit = limit
+            dataRevision++
+            skeletonChanged()
+        })
+    }
+
+    function _clampPreviewBone(bone) {
+        if (!bonePreviewActive || !bone)
+            return
+        var rest = previewRestLocal[bone.id]
+        if (!rest)
+            return
+        var parent = bone.parentId ? boneById[bone.parentId] : null
+        var parentQuat = parent ? parent.quat : M.quatIdentity()
+        var local = M.quatMul(M.quatConjugate(parentQuat), bone.quat)
+        var delta = M.quatMul(local, M.quatConjugate(rest))
+        if (delta[0] < 0)
+            delta = [-delta[0], -delta[1], -delta[2], -delta[3]]
+        var w = Math.max(-1, Math.min(1, delta[0]))
+        var angle = 2 * Math.acos(w) * 180 / Math.PI
+        var limit = bone.limit === undefined ? 75 : Number(bone.limit)
+        if (angle <= limit + 1e-5)
+            return
+        var axis = [delta[1], delta[2], delta[3]]
+        if (M.lengthSquared(axis) < 1e-10)
+            return
+        var clampedLocal = M.quatMul(M.quatFromAxisAngle(axis, limit), rest)
+        var desired = M.quatMul(parentQuat, clampedLocal)
+        var correction = M.quatMul(desired, M.quatConjugate(bone.quat))
+        _rotateBoneSubtree(bone, correction)
+    }
+
+    function beginIKDrag() {
+        if (!bonePreviewActive || !activeBoneData)
+            return false
+        ikDragging = true
+        return true
+    }
+
+    function endIKDrag() {
+        ikDragging = false
+    }
+
+    function moveIKTarget(worldPoint) {
+        if (!bonePreviewActive || !activeBoneData || !worldPoint)
+            return
+        var target = [Number(worldPoint[0]), Number(worldPoint[1]), Number(worldPoint[2])]
+        if (!isFinite(target[0]) || !isFinite(target[1]) || !isFinite(target[2]))
+            return
+        var chain = []
+        var cursor = activeBoneData
+        while (cursor) {
+            chain.unshift(cursor)
+            cursor = cursor.parentId ? boneById[cursor.parentId] : null
+        }
+        if (chain.length === 0)
+            return
+        ikDragging = true
+        for (var iteration = 0; iteration < 24; ++iteration) {
+            var end = _boneEndWorld(activeBoneData)
+            if (M.length(M.sub(target, end)) < 0.004)
+                break
+            for (var i = chain.length - 1; i >= 0; --i) {
+                var joint = chain[i]
+                end = _boneEndWorld(activeBoneData)
+                var toEnd = M.sub(end, joint.head)
+                var toTarget = M.sub(target, joint.head)
+                var endLength = M.length(toEnd)
+                var targetLength = M.length(toTarget)
+                if (endLength < 1e-6 || targetLength < 1e-6)
+                    continue
+                var dot = Math.max(-1, Math.min(1, M.dot(toEnd, toTarget)
+                                                 / (endLength * targetLength)))
+                var angle = Math.acos(dot) * 180 / Math.PI
+                if (angle < 0.05)
+                    continue
+                var axis = M.cross(toEnd, toTarget)
+                if (M.lengthSquared(axis) < 1e-10)
+                    continue
+                var step = Math.min(angle, 18)
+                _rotateBoneSubtree(joint, M.quatFromAxisAngle(axis, step))
+                _clampPreviewBone(joint)
+            }
+        }
+        ikTargetWorld = Qt.vector3d(target[0], target[1], target[2])
+        ikTargetActive = true
+        _afterBoneTransform()
+    }
+
     function addBone(options) {
+        if (bonePreviewActive) {
+            notify(qsTr("预览模式不能修改骨架结构"), "info")
+            return null
+        }
         options = options || {}
         var parentId
         if (options.hasOwnProperty("parentId"))
@@ -3070,7 +3378,8 @@ Item {
                 parentId: parentId,
                 head: head,
                 quat: parent ? parent.quat.slice() : M.quatIdentity(),
-                length: options.length === undefined ? 0.7 : options.length
+                length: options.length === undefined ? 0.7 : options.length,
+                limit: options.limit === undefined ? 75 : options.limit
             }
             var next = bones.slice()
             next.push(bone)
@@ -3092,6 +3401,10 @@ Item {
     }
 
     function deleteBone(id) {
+        if (bonePreviewActive) {
+            notify(qsTr("预览模式不能修改骨架结构"), "info")
+            return
+        }
         var bone = boneById[id || activeBoneId]
         if (!bone)
             return
@@ -3153,6 +3466,10 @@ Item {
         var bone = boneById[id]
         if (!bone)
             return
+        if (bonePreviewActive) {
+            notify(qsTr("预览模式不能移动关节；请拖动 IK 控制点"), "info")
+            return
+        }
         performEdit(qsTr("移动关节"), function() {
             var delta = M.sub(head, bone.head)
             _moveBoneSubtree(bone, delta)
@@ -3164,6 +3481,14 @@ Item {
         var bone = boneById[id]
         if (!bone)
             return
+        if (bonePreviewActive) {
+            var desired = M.quatFromEuler(euler)
+            var delta = M.quatMul(desired, M.quatConjugate(bone.quat))
+            _rotateBoneSubtree(bone, delta)
+            _clampPreviewBone(bone)
+            _afterBoneTransform()
+            return
+        }
         performEdit(qsTr("旋转关节"), function() {
             var desired = M.quatFromEuler(euler)
             var delta = M.quatMul(desired, M.quatConjugate(bone.quat))
@@ -3178,7 +3503,7 @@ Item {
     }
 
     function _moveBoneWorld(delta) {
-        if (!activeBoneData)
+        if (!activeBoneData || bonePreviewActive)
             return
         _moveBoneSubtree(activeBoneData, delta)
         _afterBoneTransform()
@@ -3516,13 +3841,17 @@ Item {
         }
         var boneData = []
         for (var b = 0; b < bones.length; ++b) {
+            var previewSaved = bonePreviewActive
+                               && previewBoneState[bones[b].id]
+                               ? previewBoneState[bones[b].id] : null
             boneData.push({
                 id: bones[b].id,
                 name: bones[b].name,
                 parentId: bones[b].parentId,
-                head: bones[b].head,
-                quat: bones[b].quat,
-                length: bones[b].length
+                head: previewSaved ? previewSaved.head : bones[b].head,
+                quat: previewSaved ? previewSaved.quat : bones[b].quat,
+                length: bones[b].length,
+                limit: bones[b].limit === undefined ? 75 : bones[b].limit
             })
         }
         var materialData = []
@@ -3616,7 +3945,8 @@ Item {
                     parentId: bd.parentId ? String(bd.parentId) : "",
                     head: [Number(bd.head[0]), Number(bd.head[1]), Number(bd.head[2])],
                     quat: [Number(quat[0]), Number(quat[1]), Number(quat[2]), Number(quat[3])],
-                    length: bd.length === undefined ? 0.5 : Number(bd.length)
+                    length: bd.length === undefined ? 0.5 : Number(bd.length),
+                    limit: bd.limit === undefined ? 75 : Number(bd.limit)
                 }
                 newBones.push(bone)
                 mapBones[bone.id] = bone
@@ -3669,6 +3999,11 @@ Item {
             return false
         }
 
+        bonePreviewActive = false
+        previewBoneState = ({})
+        previewRestLocal = ({})
+        ikTargetActive = false
+        ikDragging = false
         objects = newObjects
         bones = newBones
         materials = loadedMaterials
@@ -3759,6 +4094,11 @@ Item {
         materialById = ({})
         activeMaterialId = ""
         nextMaterialSerial = 1
+        bonePreviewActive = false
+        previewBoneState = ({})
+        previewRestLocal = ({})
+        ikTargetActive = false
+        ikDragging = false
         selectionMode = "object"
         lastComponentMode = "vertex"
         faceCreateActive = false
@@ -3899,7 +4239,8 @@ Item {
             parentId: "",
             head: [0, 1.12, -0.77],
             quat: M.quatIdentity(),
-            length: 0.7
+            length: 0.7,
+            limit: 75
         }
         bones = [hinge]
         nextBoneSerial = 2
@@ -3995,7 +4336,8 @@ Item {
                 name: bones[b].name,
                 parentId: bones[b].parentId,
                 head: bones[b].head.slice(),
-                rotation: M.eulerFromQuat(bones[b].quat)
+                rotation: M.eulerFromQuat(bones[b].quat),
+                limit: bones[b].limit === undefined ? 75 : bones[b].limit
             })
         }
         var materialSummaries = []

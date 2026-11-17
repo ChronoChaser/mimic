@@ -298,6 +298,62 @@ Column {
         wrapMode: Text.WordWrap
     }
 
+    Rectangle {
+        visible: !!root.mat
+        width: parent.width
+        height: 92
+        radius: 6
+        color: Ui.bg
+        border.width: 1
+        border.color: Ui.borderSoft
+        clip: true
+        Image {
+            anchors.fill: parent
+            anchors.margins: 4
+            source: root.textureUrl
+            fillMode: Image.PreserveAspectFit
+            cache: false
+        }
+        Text {
+            visible: root.textureUrl === ""
+            anchors.centerIn: parent
+            text: qsTr("无贴图 · 仍可编辑 UV")
+            color: Ui.textFaint
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+        }
+    }
+
+    FlatButton {
+        visible: !!root.mat
+        width: parent.width
+        text: qsTr("UV 编辑…")
+        icon: "grid"
+        compact: true
+        enabled: !!root.obj && root.editor
+                 && !root.obj.locked && !root.editor.isSkinned(root.obj)
+        onClicked: {
+            if (!root.obj) {
+                root.editor.notify(qsTr("请先选择网格对象"), "info")
+                return
+            }
+            uvDialog.openFor(root.obj.id)
+        }
+    }
+
+    Text {
+        visible: !!root.mat && (!root.obj || root.obj.locked
+                                || (root.editor && root.editor.isSkinned(root.obj)))
+        width: parent.width
+        text: !root.obj ? qsTr("选择对象后可编辑 UV。")
+                        : (root.obj.locked ? qsTr("对象已锁定，不能编辑 UV。")
+                                           : qsTr("已蒙皮对象需先解除蒙皮才能编辑 UV。"))
+        color: Ui.textFaint
+        font.family: Ui.fontFamily
+        font.pixelSize: 9
+        wrapMode: Text.WordWrap
+    }
+
     SectionHeader {
         visible: !!root.mat
         width: parent.width
@@ -372,6 +428,12 @@ Column {
             if (root.editor)
                 root.editor.createMaterial(id, root.selectedCount > 0)
         }
+    }
+
+    UVDialog {
+        id: uvDialog
+        editor: root.editor
+        onCloseRequested: close()
     }
 
     FileDialog {

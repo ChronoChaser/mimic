@@ -176,6 +176,12 @@ Node {
     function _beginTransactionIfNeeded() {
         if (!drag || drag.started)
             return
+        if (editor.bonePreviewActive && editor.selectionMode === "bone") {
+            // Preview transforms are transient and must not enter document
+            // history or mark the scene dirty.
+            drag.started = true
+            return
+        }
         var label = drag.tool === "move" ? qsTr("移动")
                     : drag.tool === "rotate" ? qsTr("旋转") : qsTr("缩放")
         editor.beginUserEdit(label)
@@ -301,7 +307,8 @@ Node {
     }
 
     function endDrag() {
-        if (drag && drag.started)
+        if (drag && drag.started
+                && !(editor.bonePreviewActive && editor.selectionMode === "bone"))
             editor.endUserEdit()
         drag = null
         activeAxis = ""

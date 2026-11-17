@@ -4,7 +4,32 @@
 <context>
     <name>BonePage</name>
     <message>
-        <location filename="../qml/panels/inspector/BonePage.qml" line="+60"/>
+        <location filename="../qml/panels/inspector/BonePage.qml" line="+71"/>
+        <source>骨骼预览 / 测试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>预览中：旋转受约束角度限制；拖动视口青色 IK 控制点测试蒙皮。退出会恢复进入前的姿态。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>进入临时姿态测试：旋转关节或拖动 IK 控制点，退出时完整恢复原姿态且不写入文档历史。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>退出预览并恢复</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>进入预览 / 测试</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>选择一个关节，或创建新的骨架</source>
         <translation type="unfinished"></translation>
     </message>
@@ -44,22 +69,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>添加子关节</source>
+        <location line="+13"/>
+        <source>约束角度</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
+        <source>设置骨骼约束</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>添加子关节</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>删除关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>移动或旋转关节会带动全部子关节。关节层级用于蒙皮变形，暂不包含动画。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -104,7 +139,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>解除蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -148,15 +183,15 @@
 <context>
     <name>Editor</name>
     <message>
-        <location filename="../qml/Editor.qml" line="+61"/>
-        <location line="+3674"/>
-        <location line="+46"/>
+        <location filename="../qml/Editor.qml" line="+69"/>
+        <location line="+4000"/>
+        <location line="+51"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3685"/>
+        <location line="-4016"/>
         <location line="+128"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -231,12 +266,12 @@
         <location line="+85"/>
         <location line="+2"/>
         <location line="+20"/>
-        <location line="+3122"/>
+        <location line="+3443"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3122"/>
+        <location line="-3443"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -246,7 +281,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>导入网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -266,18 +301,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+321"/>
+        <location line="+323"/>
         <source>一个面最多使用 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+257"/>
-        <location line="+981"/>
+        <location line="+1001"/>
         <source>请先选择一个网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-977"/>
+        <location line="-997"/>
         <source>该对象已绑定蒙皮，请先解除绑定后再编辑网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -292,7 +327,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+201"/>
+        <source>请先退出骨骼预览，再撤销文档操作</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>没有可撤销的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -303,6 +343,11 @@
     </message>
     <message>
         <location line="+5"/>
+        <source>请先退出骨骼预览，再重做文档操作</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>没有可重做的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -438,7 +483,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+23"/>
+        <source>预览模式只支持旋转和 IK 控制点；退出预览后可移动关节</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+273"/>
         <source>对象不存在、已锁定或已蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -632,8 +682,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2840"/>
-        <location line="+2600"/>
+        <location line="-2863"/>
+        <location line="+2623"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -653,8 +703,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2338"/>
-        <location line="+2355"/>
+        <location line="-2361"/>
+        <location line="+2378"/>
         <location line="+141"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
@@ -705,13 +755,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2662"/>
-        <location line="+2666"/>
+        <location line="-2685"/>
+        <location line="+2689"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2659"/>
+        <location line="-2682"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -721,7 +771,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2678"/>
+        <location line="+2701"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -746,23 +796,75 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+199"/>
+        <location line="+110"/>
+        <location line="+35"/>
+        <source>锁定或已蒙皮的对象不能编辑 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-27"/>
+        <source>生成盒式 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>编辑 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>重置盒式 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>翻转 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+112"/>
+        <source>请先创建骨架</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>已进入骨骼预览；退出时会恢复进入前的姿态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>已退出预览，骨骼姿态已恢复</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>设置骨骼约束</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <location line="+57"/>
+        <source>预览模式不能修改骨架结构</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-31"/>
         <source>添加骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+547"/>
+        <location line="+567"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-530"/>
+        <location line="-549"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+22"/>
         <source>删除骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -777,12 +879,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
+        <source>预览模式不能移动关节；请拖动 IK 控制点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>移动关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+19"/>
         <source>旋转关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -827,7 +934,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+312"/>
+        <location line="+315"/>
         <source>已保存 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -847,7 +954,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>对象数据不完整</source>
         <translation type="unfinished"></translation>
     </message>
@@ -867,7 +974,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+147"/>
         <source>宝箱怪 · 示例</source>
         <translation type="unfinished"></translation>
     </message>
@@ -973,12 +1080,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+187"/>
+        <location line="+189"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-153"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1115,6 +1222,16 @@
     <message>
         <location line="+1"/>
         <source>全选 / 退出工具或取消选择</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>拖动 UV 角点实时更新贴图；支持翻转与盒式重置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>约束内旋转或拖动青色 IK 点；退出恢复原姿态</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1448,7 +1565,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+79"/>
+        <source>无贴图 · 仍可编辑 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>UV 编辑…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>请先选择网格对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>选择对象后可编辑 UV。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>对象已锁定，不能编辑 UV。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>已蒙皮对象需先解除蒙皮才能编辑 UV。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>自发光</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1483,7 +1630,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+19"/>
         <source>选择基础色贴图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2345,7 +2492,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+35"/>
         <source>移动</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2361,9 +2508,82 @@
     </message>
 </context>
 <context>
+    <name>UVDialog</name>
+    <message>
+        <location filename="../qml/ui/UVDialog.qml" line="+120"/>
+        <source>编辑 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>UV 编辑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>未选择对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>请先选择网格对象。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>对象已锁定，不能编辑 UV。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>已蒙皮对象不能编辑 UV；请先解除蒙皮。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>拖动 UV 点可移动整组重合角点；贴图会在视口实时更新。UV 范围为 0–1。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>重置盒式 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>翻转 U</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>翻转 V</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>%1 个 UV 角点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>无 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+150"/>
+        <source>完成</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Viewport</name>
     <message>
-        <location filename="../qml/viewport/Viewport.qml" line="+63"/>
+        <location filename="../qml/viewport/Viewport.qml" line="+65"/>
         <source>顶点模式</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2515,7 +2735,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1133"/>
+        <location line="+779"/>
+        <source>骨骼预览 · 旋转受约束 · 拖动青色 IK 点 · 退出恢复原姿态</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+421"/>
         <source>着色方式 (4 / 5 / 6)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2612,20 +2837,20 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1320"/>
-        <location line="+1321"/>
+        <location line="-1387"/>
+        <location line="+1388"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1320"/>
-        <location line="+1321"/>
+        <location line="-1387"/>
+        <location line="+1388"/>
         <source>边</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1320"/>
-        <location line="+1321"/>
+        <location line="-1387"/>
+        <location line="+1388"/>
         <source>面</source>
         <translation type="unfinished"></translation>
     </message>

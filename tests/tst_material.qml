@@ -2,6 +2,7 @@ import QtQuick
 import QtTest 6.0
 import "../qml"
 import "../qml/panels/inspector"
+import "../qml/ui"
 import "../qml/js/materials.js" as Materials
 
 Item {
@@ -14,6 +15,11 @@ Item {
 
     MaterialPage {
         id: page
+        editor: editor
+    }
+
+    UVDialog {
+        id: uvDialog
         editor: editor
     }
 
@@ -66,5 +72,18 @@ Item {
             fuzzyCompare(editor.objectById["obj-1"].material.roughness, 0.123, 0.0001)
             fuzzyCompare(editor.objectById["obj-2"].material.roughness, 0.123, 0.0001)
         }
+
+        function test_uvDialogOpensWithLayout() {
+            editor.loadDemo()
+            editor.selectObject("obj-1", false, false)
+            uvDialog.openFor("obj-1")
+            verify(uvDialog.visible)
+            verify(uvDialog.editable)
+            verify(editor.objectById["obj-1"].mesh.faceUVs.length
+                   === editor.objectById["obj-1"].mesh.faces.length)
+            compare(uvDialog.allPoints().length > 0, true)
+            uvDialog.close()
+        }
+
     }
 }

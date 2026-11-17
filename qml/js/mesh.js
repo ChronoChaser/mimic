@@ -763,6 +763,72 @@ function _compactTopology(positions, faces) {
     return { positions: compact, faces: newFaces, remap: remap }
 }
 
+// Box-project every face corner for a new editable UV layout. Imported meshes
+// normally already carry faceUVs; this is used for primitives and as a reset.
+function boxFaceUVs(mesh) {
+    if (!mesh || !mesh.faces || mesh.faces.length === 0)
+        return []
+    var positions = mesh.uniquePositions
+    var bounds = mesh.bounds && mesh.bounds.max
+                 ? mesh.bounds : positionsBounds(positions)
+    var size = [Math.max(1e-6, bounds.max[0] - bounds.min[0]),
+                Math.max(1e-6, bounds.max[1] - bounds.min[1]),
+                Math.max(1e-6, bounds.max[2] - bounds.min[2])]
+    var result = []
+    for (var f = 0; f < mesh.faces.length; ++f) {
+        var face = mesh.faces[f]
+        var normal = faceNormal(mesh, f)
+        var ax = Math.abs(normal[0]), ay = Math.abs(normal[1]), az = Math.abs(normal[2])
+        var uAxis = 0, vAxis = 1
+        if (ax >= ay && ax >= az) {
+            uAxis = 2; vAxis = 1
+        } else if (ay >= ax && ay >= az) {
+            uAxis = 0; vAxis = 2
+        }
+        var uvFace = []
+        for (var c = 0; c < face.length; ++c) {
+            var vertex = face[c]
+            var u = (positions[vertex * 3 + uAxis] - bounds.min[uAxis]) / size[uAxis]
+            var v = (positions[vertex * 3 + vAxis] - bounds.min[vAxis]) / size[vAxis]
+            uvFace.push([u, v])
+        }
+        result.push(uvFace)
+    }
+    return result
+}
+
+function setFaceUVs(mesh, faceUVs) {
+    if (!mesh || !faceUVs || faceUVs.length !== mesh.faces.length)
+        return false
+    var copy = []
+    for (var f = 0; f < faceUVs.length; ++f) {
+        if (!faceUVs[f] || faceUVs[f].length !== mesh.faces[f].length)
+            return false
+        var face = []
+        for (var c = 0; c < faceUVs[f].length; ++c) {
+            var uv = faceUVs[f][c]
+            face.push([Number(uv[0]), Number(uv[1])])
+        }
+        copy.push(face)
+    }
+    mesh.faceUVs = copy
+    rebuildRenderFromFaces(mesh)
+    return true
+}
+
+function flipFaceUVs(mesh, axis) {
+    if (!mesh)
+        return false
+    var source = mesh.faceUVs && mesh.faceUVs.length === mesh.faces.length
+                 ? mesh.faceUVs : boxFaceUVs(mesh)
+    var flipped = source.map(function(face) {
+        return face.map(function(uv) {
+            return axis === "v" ? [uv[0], 1 - uv[1]] : [1 - uv[0], uv[1]]
+        })
+    })
+    return setFaceUVs(mesh, flipped)
+}
+
 function rebuildRenderFromFaces(mesh) {
     var sourceFaces = mesh.faces || []
     var sourceFaceUVs = mesh.faceUVs && mesh.faceUVs.length === sourceFaces.length

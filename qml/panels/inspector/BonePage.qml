@@ -15,6 +15,11 @@ Column {
                                                               : [0, 0, 0] }
     readonly property bool skinned: obj && obj.skin && obj.skin.enabled
     readonly property int selectedCount: editor ? editor.selectedObjectIds.length : 0
+    readonly property bool previewActive: editor ? editor.bonePreviewActive : false
+    readonly property real boneLimit: {
+        rev
+        return root.bone && root.bone.limit !== undefined ? root.bone.limit : 75
+    }
 
     // The inspector is a fixed 306 px side panel; content column is 278 px.
     width: 278
@@ -35,6 +40,63 @@ Column {
         var e = editor.boneEuler(bone.id)
         e[axis] = value
         editor.setBoneRotationEuler(bone.id, e)
+    }
+
+    Rectangle {
+        visible: !!root.editor && root.editor.boneCount > 0
+        width: parent.width
+        height: previewColumn.implicitHeight + 18
+        radius: 8
+        color: root.previewActive ? Ui.alpha(Ui.accent, 0.09) : Ui.bgSoft
+        border.width: 1
+        border.color: root.previewActive ? Ui.alpha(Ui.accent, 0.38) : Ui.borderSoft
+
+        Column {
+            id: previewColumn
+            x: 10
+            y: 9
+            width: parent.width - 20
+            spacing: 7
+            Row {
+                width: parent.width
+                spacing: 7
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "bone"
+                    size: 15
+                    color: root.previewActive ? Ui.accentBright : Ui.textMuted
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("骨骼预览 / 测试")
+                    color: root.previewActive ? Ui.accentBright : Ui.text
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 11
+                    font.weight: 500
+                }
+                Item { width: 1; height: 1 }
+            }
+            Text {
+                width: parent.width
+                text: root.previewActive
+                      ? qsTr("预览中：旋转受约束角度限制；拖动视口青色 IK 控制点测试蒙皮。退出会恢复进入前的姿态。")
+                      : qsTr("进入临时姿态测试：旋转关节或拖动 IK 控制点，退出时完整恢复原姿态且不写入文档历史。")
+                color: root.previewActive ? Ui.textSecondary : Ui.textMuted
+                font.family: Ui.fontFamily
+                font.pixelSize: 9
+                wrapMode: Text.WordWrap
+                lineHeight: 1.35
+            }
+            FlatButton {
+                width: parent.width
+                text: root.previewActive ? qsTr("退出预览并恢复") : qsTr("进入预览 / 测试")
+                icon: root.previewActive ? "undo" : "bone"
+                compact: true
+                danger: root.previewActive
+                accent: !root.previewActive
+                onClicked: root.editor.toggleBonePreview()
+            }
+        }
     }
 
     Rectangle {
@@ -149,6 +211,7 @@ Column {
         values: root.head
         decimals: 3
         step: 0.05
+        enabled: !root.previewActive
         onEdited: function(axis, value) { root.setHeadAxis(axis, value) }
     }
     TransformRow {
@@ -163,6 +226,24 @@ Column {
         onEdited: function(axis, value) { root.setRotationAxis(axis, value) }
     }
 
+
+    SliderField {
+        visible: !!root.bone
+        width: parent.width
+        label: qsTr("约束角度")
+        from: 0
+        to: 180
+        value: root.boneLimit
+        valueText: Math.round(root.boneLimit) + "°"
+        enabled: !root.previewActive
+        onEditStarted: root.editor.beginUserEdit(qsTr("设置骨骼约束"))
+        onEdited: function(value) {
+            if (root.bone)
+                root.editor.setBoneLimit(root.bone.id, value)
+        }
+        onEditFinished: root.editor.endUserEdit()
+    }
+
     Row {
         visible: !!root.bone
         width: parent.width
@@ -171,6 +252,7 @@ Column {
             text: qsTr("添加子关节")
             icon: "plus"
             compact: true
+            enabled: !root.previewActive
             onClicked: root.editor.addBone({})
         }
         FlatButton {
@@ -178,6 +260,7 @@ Column {
             icon: "trash"
             compact: true
             danger: true
+            enabled: !root.previewActive
             onClicked: root.editor.deleteBone(root.bone.id)
         }
     }
@@ -241,13 +324,14 @@ Column {
             accent: !!root.obj && !root.skinned
             enabled: root.editor && root.editor.boneCount > 0 && !!root.obj
                      && root.selectedCount > 0 && !root.obj.locked
+                     && !root.previewActive
             onClicked: root.editor.bindSkin()
         }
         FlatButton {
             text: qsTr("解除蒙皮")
             compact: true
             danger: true
-            enabled: root.skinned
+            enabled: root.skinned && !root.previewActive
             onClicked: root.editor.unbindSkin()
         }
     }

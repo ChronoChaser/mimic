@@ -277,7 +277,9 @@ function definitions() {
                     name: { type: "string" },
                     parentId: { type: "string", description: "Empty string for a root joint." },
                     head: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
-                    length: { type: "number", minimum: 0.01 }
+                    length: { type: "number", minimum: 0.01 },
+                    limit: { type: "number", minimum: 0, maximum: 180,
+                             description: "Preview rotation constraint in degrees (default 75)." }
                 },
                 additionalProperties: false
             }
@@ -954,6 +956,8 @@ function createBone(editor, args) {
     }
     if (args.length !== undefined)
         options.length = requireNumber(args.length, "length", 0.01, 100)
+    if (args.limit !== undefined)
+        options.limit = requireNumber(args.limit, "limit", 0, 180)
     var bone = editor.addBone(options)
     if (!bone)
         throw new Error("Failed to create joint")
@@ -962,7 +966,8 @@ function createBone(editor, args) {
         name: bone.name,
         parentId: bone.parentId,
         head: bone.head.slice(),
-        rotation: editor.boneEuler(bone.id)
+        rotation: editor.boneEuler(bone.id),
+        limit: bone.limit === undefined ? 75 : bone.limit
     }, "Created joint " + bone.name + " (" + bone.id + ").")
 }
 

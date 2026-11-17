@@ -25,6 +25,8 @@ Item {
     property int extrudePendingIndex: -1
     property var multiCutPoints: []
     property bool multiCutDrawing: false
+    property var ikPlanePoint: [0, 0, 0]
+    property var ikPlaneNormal: [0, 0, 1]
     property real marqueeStartX: 0
     property real marqueeStartY: 0
     property real marqueeEndX: 0
@@ -266,6 +268,21 @@ Item {
         if (M.lengthSquared(dir) < 1e-12)
             return null
         return { origin: origin, dir: dir }
+    }
+
+    function _ikScreenPoint() {
+        if (!editor || !editor.bonePreviewActive || !editor.ikTargetActive)
+            return null
+        return overlayView.mapFrom3DScene(editor.ikTargetWorld)
+    }
+
+    function _nearIKHandle(sx, sy) {
+        var point = _ikScreenPoint()
+        if (!point)
+            return false
+        var dx = point.x - sx
+        var dy = point.y - sy
+        return dx * dx + dy * dy <= 22 * 22
     }
 
     function _rayPlanePoint(ray, point, normal) {
@@ -873,6 +890,28 @@ Item {
         }
     }
 
+    Rectangle {
+        visible: editor ? editor.bonePreviewActive : false
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 58
+        height: 28
+        width: previewLabel.implicitWidth + 24
+        radius: 7
+        color: Ui.alpha(Ui.accent, 0.16)
+        border.width: 1
+        border.color: Ui.alpha(Ui.accent, 0.48)
+        z: 30
+        Text {
+            id: previewLabel
+            anchors.centerIn: parent
+            text: qsTr("骨骼预览 · 旋转受约束 · 拖动青色 IK 点 · 退出恢复原姿态")
+            color: Ui.accentBright
+            font.family: Ui.fontFamily
+            font.pixelSize: 10
+        }
+    }
+
     // Soft vignette. The empty centre keeps materials clean and readable.
     Canvas {
         anchors.fill: parent
@@ -961,6 +1000,9 @@ Item {
                 return Qt.SizeVerCursor
             if (dragMode === "marquee")
                 return Qt.CrossCursor
+            if (editor && editor.bonePreviewActive
+                    && _nearIKHandle(mouse.x, mouse.y))
+                return Qt.SizeAllCursor
             if (editor && (editor.loopCutActive || editor.activeTopologyTool !== ""))
                 return Qt.CrossCursor
             if (gizmo.hoverAxis === "screen")
@@ -984,6 +1026,24 @@ Item {
             marqueeEndX = mouse.x
             marqueeEndY = mouse.y
             var alt = (mouse.modifiers & Qt.AltModifier) !== 0
+            if (editor && editor.bonePreviewActive && editor.ikTargetActive
+                    && !alt && mouse.button === Qt.LeftButton
+                    && _nearIKHandle(mouse.x, mouse.y)) {
+                if (editor.beginIKDrag()) {
+                    ikPlanePoint = [editor.ikTargetWorld.x,
+                                    editor.ikTargetWorld.y,
+                                    editor.ikTargetWorld.z]
+                    var startRay = _viewRay(mouse.x, mouse.y)
+                    ikPlaneNormal = startRay
+                                     ? M.normalize([-startRay.dir[0],
+                                                    -startRay.dir[1],
+                                                    -startRay.dir[2]])
+                                     : [0, 0, 1]
+                    dragMode = "ik"
+                    gizmo.hoverAxis = ""
+                    return
+                }
+            }
             if (editor && editor.loopCutActive && !alt
                     && mouse.button === Qt.RightButton) {
                 editor.endLoopCut()
@@ -1096,6 +1156,11 @@ Item {
                 editor.panCamera(dx, dy, height)
             } else if (dragMode === "dolly") {
                 editor.dollyCamera(dy)
+            } else if (dragMode === "ik") {
+                var ray = _viewRay(mouse.x, mouse.y)
+                var point = _rayPlanePoint(ray, ikPlanePoint, ikPlaneNormal)
+                if (point)
+                    editor.moveIKTarget(point)
             } else if (dragMode === "gizmo") {
                 gizmo.dragTo(mouse.x, mouse.y)
             } else if (dragMode === "click") {
@@ -1133,6 +1198,10 @@ Item {
                 editor.endExtrudeDrag(true)
                 dragMode = ""
             } else if (dragMode === "extrudePending") {
+                dragMode = ""
+            } else if (dragMode === "ik") {
+                if (editor)
+                    editor.endIKDrag()
                 dragMode = ""
             } else if (dragMode === "gizmo") {
                 gizmo.endDrag()

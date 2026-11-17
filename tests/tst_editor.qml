@@ -619,5 +619,81 @@ Item {
             }
         }
 
+
+        function test_uvEditingUndoAndSkinGuard() {
+            editor.newScene()
+            editor.addPrimitive("box", {}, [0, 0, 0])
+            var id = editor.objects[0].id
+            verify(editor.ensureObjectFaceUVs(id))
+            var faceUVs = editor.objects[0].mesh.faceUVs.map(function(face) {
+                return face.map(function(uv) { return [uv[0], uv[1]] })
+            })
+            faceUVs[0][0] = [0.1, 0.2]
+            verify(editor.setObjectFaceUVs(id, faceUVs, false))
+            fuzzyCompare(editor.objects[0].mesh.faceUVs[0][0][0], 0.1, 0.0001)
+            verify(editor.objects[0].mesh.uvs.length > 0)
+            editor.undo()
+            verify(Math.abs(editor.objects[0].mesh.faceUVs[0][0][0] - 0.1) > 0.001)
+
+            editor.loadDemo()
+            verify(!editor.ensureObjectFaceUVs("obj-2"))
+        }
+
+
+        function quatDeltaAngle(a, b) {
+            var dotv = Math.abs(a[0] * b[0] + a[1] * b[1]
+                               + a[2] * b[2] + a[3] * b[3])
+            return 2 * Math.acos(Math.max(-1, Math.min(1, dotv))) * 180 / Math.PI
+        }
+
+        function test_bonePreviewConstraintAndRestore() {
+            editor.newScene()
+            editor.addBone({ head: [0, 0, 0], length: 1, limit: 45 })
+            var id = editor.activeBoneId
+            var rest = editor.boneById[id].quat.slice()
+            var dirtyBefore = editor.dirty
+            verify(editor.enterBonePreview())
+            verify(editor.bonePreviewActive)
+            editor.rotateSelection([1, 0, 0], 120)
+            verify(quatDeltaAngle(editor.boneById[id].quat, rest) <= 45.1)
+            verify(editor.exitBonePreview())
+            verify(!editor.bonePreviewActive)
+            compare(editor.boneById[id].quat, rest)
+            compare(editor.dirty, dirtyBefore)
+        }
+
+        function test_bonePreviewIKAndRestore() {
+            editor.newScene()
+            editor.addBone({ head: [0, 0, 0], length: 1, limit: 120 })
+            var rootId = editor.activeBoneId
+            editor.addBone({ parentId: rootId, head: [0, 1, 0], length: 1, limit: 120 })
+            var childId = editor.activeBoneId
+            var restRoot = editor.boneById[rootId].quat.slice()
+            var restChild = editor.boneById[childId].quat.slice()
+            verify(editor.enterBonePreview())
+            editor.moveIKTarget([0.7, 1.4, 0])
+            var bone = editor.boneById[childId]
+            var end = M.add(bone.head, M.quatRotate(bone.quat, [0, bone.length, 0]))
+            verify(M.length(M.sub(end, [0.7, 1.4, 0])) < 0.18)
+            verify(editor.exitBonePreview())
+            compare(editor.boneById[rootId].quat, restRoot)
+            compare(editor.boneById[childId].quat, restChild)
+        }
+
+
+        function test_bonePreviewDoesNotEnterHistoryOrSavePose() {
+            editor.loadDemo()
+            editor.selectBone("bone-1")
+            var rest = editor.boneById["bone-1"].quat.slice()
+            var undoCount = editor.undoStack.length
+            verify(editor.enterBonePreview())
+            editor.rotateSelection([0, 0, 1], 20)
+            compare(editor.undoStack.length, undoCount)
+            var data = JSON.parse(editor.serializeScene())
+            compare(data.bones[0].quat, rest)
+            verify(editor.exitBonePreview())
+            compare(editor.boneById["bone-1"].quat, rest)
+        }
+
     }
 }

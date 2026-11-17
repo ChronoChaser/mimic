@@ -156,5 +156,19 @@ Item {
             fuzzyCompare(textured[6], 0, 0.0001)
         }
 
+
+        function test_boxAndEditableUVs() {
+            var mesh = Mesh.create("box", { width: 1, height: 1, depth: 1 })
+            var faceUVs = Mesh.boxFaceUVs(mesh)
+            compare(faceUVs.length, mesh.faces.length)
+            verify(mesh.faceUVs.length === 0)
+            verify(Mesh.setFaceUVs(mesh, faceUVs))
+            compare(mesh.faceUVs.length, mesh.faces.length)
+            compare(mesh.uvs.length, mesh.vertexCount * 2)
+            var original = mesh.faceUVs[0][0][0]
+            verify(Mesh.flipFaceUVs(mesh, "u"))
+            fuzzyCompare(mesh.faceUVs[0][0][0], 1 - original, 0.0001)
+        }
+
     }
 }

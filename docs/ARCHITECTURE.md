@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.9` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.10` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -195,6 +195,8 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 材质条目使用 `texture`（图像 URL）。`FileIo.imageInfo()` 通过 `QImageReader` 验证 BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等格式；`MaterialPage` 的文件对话框只展示这些过滤项，并在接受前调用 `imageInfo`。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。有 `mesh.uvs` 时直接使用导入 UV；否则按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒。蒙皮变形时 UV 仍取绑定姿态，避免贴图游动。没有贴图时 `baseColorMap=null`。
 
+**实时 UV 编辑器**：`UVDialog.qml` 以 0–1 的 UV 平面显示棋盘格/当前基础色贴图、UV 面轮廓和逐角 UV 点。拖动一个角点会移动所有 UV 坐标重合的角点，保留 UV 岛的接缝；拖动期间只建立一个撤销事务，`Editor.setObjectFaceUVs(id, faceUVs, true)` 更新 `mesh.faceUVs` 并调用 `Mesh.setFaceUVs()` 重建渲染 UV，`MeshNode` 随即刷新视口贴图。`resetObjectBoxUVs`、`flipObjectUVs` 提供盒式重置和 U/V 翻转。重建会改变渲染顶点接缝，因此已蒙皮/锁定对象禁止编辑 UV；编辑器只处理 UV0。
+
 ## 4.2.4 文件交换
 
 `qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX；二进制 FBX 由 `src/fbxbinary.cpp` 读取，`FileIo.readBinaryFbx()` 交给 QML。OBJ 解析 `v/vt/vn`、`o/g`、`usemtl`、`mtllib` 和负索引；MTL 解析 `Kd/Ns/d/Tr/map_Kd`。FBX 导入解析 `LayerElementUV`、`LayerElementMaterial`、`Material`、`Texture`/`Video` 与连接，按材质分组后用 `Mesh.fromFaces(positions, faces, faceUVs)` 构造网格。`Main.importMeshFile()` 读取 OBJ 的 MTL 文本，并在模型目录下查找贴图；FBX 的纹理路径同样按模型目录解析，只有 `QImageReader` 验证成功才写入材质。ASCII 与二进制都支持 FBX 6.x/7.x 常见结构；二进制解析器支持 32/64 位节点头、zlib 压缩数组、独立 Geometry + Model 连接和旧式 Model 内嵌几何，字符串会清理 NUL/非法 UTF-8，尾部填充/损坏数据不会破坏已解析节点。导出仍为 OBJ/ASCII FBX，烘焙对象变换，暂不写 UV/材质；骨骼/蒙皮不参与交换。
@@ -247,12 +249,15 @@ p' = head_now + (q_now * q_bind⁻¹) * (p - head_bind)
   parentId: "",
   head: [0, 1.12, -0.77], // 世界坐标
   quat: [w,x,y,z],        // 绝对世界旋转
-  length: 0.7
+  length: 0.7,
+  limit: 75                 // 预览约束：相对静止姿态的最大旋转角，度
 }
 ```
 
 - 关节没有单独的「尾端」；子关节用 `parent.head → head` 画线。根关节用 `quat * +Y * length` 画一条短线。
-- 移动或旋转关节会递归影响所有子关节。
+- 移动或旋转关节会递归影响所有子关节。`limit` 随场景保存，旧场景缺省为 75°。
+
+**骨骼预览 / 测试**：`Editor.enterBonePreview()` 保存每根骨骼的 head/quat，并保存相对于父骨骼的局部静止四元数；临时修改不进入撤销栈，也不标记 dirty。旋转通过 `_clampPreviewBone()` 限制相对静止姿态的旋转角；`translateSelection` 在预览中拒绝移动关节。青色 IK 控制点位于活动骨骼末端，由 `Viewport` 投影后用相机平面投射鼠标位置；`moveIKTarget()` 用 CCD 迭代链上的关节（优先末端）逼近目标，每次调整后都应用同一约束。`SkeletonOverlay` 绘制 IK 球，`TransformGizmo` 在预览中跳过 `beginUserEdit/endUserEdit`。`exitBonePreview()` 逐根恢复快照，因此蒙皮回到进入前状态；预览期间撤销/重做被禁止，`serializeScene()` 在预览中写入进入前的骨骼姿态。
 - 关节的 `head` 是绝对坐标；旋转不是相对于父关节的局部角。这是为了在不维护逆绑定矩阵的前提下，让蒙皮保持简单且可验证。
 - 删除关节会一并删除其子树；所有引用被删关节的蒙皮会解除绑定并提示。
 
@@ -300,7 +305,7 @@ Viewport.qml
 1. 把轴端点/圆环采样点用 `View3D.mapFrom3DScene()` 投到屏幕；
 2. 用点到线段/折线距离做命中检测；
 3. 拖拽时按屏幕方向累计世界位移/角度/缩放；
-4. 拖拽开始时调用 `editor.beginUserEdit(label)`，结束时 `endUserEdit()`，因此一次手势只有一个撤销节点。
+4. 拖拽开始时调用 `editor.beginUserEdit(label)`，结束时 `endUserEdit()`，因此一次手势只有一个撤销节点。骨骼预览期间跳过这两个调用，避免把临时姿态写进历史或弄脏文档。
 
 Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中心的立方体用于屏幕平面平移（移动工具）或等比缩放（缩放工具）。
 
@@ -328,7 +333,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 ## 7. 撤销与文档
 
 - `Editor` 使用**快照式撤销**，栈上限 60。
-- 一个快照包括对象（含网格、蒙皮）、材质库、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；对象只保存 `materialId`，恢复时从克隆后的库重新绑定引用。快照不包含相机/渲染设置、`activeTopologyTool`、`loopCutActive`、`extrudeDragActive` 或悬停状态。撤销会退出当前拓扑工具。
+- 一个快照包括对象（含网格、蒙皮）、材质库、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；对象只保存 `materialId`，恢复时从克隆后的库重新绑定引用。若在骨骼预览中因其他文档操作产生快照，骨骼使用预览前的原始 head/quat。快照不包含相机/渲染设置、`activeTopologyTool`、`loopCutActive`、`extrudeDragActive` 或悬停状态。撤销会退出当前拓扑工具；预览期间撤销/重做直接拒绝。
 - 连续操作：`beginUserEdit(label)` 拍快照；连续修改通过 `performEdit` 自动检测已有事务，不再重复入栈；`endUserEdit()` 落事务并标记 dirty。
 - 单次操作：`performEdit(label, op)` 自动开始/结束事务。
 - `restoreSnapshot` 重建对象/骨骼 map、ListModel，并通过 `sceneReloaded` 让 `MeshLayer` 重建所有节点。
@@ -409,6 +414,8 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 - 新组件选择叠加：遵循 `TopologyOverlay.qml` 的模式，在透明叠加视图中用世界坐标绘制，并在 `selectionChanged` / `dataRevisionChanged` 时重建数据。
 - 新 Gizmo 工具：`TransformGizmo.qml` 的 `hitTest/dragTo`。
 - 新材质参数：`materials.js` + `Editor.setMaterial()` + `MeshNode.syncAppearance()` + MaterialPage + MCP schema。
+- UV 相关操作：优先扩展 `Mesh.boxFaceUVs/setFaceUVs/flipFaceUVs` 与 `Editor.setObjectFaceUVs`，再由 `UVDialog` 或 MCP 调用；不要直接改 `mesh.uvs`，它由 `faceUVs` 重建。
+- 骨骼预览/IK：姿态修改应走 `_rotateBoneSubtree`/`moveIKTarget` 并调用 `_clampPreviewBone`；退出必须从 `previewBoneState` 恢复。
 - 新 MCP 工具：`mcptools.js` 的 `definitions()`/`call()` + `docs/MCP.md` + smoke test。
 - 新面板：`qml/panels/`；**不要**把场景状态复制到面板本地，应该直接操作 `Editor` API。
 

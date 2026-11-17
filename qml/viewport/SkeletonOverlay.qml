@@ -72,6 +72,14 @@ Node {
         alphaMode: PrincipledMaterial.Blend
     }
 
+    PrincipledMaterial {
+        id: ikMaterial
+        baseColor: "#59C3E6"
+        lighting: PrincipledMaterial.NoLighting
+        opacity: 1
+        alphaMode: PrincipledMaterial.Blend
+    }
+
     Model {
         geometry: lineGeometry
         materials: lineMaterial
@@ -100,6 +108,19 @@ Node {
                 depthBias: -2.0
             }
         }
+    }
+
+    Model {
+        visible: root.editor ? (root.editor.bonePreviewActive
+                                && root.editor.ikTargetActive) : false
+        position: root.editor ? root.editor.ikTargetWorld : Qt.vector3d(0, 0, 0)
+        source: "#Sphere"
+        scale: Qt.vector3d(0.00075, 0.00075, 0.00075)
+        materials: [ikMaterial]
+        pickable: false
+        castsShadows: false
+        receivesShadows: false
+        depthBias: -3.0
     }
 
     Connections {

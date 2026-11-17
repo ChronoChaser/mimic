@@ -116,6 +116,18 @@ Item {
                 ctx.restore()
             }
 
+            function arcArrow(cx, cy, radius, start, end, counterClockwise) {
+                ctx.beginPath()
+                ctx.arc(cx, cy, radius, start, end, counterClockwise)
+                ctx.stroke()
+                // The arrowhead always follows the arc's direction of travel.
+                var tx = counterClockwise ? Math.sin(end) : -Math.sin(end)
+                var ty = counterClockwise ? -Math.cos(end) : Math.cos(end)
+                arrow(cx + radius * Math.cos(end),
+                      cy + radius * Math.sin(end),
+                      Math.atan2(ty, tx))
+            }
+
             switch (icon.name) {
             case "select":
                 ctx.beginPath()
@@ -139,10 +151,7 @@ Item {
                 dot(12, 12, 1.2)
                 break
             case "rotate":
-                ctx.beginPath()
-                ctx.arc(12, 12, 7, -Math.PI * 0.72, Math.PI * 0.55)
-                ctx.stroke()
-                arrow(17.16, 6.66, -0.18)
+                arcArrow(12, 12, 6.8, -Math.PI * 0.15, Math.PI * 1.55, false)
                 dot(12, 12, 1.15)
                 break
             case "scale":
@@ -329,16 +338,14 @@ Item {
                 dot(12, 15.3, 1.2)
                 break
             case "undo":
-                ctx.beginPath()
-                ctx.arc(12, 12.5, 7.2, Math.PI * 0.15, Math.PI * 1.32)
-                ctx.stroke()
-                path([4.6, 8.4, 5.1, 14.2, 10.6, 11.9])
+                arcArrow(12, 12.5, 7.0, Math.PI * 0.85, -Math.PI * 0.55, true)
                 break
             case "redo":
-                ctx.beginPath()
-                ctx.arc(12, 12.5, 7.2, Math.PI - Math.PI * 0.15, -Math.PI * 0.32, true)
-                ctx.stroke()
-                path([19.4, 8.4, 18.9, 14.2, 13.4, 11.9])
+                ctx.save()
+                ctx.translate(24, 0)
+                ctx.scale(-1, 1)
+                arcArrow(12, 12.5, 7.0, Math.PI * 0.85, -Math.PI * 0.55, true)
+                ctx.restore()
                 break
             case "save":
                 ctx.beginPath()

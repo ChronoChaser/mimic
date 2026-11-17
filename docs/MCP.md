@@ -92,7 +92,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `extrude_faces` | 写 | `objectId`, `faceIndices[]`, `distance?` |
 | `extrude_edges` | 写 | `objectId`, `edges[]`, `distance?` |
 | `create_face` | 写 | `objectId`, `vertexIndices[]`（3–4 个焊接顶点） |
-| `create_bone` | 写 | `name?`, `parentId?`, `head?`, `length?` |
+| `create_bone` | 写 | `name?`, `parentId?`, `head?`, `length?`, `limit?`（预览约束角，默认 75°） |
 | `set_bone_transform` | 写 | `boneId`, `head?`, `rotation?`（绝对世界 XYZ 度） |
 | `delete_bone` | 写 / 破坏性 | `boneId`（连带删除子树） |
 | `bind_skin` | 写 | `objectIds?` |
@@ -143,7 +143,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
     "metalness": 0, "opacity": 1, "texture": "", "usage": 1
   }],
   "bones": [{ "id": "bone-1", "name": "箱盖铰链", "parentId": "",
-              "head": [0, 1.12, -0.77], "rotation": [-32, 0, 0] }],
+              "head": [0, 1.12, -0.77], "rotation": [-32, 0, 0], "limit": 75 }],
   "selection": { "objects": ["obj-1"], "activeObjectId": "obj-1",
                  "activeBoneId": "", "mode": "object", "vertices": [] },
   "camera": { "target": [0, 1.05, 0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
