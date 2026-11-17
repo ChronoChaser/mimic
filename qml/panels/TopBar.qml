@@ -209,7 +209,7 @@ Item {
             { separator: true },
             { id: "importMesh", label: qsTr("导入 OBJ / FBX…"), icon: "file" },
             { id: "exportObj", label: qsTr("导出 OBJ…"), icon: "save" },
-            { id: "exportFbx", label: qsTr("导出 FBX…"), icon: "save" },
+            { id: "exportFbx", label: qsTr("导出 FBX (ASCII)…"), icon: "save" },
             { separator: true },
             { id: "save", label: qsTr("保存"), icon: "save", shortcut: "Ctrl+S" },
             { id: "saveAs", label: qsTr("另存为…"), shortcut: "Ctrl+Shift+S" },

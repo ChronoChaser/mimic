@@ -54,6 +54,22 @@ Item {
             compare(parts[0].mesh.uniquePositions.length / 3, 8)
         }
 
+        function test_binaryPartsConversion() {
+            var result = {
+                valid: true,
+                parts: [{
+                    name: "Binary Quad",
+                    positions: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
+                    indices: [0, 1, 2, -4]
+                }]
+            }
+            var parts = Formats.partsFromBinaryFbx(result)
+            compare(parts.length, 1)
+            compare(parts[0].name, "Binary Quad")
+            compare(parts[0].mesh.faces.length, 1)
+            compare(parts[0].mesh.uniquePositions.length / 3, 4)
+        }
+
         function test_binaryFbxRejected() {
             var threw = false
             try {

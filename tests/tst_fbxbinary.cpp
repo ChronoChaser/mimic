@@ -1,0 +1,72 @@
+#include "fbxbinary.h"
+#include "fileio.h"
+
+#include <QFileInfo>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QtTest>
+
+class BinaryFbxTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void parse32BitVersion6100()
+    {
+        checkFixture(QStringLiteral("maya_blend_shape_cube_6100_binary.fbx"), 6100);
+    }
+
+    void parse64BitVersion7500()
+    {
+        checkFixture(QStringLiteral("synthetic_unsafe_cube_7500_binary.fbx"), 7500);
+    }
+
+    void fileIoBridge()
+    {
+        const QString path = QStringLiteral(MIMIC_TEST_DATA_DIR
+                                            "/synthetic_unsafe_cube_7500_binary.fbx");
+        FileIo io;
+        const QVariantMap result = io.readBinaryFbx(QUrl::fromLocalFile(path));
+        QVERIFY(result.value(QStringLiteral("binary")).toBool());
+        QVERIFY(result.value(QStringLiteral("valid")).toBool());
+        QCOMPARE(result.value(QStringLiteral("parts")).toList().size(), 1);
+        QCOMPARE(io.lastError(), QString());
+    }
+
+private:
+    void checkFixture(const QString &name, int expectedVersion)
+    {
+        const QString path = QStringLiteral(MIMIC_TEST_DATA_DIR "/") + name;
+        QVERIFY2(QFileInfo::exists(path), qPrintable(path));
+        const QVariantMap result = FbxBinary::readFile(path);
+        QVERIFY2(result.value(QStringLiteral("binary")).toBool(), qPrintable(path));
+        QVERIFY2(result.value(QStringLiteral("valid")).toBool(),
+                 qPrintable(result.value(QStringLiteral("error")).toString()));
+        QCOMPARE(result.value(QStringLiteral("version")).toInt(), expectedVersion);
+
+        const QVariantList parts = result.value(QStringLiteral("parts")).toList();
+        QCOMPARE(parts.size(), 1);
+        const QVariantMap part = parts.first().toMap();
+        QVERIFY(!part.value(QStringLiteral("name")).toString().isEmpty());
+        const QVariantList positions = part.value(QStringLiteral("positions")).toList();
+        const QVariantList indices = part.value(QStringLiteral("indices")).toList();
+        QCOMPARE(positions.size(), 24); // eight vertices
+        QCOMPARE(indices.size(), 24);   // six quads
+
+        int polygons = 0;
+        int current = 0;
+        for (const QVariant &value : indices) {
+            const int index = value.toInt();
+            if (index < 0) {
+                ++polygons;
+                current = 0;
+            } else {
+                ++current;
+            }
+        }
+        QCOMPARE(polygons, 6);
+    }
+};
+
+QTEST_MAIN(BinaryFbxTest)
+#include "tst_fbxbinary.moc"

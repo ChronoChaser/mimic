@@ -230,6 +230,44 @@ function parseFBX(text, fallbackName) {
     return parts
 }
 
+// Convert the C++ binary FBX reader's geometry payload into editor meshes.
+// The reader returns FBX polygon indices (last index of a polygon is negative).
+function partsFromBinaryFbx(result) {
+    if (!result || result.valid !== true || !result.parts || result.parts.length === 0)
+        throw new Error(result && result.error ? result.error : "二进制 FBX 中没有网格")
+    var parts = []
+    for (var p = 0; p < result.parts.length; ++p) {
+        var source = result.parts[p]
+        var positions = source.positions || []
+        var indices = source.indices || []
+        if (positions.length < 3 || positions.length % 3 !== 0 || indices.length < 3)
+            continue
+        var faces = []
+        var face = []
+        for (var i = 0; i < indices.length; ++i) {
+            var index = Math.round(Number(indices[i]))
+            if (index < 0) {
+                face.push(-index - 1)
+                if (face.length >= 3)
+                    faces.push(face)
+                face = []
+            } else {
+                face.push(index)
+            }
+        }
+        if (face.length >= 3)
+            faces.push(face)
+        var mesh = Mesh.fromFaces(positions, faces)
+        if (!mesh)
+            continue
+        parts.push({ name: source.name || ("FBX " + (parts.length + 1)),
+                     mesh: mesh, materialName: "" })
+    }
+    if (parts.length === 0)
+        throw new Error("二进制 FBX 中没有可导入的网格")
+    return parts
+}
+
 function stringifyFBX(objects, sceneName) {
     var body = []
     var connections = []

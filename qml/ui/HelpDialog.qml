@@ -121,7 +121,7 @@ Popup {
                           rows: [
                               { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
                               { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") },
-                              { key: "文件菜单", label: qsTr("导入 OBJ/FBX；导出 OBJ/FBX") },
+                              { key: "文件菜单", label: qsTr("导入 OBJ/ASCII 或二进制 FBX；导出 OBJ/ASCII FBX") },
                               { key: "材质 → 图像贴图", label: qsTr("BMP / JPG / PNG / PSD / TGA / TIFF / WebP") }
                           ] }
                     ]

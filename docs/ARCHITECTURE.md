@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.7` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.8` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -171,7 +171,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ## 4.2.4 文件交换
 
-`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX。OBJ 解析 `v/f`、`o/g`、`usemtl` 和负索引，按组构造 `Mesh.fromFaces()`；导出时把对象世界变换烘焙进顶点。FBX 支持 ASCII 7.4 的 `Geometry` / `Vertices` / `PolygonVertexIndex` 子集，导出同样烘焙变换；二进制 FBX 会给出明确错误，要求转换为 ASCII。`Editor.importMeshParts()` 用一次 `performEdit` 创建 `kind:"imported"` 对象；`Editor.exportMeshText(format)` 优先导出选中对象，否则导出全部可见对象。OBJ/FBX 当前不交换材质、骨骼或蒙皮。
+`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX；二进制 FBX 由 `src/fbxbinary.cpp` 读取，`FileIo.readBinaryFbx()` 交给 QML。OBJ 解析 `v/f`、`o/g`、`usemtl` 和负索引，按组构造 `Mesh.fromFaces()`；导出时把对象世界变换烘焙进顶点。ASCII FBX 支持 7.4 的 `Geometry` / `Vertices` / `PolygonVertexIndex` 子集。二进制解析器支持 FBX 6.x/7.x、32/64 位节点头、zlib 压缩数组、独立 Geometry + Model 连接，以及 FBX 6.x 直接嵌在 Model 下的旧式几何；字符串会清理 NUL/非法 UTF-8，尾部填充/损坏数据不会破坏已解析节点。二进制解析结果经 `FileFormats.partsFromBinaryFbx()` 转为 `Mesh.fromFaces()`。`Editor.importMeshParts()` 用一次 `performEdit` 创建 `kind:"imported"` 对象；`Editor.exportMeshText(format)` 优先导出选中对象，否则导出全部可见对象；FBX 导出仍为 ASCII。OBJ/FBX 当前不交换材质、骨骼或蒙皮。
 
 ## 4.2.5 材质面板刷新
 
@@ -344,11 +344,12 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | 类 | 行数量级 | 职责 | 明确不做 |
 | --- | --- | --- | --- |
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
-| `FileIo` | ~120 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测 | 不解析场景 JSON/OBJ/FBX |
+| `FbxBinary` | ~580 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model 读取 | 不导出二进制 FBX，不解析动画/材质 |
+| `FileIo` | ~120 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、二进制 FBX 桥接 | 不解析场景 JSON/OBJ/ASCII FBX |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 
-总计约 820 行（含头文件）。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
+总计约 1400 行（含头文件），其中二进制 FBX 解析器约 580 行。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
 
 ## 10. I18N
 

@@ -38,7 +38,8 @@
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
 | `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
-| `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出 | 不依赖外部 SDK；导出烘焙对象变换；二进制 FBX 明确拒绝 |
+| `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；二进制由 C++ 读取 |
+| `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点） | 只读几何；不导出二进制、不解析材质/动画 |
 | `qml/viewport/TopologyOverlay.qml` | 选中/悬停边面、生成面与环切预览 | 世界坐标；悬停为蓝色、选中为金色；监听 tool/hover/selection/dataRevision |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
@@ -181,7 +182,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 27. **边环切割不是平面切**。`loopCutEdgeLoop()` 只沿种子边两侧的四边面对边遍历，所有 rung 边按传播的同一比例切；非四边面环直接返回 null。不要退回用 `sliceByPlane` 实现环切工具。
 28. **自由多切割依赖屏幕投影**。`Mesh.freeformCut()` 需要 `projectLocal(local)->{x,y}`；每个被切面必须恰有两个边界交点；端点会自动延长 24 px。修改投影或相机时保持 MouseArea、overlayView 坐标空间一致。
 29. **贴图变更必须同时刷新几何和外观**。`MeshNode.handleChange("material")` 需要 `syncGeometry()` 才能切换到带 UV 的 `MeshGeometry.setTexturedTriangleData()`；否则 `baseColorMap` 会贴在无 UV 的旧几何上。UV 使用绑定姿态顶点，避免蒙皮时游动。
-30. **FBX 目前是 ASCII 7.4 几何子集**。导入/导出都烘焙对象变换，不携带材质/骨骼/蒙皮；二进制 FBX 必须提示转换，不能静默失败。`FileIo` 只负责文本/图像探测，不要把 OBJ/FBX 解析塞进 C++。
+30. **FBX 二进制导入由 C++ 负责**。`src/fbxbinary.cpp` 解析 FBX 6.x/7.x 的 32/64 位节点头、zlib 数组、独立 Geometry/Model 以及旧式 Model 内嵌几何；导出仍是 ASCII 7.4。解析要容忍尾部填充/损坏字符串，但不能把二进制错误静默当作空模型；`FileIo.readBinaryFbx()` 只桥接。
 31. **骨骼 Gizmo 拖动必须走 `_afterBoneTransform()`**。只修改 `bone.head/quat` 而不重建 `boneVisuals`/发出 `skeletonChanged` 会导致骨架和蒙皮延迟；属性页的 `setBoneHead/Rotation` 仍走 `_afterBoneMutation()` 完整路径。
 32. **缩放 Gizmo 的可视手柄与命中轴是分开的**。视觉用立方体，`hitTest` 仍沿轴线检测；改视觉时不要改变 `axis` 名称或拖动数学。
 33. **工具可先于对象启用**。工具分支在视口里必须检查 `activeObjectData`；没有对象时让点击穿透到普通对象选择，`_setActiveObject` 要保留 `activeTopologyTool`。工具激活时 `transformTool` 设为 `select`，W/E/R 会退出工具。
@@ -201,7 +202,8 @@ ctest --test-dir build --output-on-failure
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/孤立顶点等 8 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（预设/嵌套字段/贴图 URL 3 个测试函数）。
-- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ/FBX 往返、二进制 FBX 拒绝 4 个测试函数）。
+- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ/FBX ASCII 往返、二进制几何转换 5 个测试函数）。
+- `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/FileIo 桥接 3 个测试函数）。
 - `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
 
@@ -226,7 +228,7 @@ ctest --test-dir build --output-on-failure
 17. 骨骼模式：拖动关节时骨架线、关节球、蒙皮与数值即时刷新；绑定/解绑。
 18. 新建/关闭的未保存提示。
 19. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v2 拓扑/孤立顶点/贴图保存加载。
-20. 导入/导出 OBJ 与 ASCII FBX，导入后网格可继续编辑；二进制 FBX 给出明确提示。
+20. 导入/导出 OBJ 与 ASCII FBX；导入 FBX 6.x/7.x 二进制与 ASCII 文件，导入后网格可继续编辑。
 21. MCP smoke（25 个工具，含 loop_cut offset）。
 
 ## 8. 代码风格

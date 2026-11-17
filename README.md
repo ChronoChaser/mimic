@@ -6,7 +6,7 @@ Mimic 使用 **Qt 6 + QML + Quick3D** 构建。编辑器逻辑、场景数据、
 
 ![Mimic 欢迎页](docs/images/welcome.png)
 
-## 当前版本（v0.7.0）可以做什么
+## 当前版本（v0.8.0）可以做什么
 
 - **空白启动 + 欢迎页**：启动时是一个干净的空白场景和欢迎界面；「宝箱怪 · 示例」作为示例项目一键加载，不会默认改动画布。关闭欢迎层后视口不再显示中央空场景提示。
 - **多对象 Mesh 场景**：场景大纲、多选、复制、删除、可见性/锁定、对象变换。
@@ -15,7 +15,7 @@ Mimic 使用 **Qt 6 + QML + Quick3D** 构建。编辑器逻辑、场景数据、
 - **顶部拓扑工具栏**：添加顶点、挤出、环切、生成面、多切割是独立工具；合并顶点、删除是对当前选择执行的拓扑操作。工具可在未选中对象时先启用，并与移动/旋转/缩放互斥；指向支持的顶点/边/面会自动高亮。
 - **边环循环切割**：环切会沿所选边的两侧面及其对边形成四边面环，所有受影响边按同一比例切分；非四边面环不生成预览。仍支持悬停即时预览与连续切。
 - **自由多切割（Multi-Cut）**：按住鼠标在屏幕空间画一条曲线，以该曲线沿视角扫出的曲面切割模型；前后表面相交的边都会生成新顶点和面。
-- **OBJ / FBX 交换**：支持导入/导出 Wavefront OBJ 和 Autodesk ASCII FBX（7.4）；导出会烘焙对象变换，导入保留网格分组。
+- **OBJ / FBX 交换**：支持导入/导出 Wavefront OBJ；FBX 可直接导入 Autodesk 二进制 FBX（6.x/7.x，含 zlib 压缩数组、64 位节点头）和 ASCII FBX 7.4，导出为 ASCII FBX。导出会烘焙对象变换，导入保留网格分组。
 - **2D 图像贴图**：材质面板可加载 BMP、JPG、PNG、PSD、TGA、TIFF、WebP 等 Qt 支持的图像作为基础色贴图；自动生成盒式 UV。
 - **边环循环切割**：选择「环切」工具后，鼠标靠近任意边即预览由两侧四边面构成的面环；所有受影响边按同一比例切分。点击执行当前面环并继续跟随，Esc/Enter 结束。非四边面环或无效位置不显示预览，点击也不会生效。
 - **生成面**：选择「生成面」工具后点选 3–4 个顶点；第 4 个顶点自动生成面。空白处点击会按视线在对象表面或选定顶点的构造平面上创建新顶点，靠近现有顶点时优先吸附现有顶点。
@@ -58,11 +58,12 @@ Mimic 使用 **Qt 6 + QML + Quick3D** 构建。编辑器逻辑、场景数据、
 
 - CMake ≥ 3.24，C++20 编译器
 - Qt **6.12**（Quick、QuickControls2、Quick3D、HttpServer、Network、Qml、LinguistTools）
+- zlib（二进制 FBX 数组解压）
 - Ninja（推荐）
 - 测试额外需要 `qmltestrunner6` 与 Python 3.10+
 
 openSUSE Tumbleweed 上对应的开发包通常包括
-`qt6-core-devel qt6-declarative-devel qt6-quick3d-devel qt6-httpserver-devel qt6-linguist-devel`。
+`qt6-core-devel qt6-declarative-devel qt6-quick3d-devel qt6-httpserver-devel qt6-linguist-devel zlib-devel`。
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -144,7 +145,7 @@ MCP 默认监听 `127.0.0.1:6712`。关闭 MCP：
 
 **图像贴图**：在材质标签的「图像贴图」中选择 BMP、JPG、PNG、PSD、TGA、TIFF 或 WebP 文件；Qt 读取后作为基础色贴图。Mimic 按法线主轴自动生成盒式 UV，并在视口中实时显示。清除贴图或切换材质预设会恢复纯色。图像文件路径会随场景保存。
 
-**导入 / 导出**：文件菜单提供「导入 OBJ / FBX…」「导出 OBJ…」「导出 FBX…」。OBJ 支持对象/组、负索引和多边形面；FBX 使用 ASCII 7.4 几何子集。导出选中对象（没有选中则导出全部可见网格）时，对象变换会烘焙到顶点坐标中；导入网格放在世界原点并保留文件内的相对布局。二进制 FBX 会提示转换为 ASCII FBX。
+**导入 / 导出**：文件菜单提供「导入 OBJ / FBX…」「导出 OBJ…」「导出 FBX…」。OBJ 支持对象/组、负索引和多边形面。FBX 导入自动识别二进制 6.x/7.x 与 ASCII 7.4：二进制解析器在 C++ 中读取节点树、zlib 压缩数组及 Model/Geometry 连接，支持 32/64 位节点头；ASCII 仍由 JS 解析。导出为 ASCII FBX 7.4 几何子集。导出选中对象（没有选中则导出全部可见网格）时，对象变换会烘焙到顶点坐标中；导入网格放在世界原点并保留文件内的相对布局。
 
 **骨骼**：
 
@@ -186,13 +187,14 @@ ctest --test-dir build --output-on-failure
 - `mimic_mesh_qml`：基元生成、焊接拓扑、特征边、数学往返、蒙皮权重与牙齿网格。
 - `mimic_topology_qml`：quad 初始化/线框边、拆分、合并并保留相邻面、面/边挤出、边环循环切割与统一比例、自由曲线切割、生成面与自动平滑。
 - `mimic_material_qml`：材质预设、嵌套材质字段与贴图 URL 变化后，属性面板控件同步刷新。
-- `mimic_fileformats_qml`：OBJ 分组/负索引与 OBJ/FBX 往返、二进制 FBX 拒绝。
+- `mimic_fileformats_qml`：OBJ 分组/负索引、OBJ/FBX ASCII 往返、二进制 FBX 几何转换。
+- `mimic_fbx_binary`：C++ 二进制 FBX 解析，覆盖 FBX 6.1（32 位）与 7.5（64 位）夹具、压缩数组、旧式内嵌几何、损坏字符串和 FileIo 桥接。
 - `mimic_mcp_smoke`：自动以无头模式启动 Mimic，覆盖 25 个 MCP 工具、quad 拓扑、生成面、通知、Origin 安全策略与错误处理。
 
 ## 项目结构
 
 ```text
-src/                    C++ 薄桥接层（约 770 行，含头文件）
+src/                    C++ 薄桥接层（含二进制 FBX 解析器）
   main.cpp              启动、截图模式、翻译器、QML 注册
   meshgeometry.*        Quick3D 几何缓冲上传
   fileio.*              QSaveFile 文本读写
@@ -230,6 +232,6 @@ docs/                   架构、MCP、协作与路线图文档
 
 ## 已知限制
 
-当前是核心基础版本。拓扑以四边形为主并允许三角形/多边形面；尚未实现倒角/内插/桥接、复杂 n-gon 的四边化清理、权重绘制、PBR 多通道贴图、离线渲染导出、动画、正交相机、对象父子层级、自动保存、设置面板和英文翻译。OBJ/FBX 仅交换网格，不包含骨骼/蒙皮/材质；FBX 导入目前支持 ASCII 7.4 的几何块，忽略模型层级变换，二进制 FBX 需先转换。图像贴图使用自动盒式 UV，暂不支持 UDIM/UV 编辑。
+当前是核心基础版本。拓扑以四边形为主并允许三角形/多边形面；尚未实现倒角/内插/桥接、复杂 n-gon 的四边化清理、权重绘制、PBR 多通道贴图、离线渲染导出、动画、正交相机、对象父子层级、自动保存、设置面板和英文翻译。OBJ/FBX 仅交换网格，不包含骨骼/蒙皮/材质；FBX 导出为 ASCII 7.4，二进制 FBX 目前支持导入而不支持二进制写出。FBX 导入按 Model/Geometry 连接应用对象变换，但忽略复杂层级、变形器、材质和动画。图像贴图使用自动盒式 UV，暂不支持 UDIM/UV 编辑。
 
 完整清单与建议优先级见 [路线图](docs/ROADMAP.md)。

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(Mimic VERSION 0.7.0 LANGUAGES CXX)
+project(Mimic VERSION 0.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,8 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     LinguistTools
 )
 
+find_package(ZLIB REQUIRED)
+
 qt_standard_project_setup(REQUIRES 6.12)
 
 qt_add_executable(mimic
@@ -26,6 +28,8 @@ qt_add_executable(mimic
     src/meshgeometry.h
     src/fileio.cpp
     src/fileio.h
+    src/fbxbinary.cpp
+    src/fbxbinary.h
     src/mcpserver.cpp
     src/mcpserver.h
 )
@@ -39,6 +43,7 @@ target_link_libraries(mimic PRIVATE
     Qt6::Quick3D
     Qt6::HttpServer
     Qt6::Network
+    ZLIB::ZLIB
 )
 
 target_compile_definitions(mimic PRIVATE
@@ -124,6 +129,25 @@ if(BUILD_TESTING)
         )
     else()
         message(STATUS "qmltestrunner not found; QML tests will not be registered")
+    endif()
+
+    find_package(Qt6 6.12 QUIET COMPONENTS Test)
+    if(TARGET Qt6::Test)
+        add_executable(mimic_fbx_binary_test
+            tests/tst_fbxbinary.cpp
+            src/fbxbinary.cpp
+            src/fileio.cpp
+        )
+        target_include_directories(mimic_fbx_binary_test PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_link_libraries(mimic_fbx_binary_test PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test ZLIB::ZLIB)
+        target_compile_definitions(mimic_fbx_binary_test PRIVATE
+            MIMIC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+        add_test(NAME mimic_fbx_binary COMMAND mimic_fbx_binary_test)
+        set_tests_properties(mimic_fbx_binary PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+        )
     endif()
 
     find_package(Python3 COMPONENTS Interpreter QUIET)

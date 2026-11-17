@@ -1,4 +1,5 @@
 #include "fileio.h"
+#include "fbxbinary.h"
 
 #include <QFile>
 #include <QImageReader>
@@ -43,6 +44,16 @@ QVariantMap FileIo::imageInfo(const QUrl &url) const
             {QStringLiteral("height"), size.height()},
             {QStringLiteral("format"), QString::fromLatin1(reader.format())},
             {QStringLiteral("error"), QString()}};
+}
+
+QVariantMap FileIo::readBinaryFbx(const QUrl &url) const
+{
+    m_lastError.clear();
+    const QVariantMap result = FbxBinary::readFile(toLocalPath(url));
+    if (result.value(QStringLiteral("binary")).toBool()
+            && !result.value(QStringLiteral("valid")).toBool())
+        setError(result.value(QStringLiteral("error")).toString());
+    return result;
 }
 
 QString FileIo::readText(const QUrl &url) const

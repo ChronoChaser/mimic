@@ -886,12 +886,12 @@
 <context>
     <name>FileIo</name>
     <message>
-        <location filename="../src/fileio.cpp" line="+36"/>
+        <location filename="../src/fileio.cpp" line="+37"/>
         <source>无法读取图像：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+27"/>
         <source>无法打开文件：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -945,7 +945,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
+        <source>合并 / 删除：对当前选中组件立即执行</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>工具自动高亮可操作的顶点、边或面</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>对象 / 组件模式切换</source>
         <translation type="unfinished"></translation>
     </message>
@@ -975,17 +985,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7"/>
-        <source>合并 / 删除：对当前选中组件立即执行</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+1"/>
-        <source>工具自动高亮可操作的顶点、边或面</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
         <source>进入/退出边环循环切割；移动鼠标预览，点击执行</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1086,7 +1086,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>导入 OBJ/FBX；导出 OBJ/FBX</source>
+        <source>导入 OBJ/ASCII 或二进制 FBX；导出 OBJ/ASCII FBX</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1233,7 +1233,7 @@
     </message>
     <message>
         <location line="+9"/>
-        <source>导出 Autodesk FBX</source>
+        <source>导出 Autodesk FBX (ASCII)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1277,12 +1277,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+75"/>
         <source>不支持的模型格式：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>没有可导出的网格对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2037,7 +2037,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>导出 FBX…</source>
+        <source>导出 FBX (ASCII)…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

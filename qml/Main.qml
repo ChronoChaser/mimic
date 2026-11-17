@@ -121,7 +121,7 @@ ApplicationWindow {
 
     FileDialog {
         id: exportFbxDialog
-        title: qsTr("导出 Autodesk FBX")
+        title: qsTr("导出 Autodesk FBX (ASCII)")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "fbx"
         nameFilters: [qsTr("Autodesk FBX (*.fbx)"), qsTr("所有文件 (*)")]
@@ -530,20 +530,31 @@ ApplicationWindow {
 
     function importMeshFile(url) {
         var path = fileIo.toLocalPath(url)
-        var text = fileIo.readText(url)
-        if (fileIo.lastError !== "") {
-            editor.notify(fileIo.lastError, "error")
-            return
-        }
         var extension = path.toLowerCase().substring(path.lastIndexOf(".") + 1)
         var parts = null
         try {
-            if (extension === "obj")
+            if (extension === "obj") {
+                var text = fileIo.readText(url)
+                if (fileIo.lastError !== "")
+                    throw new Error(fileIo.lastError)
                 parts = FileFormats.parseOBJ(text, editor.sceneNameForPath(path))
-            else if (extension === "fbx")
-                parts = FileFormats.parseFBX(text, editor.sceneNameForPath(path))
-            else
+            } else if (extension === "fbx") {
+                // Binary FBX uses the C++ zlib-backed reader; ASCII files are
+                // parsed by fileformats.js after the binary probe declines.
+                var binary = fileIo.readBinaryFbx(url)
+                if (binary.binary === true) {
+                    if (!binary.valid)
+                        throw new Error(binary.error || "无法解析二进制 FBX")
+                    parts = FileFormats.partsFromBinaryFbx(binary)
+                } else {
+                    var ascii = fileIo.readText(url)
+                    if (fileIo.lastError !== "")
+                        throw new Error(fileIo.lastError)
+                    parts = FileFormats.parseFBX(ascii, editor.sceneNameForPath(path))
+                }
+            } else {
                 throw new Error(qsTr("不支持的模型格式：%1").arg(extension))
+            }
         } catch (error) {
             editor.notify(String(error.message || error), "error")
             return
