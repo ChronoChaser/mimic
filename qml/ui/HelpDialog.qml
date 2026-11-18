@@ -107,7 +107,7 @@ Popup {
                               { key: "Alt + 左键拖拽", label: qsTr("环绕旋转") },
                               { key: "Alt + 中键拖拽", label: qsTr("平移视口") },
                               { key: "Alt + 右键拖拽", label: qsTr("推拉镜头") },
-                              { key: "滚轮", label: qsTr("缩放") }
+                              { key: "滚轮", label: qsTr("向上放大 / 向下缩小") }
                           ] },
                         { title: qsTr("编辑"),
                           rows: [

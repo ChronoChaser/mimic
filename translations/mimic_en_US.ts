@@ -1191,7 +1191,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>缩放</source>
+        <source>向上放大 / 向下缩小</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

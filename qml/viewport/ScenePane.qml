@@ -295,7 +295,9 @@ Item {
         }
         onReleased: dragMode = ""
         onWheel: function(wheel) {
-            root.dolly(wheel.angleDelta.y / 60 * 5)
+            // Wheel up must zoom in. dolly() uses a positive delta to move
+            // the camera farther away (which is what Alt+right drag does).
+            root.dolly(-wheel.angleDelta.y / 60 * 5)
         }
     }
 
