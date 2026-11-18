@@ -839,5 +839,71 @@ Item {
             compare(editor.objectById[meshId].skin.indices.length, 16)
         }
 
+
+        function test_meshAndBoneCoexistForBinding() {
+            editor.newScene()
+            var mesh = editor.addPrimitive("box")
+            var bone = editor.addBone({})
+            verify(mesh !== null)
+            verify(bone !== null)
+            compare(editor.selectedObjectIds.length, 1)
+            compare(editor.selectedObjectIds[0], mesh.id)
+            verify(editor.activeBoneId !== "")
+            compare(editor.activeObjectId, mesh.id)
+            verify(editor.bindSkin())
+            verify(mesh.skin !== null)
+            compare(mesh.skin.enabled, true)
+        }
+
+
+        function test_topologyCandidateFilter() {
+            editor.newScene()
+            var first = editor.addPrimitive("box")
+            var second = editor.addPrimitive("box")
+            editor.clearSelection()
+            compare(editor.topologyCandidateObjects().length, 2)
+            editor.selectObject(first.id, false, false)
+            var filtered = editor.topologyCandidateObjects()
+            compare(filtered.length, 1)
+            compare(filtered[0].id, first.id)
+            editor.clearSelection()
+            compare(editor.topologyCandidateObjects().length, 2)
+        }
+
+        function test_boneLocalRotationEuler() {
+            editor.newScene()
+            var root = editor.addBone({})
+            var child = editor.addBone({ parentId: root.id })
+            editor.setBoneRotationEuler(root.id, [0, 0, 45])
+            editor.setBoneLocalRotationEuler(child.id, [0, 30, 0])
+            var local = editor.boneLocalEuler(child.id)
+            compare(Math.round(local[1]), 30)
+            var world = editor.boneEuler(child.id)
+            var expected = M.eulerFromQuat(M.quatMul(M.quatFromEuler([0, 0, 45]),
+                                                      M.quatFromEuler([0, 30, 0])))
+            compare(world[0].toFixed(3), expected[0].toFixed(3))
+            compare(world[1].toFixed(3), expected[1].toFixed(3))
+            compare(world[2].toFixed(3), expected[2].toFixed(3))
+        }
+
+
+        function test_multicutSelectedObjectFilter() {
+            editor.newScene()
+            var first = editor.addPrimitive("plane")
+            var second = editor.addPrimitive("plane")
+            var secondBefore = second.mesh.faces.length
+            var projector = function(object, local) {
+                return { x: local[0], y: local[2] }
+            }
+            editor.selectObject(first.id, false, false)
+            verify(editor.applyFreeformCut([{x: -2, y: 0.5}, {x: 2, y: 0.5}], projector))
+            verify(first.mesh.faces.length > 1)
+            compare(second.mesh.faces.length, secondBefore)
+
+            editor.clearSelection()
+            verify(editor.applyFreeformCut([{x: -2, y: -0.5}, {x: 2, y: -0.5}], projector))
+            verify(second.mesh.faces.length > secondBefore)
+        }
+
     }
 }

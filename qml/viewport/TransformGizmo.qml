@@ -260,7 +260,15 @@ Node {
                 var rotateAxis = axis === "screen"
                                  ? M.cameraBasis(editor.cameraYaw, editor.cameraPitch).forward
                                  : axisVector(axis)
-                editor.rotateSelection(rotateAxis, rotateBy)
+                // Screen dragging uses atan2 in Qt's Y-down coordinate system:
+                // positive is clockwise on screen. A right-handed rotation
+                // appears counter-clockwise when the axis points toward the
+                // camera, so flip the sign for axes facing the viewer.
+                var toCamera = M.sub([camera.position.x, camera.position.y,
+                                      camera.position.z], pivotArray())
+                var facing = M.dot(rotateAxis, toCamera)
+                var handedness = facing >= 0 ? -1 : 1
+                editor.rotateSelection(rotateAxis, rotateBy * handedness)
                 drag.appliedAngle = appliedAngle
             }
             drag.lastAngle = angle

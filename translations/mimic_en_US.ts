@@ -4,7 +4,7 @@
 <context>
     <name>BonePage</name>
     <message>
-        <location filename="../qml/panels/inspector/BonePage.qml" line="+71"/>
+        <location filename="../qml/panels/inspector/BonePage.qml" line="+80"/>
         <source>骨骼预览 / 测试</source>
         <translation type="unfinished"></translation>
     </message>
@@ -60,21 +60,41 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>绝对世界姿态</source>
+        <source>关节：世界坐标 · 旋转：相对父级</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+17"/>
+        <source>局部旋转</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+83"/>
+        <source>先在视口或大纲中选择网格，再到「骨架」标签选择任意关节；网格选择会保留。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>已选 %1 个网格；绑定会作用于全部选中网格并记录当前骨架姿态。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>绑定选中网格</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>绑定以对象局部空间存储，并锁定对象变换。手动绑定会自动计算权重；FBX 导入会保留原有权重。对象选择与骨骼选择可以同时存在。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-136"/>
         <source>关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>旋转</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="+23"/>
         <source>约束角度</source>
         <translation type="unfinished"></translation>
     </message>
@@ -114,12 +134,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
-        <source>先在视口或大纲中选择要绑定的网格对象。</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+23"/>
         <source>“%1”已绑定到 %2 个关节。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -134,18 +149,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
-        <source>绑定蒙皮</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>解除蒙皮</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>绑定以对象局部空间存储，并锁定对象变换。几何体顶点与关节的权重会自动计算，最多受两个关节影响。</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -184,26 +189,26 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+70"/>
-        <location line="+4538"/>
+        <location line="+4633"/>
         <location line="+52"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4555"/>
+        <location line="-4650"/>
         <location line="+128"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-125"/>
-        <location line="+275"/>
+        <location line="+297"/>
         <source>多切割</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-270"/>
+        <location line="-292"/>
         <source>点击边插入顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -213,12 +218,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>按住拖动绘制切割曲线</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>选择拓扑工具后，指向支持的元素会自动高亮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -243,36 +243,21 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>请先选择一个可编辑的网格对象</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>曲线没有形成有效的贯穿切割，请画过模型的两侧边界</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+17"/>
+        <location line="+71"/>
         <source>无法完成多切割</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>已沿曲线切割 %1 个面</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+85"/>
+        <location line="+89"/>
         <location line="+2"/>
         <location line="+20"/>
-        <location line="+1611"/>
-        <location line="+2350"/>
+        <location line="+1636"/>
+        <location line="+2381"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3961"/>
+        <location line="-4017"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -302,7 +287,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+502"/>
+        <location line="+527"/>
         <source>一个面最多使用 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -379,12 +364,42 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1533"/>
+        <location line="-2138"/>
+        <source>悬停最近边预览；选中对象时仅作用于选中对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>拖动画线；选中对象作为范围筛选；不要画自交曲线</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+255"/>
+        <source>多切割曲线自交或打结，无法形成单一连续切缝；请画一条不自交的连续曲线</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>没有可切割的网格对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>曲线没有形成有效切缝：需要贯穿对象外边界，且每个面恰好有两个交点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>已沿曲线切割 %1 个对象、%2 个面</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+258"/>
         <source>组 / 空节点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+220"/>
+        <location line="+245"/>
         <source>设置对象父级</source>
         <translation type="unfinished"></translation>
     </message>
@@ -706,8 +721,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3384"/>
-        <location line="+3146"/>
+        <location line="-3448"/>
+        <location line="+3210"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -727,8 +742,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2884"/>
-        <location line="+2901"/>
+        <location line="-2948"/>
+        <location line="+2965"/>
         <location line="+141"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
@@ -779,23 +794,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3206"/>
-        <location line="+3210"/>
+        <location line="-3270"/>
+        <location line="+3274"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3203"/>
+        <location line="-3267"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>移动鼠标预览切面，点击执行</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3222"/>
+        <location line="+3287"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -879,12 +889,12 @@
     <message>
         <location line="-1851"/>
         <location line="+1854"/>
-        <location line="+564"/>
+        <location line="+595"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-546"/>
+        <location line="-577"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -915,16 +925,17 @@
     </message>
     <message>
         <location line="+19"/>
+        <location line="+36"/>
         <source>旋转关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+46"/>
         <source>请先在“骨骼”标签中添加关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>请先选择要绑定的网格对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -949,7 +960,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>解除蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -989,8 +1000,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2471"/>
-        <location line="+2474"/>
+        <location line="-2502"/>
+        <location line="+2505"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1106,12 +1117,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+193"/>
+        <location line="+196"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-157"/>
+        <location line="-160"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1166,17 +1177,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>进入/退出边环循环切割；移动鼠标预览，点击执行</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>沿模型画一条屏幕曲线，松开执行自由切割</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>添加到选择 / 切换选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1257,6 +1258,11 @@
     </message>
     <message>
         <location line="+1"/>
+        <source>先选网格，再选关节；对象选择会保留，点击骨骼页「绑定选中网格」</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>树状显示父子节点；父级下拉可重设层级</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1301,7 +1307,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-33"/>
+        <source>进入/退出边环循环切割；悬停最近边预览，点击执行</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>未选对象时对鼠标下最近网格生效；有选中对象时仅限选中对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>沿模型画一条不自交的屏幕曲线，松开执行自由切割</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>未选对象时对所有可见网格生效；有选中对象时仅限选中对象</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
         <source>场景材质库列表；创建材质、编辑共享材质、指定给选中对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3021,12 +3047,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+831"/>
+        <location line="+846"/>
         <source>骨骼预览 · 旋转受约束 · 拖动青色 IK 点 · 退出恢复原姿态</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+422"/>
+        <location line="+421"/>
         <source>着色方式 (4 / 5 / 6)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3159,20 +3185,20 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1493"/>
-        <location line="+1494"/>
+        <location line="-1507"/>
+        <location line="+1508"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1493"/>
-        <location line="+1494"/>
+        <location line="-1507"/>
+        <location line="+1508"/>
         <source>边</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1493"/>
-        <location line="+1494"/>
+        <location line="-1507"/>
+        <location line="+1508"/>
         <source>面</source>
         <translation type="unfinished"></translation>
     </message>

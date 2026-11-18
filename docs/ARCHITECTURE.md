@@ -188,9 +188,9 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 - `split`：悬停边，点击调用 `splitEdgeAt()`；内部切到 edge 模式后拆分，再保留工具。
 - `extrude`：按住 LMB 拖动面或边。拖动超过 3 px 后调用 `beginExtrudeDrag()`，先以极小距离建立挤出拓扑，随后 `updateExtrudeDrag(distance)` 根据鼠标在投影法线上的位移移动新顶面/顶边；松开 LMB 时 `endExtrudeDrag()` 一次提交撤销节点。新元素在拖动期间实时跟随。
-- `loopcut`：鼠标靠近边就调用 `previewLoopCutAt(edge, t)` 计算**四边面环**预览，不需要先点击边；指针沿边投影决定统一比例。单击执行当前面环并继续跟随。无有效边、面环含非四边面、预览为空或解算异常时清除预览，点击不执行。
+- `loopcut`：候选对象由 `topologyCandidateObjects()` 决定：有选中对象时只取选中对象（组展开到子网格），否则取全部可见可编辑网格。鼠标在候选中找最近边并临时激活该对象，调用 `previewLoopCutAt(edge, t)` 计算**四边面环**预览；指针沿边投影决定统一比例。单击执行当前面环并继续跟随。无有效边、面环含非四边面、预览为空或解算异常时清除预览，点击不执行。
 - `face`：工具启动时调用 `beginFaceCreation(true)`；没有对象时先保持工具，选中对象后再启动；第 4 点自动确认，成功后退出工具。
-- `multicut`：按住 LMB 在屏幕空间采样曲线（`multiCutPoints`），Canvas 实时绘制；松开后 `Editor.applyFreeformCut(points, projector)` 调用 `Mesh.freeformCut`。工具保持开启，可连续绘制。
+- `multicut`：按住 LMB 在屏幕空间采样曲线（`multiCutPoints`），Canvas 实时绘制；松开后 `Editor.applyFreeformCut(points, projectorForObject)` 对 `topologyCandidateObjects()` 的每个对象独立预检并切割，选中对象作为范围筛选。工具保持开启，可连续绘制。曲线先经 `Mesh.polylineSelfIntersects()` 检查；自交/打结会明确拒绝，因为当前算法要求每个面恰有两个边界交点，不处理分支切缝。
 
 `Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；环切使用 `updateLoopCutToolHover()` 同时计算种子边、面环与比例；多切割使用 Canvas 路径和屏幕投影回调。`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停/环切预览不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
 
@@ -220,7 +220,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 ```js
 {
   enabled: true,
-  maxInfluences: 2,
+  maxInfluences: 2,             // 手动绑定 2；FBX 导入最多 4
   boneIds: ["bone-1"],          // 影响顺序索引
   indices: Uint16Array,         // 每顶点 2 个 boneIds 索引
   weights: Float32Array,        // 每顶点 2 个归一化权重
@@ -263,8 +263,10 @@ p' = head_now + (q_now * q_bind⁻¹) * (p - head_bind)
 - 移动或旋转关节会递归影响所有子关节。`limit` 随场景保存，旧场景缺省为 75°。
 
 **骨骼预览 / 测试**：`Editor.enterBonePreview()` 保存每根骨骼的 head/quat，并保存相对于父骨骼的局部静止四元数；临时修改不进入撤销栈，也不标记 dirty。旋转通过 `_clampPreviewBone()` 限制相对静止姿态的旋转角；`translateSelection` 在预览中拒绝移动关节。青色 IK 控制点位于活动骨骼末端，由 `Viewport` 投影后用相机平面投射鼠标位置；`moveIKTarget()` 用 CCD 迭代链上的关节（优先末端）逼近目标，每次调整后都应用同一约束。`SkeletonOverlay` 绘制 IK 球，`TransformGizmo` 在预览中跳过 `beginUserEdit/endUserEdit`。`exitBonePreview()` 逐根恢复快照，因此蒙皮回到进入前状态；预览期间撤销/重做被禁止，`serializeScene()` 在预览中写入进入前的骨骼姿态。
-- 关节的 `head` 是绝对坐标；旋转不是相对于父关节的局部角。这是为了在不维护逆绑定矩阵的前提下，让蒙皮保持简单且可验证。
+- 关节的 `head` 和 `quat` 是绝对世界姿态；骨骼检查器的 X/Y/Z 旋转字段显示**相对父关节的局部欧拉角**，写回时先乘父级世界四元数再生成世界增量。MCP 的 `boneEuler/setBoneRotationEuler` 仍是世界欧拉角。
+- Gizmo 旋转使用屏幕角增量；Qt 屏幕坐标 Y 向下，`atan2` 正角是视觉顺时针。根据旋转轴指向相机还是背离相机翻转符号（`dot(axis, camera-pivot)`），否则骨骼测试姿态会朝反方向转。
 - 删除关节会一并删除其子树；所有引用被删关节的蒙皮会解除绑定并提示。
+- 网格对象选择和活动骨骼是两个独立集合：选择骨骼不会清空 `selectedObjectIds`，BonePage 的绑定目标来自选中网格（未选时回退 active object，且过滤空组）。因此可以先选一个/多个网格，再切到骨架选择关节，最后点击「绑定选中网格」。
 
 ### 4.5 相机与渲染设置
 

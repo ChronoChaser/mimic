@@ -1982,6 +1982,42 @@ function loopCutEdgeLoop(mesh, seedA, seedB, offset) {
 // The stroke is interpreted as a view-aligned cutting surface, so both front
 // and back faces can be cut in one gesture. Exactly two boundary crossings are
 // required per face; that keeps the result free of T-junctions.
+function polylineSelfIntersects(screenPoints) {
+    if (!screenPoints || screenPoints.length < 4)
+        return false
+    var points = []
+    for (var i = 0; i < screenPoints.length; ++i) {
+        var p = screenPoints[i]
+        if (!p || !isFinite(p.x) || !isFinite(p.y))
+            continue
+        if (points.length === 0
+                || Math.abs(points[points.length - 1].x - p.x) > 0.01
+                || Math.abs(points[points.length - 1].y - p.y) > 0.01)
+            points.push({ x: p.x, y: p.y })
+    }
+    if (points.length < 4)
+        return false
+    function cross(o, a, b) {
+        return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+    }
+    for (var a = 0; a + 1 < points.length; ++a) {
+        for (var b = a + 2; b + 1 < points.length; ++b) {
+            if (a === 0 && b + 1 === points.length)
+                continue
+            var p1 = points[a], p2 = points[a + 1]
+            var p3 = points[b], p4 = points[b + 1]
+            var d1 = cross(p3, p4, p1)
+            var d2 = cross(p3, p4, p2)
+            var d3 = cross(p1, p2, p3)
+            var d4 = cross(p1, p2, p4)
+            if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9))
+                    && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9)))
+                return true
+        }
+    }
+    return false
+}
+
 function freeformCut(mesh, screenPoints, projectLocal) {
     if (!mesh || !mesh.faces || mesh.faces.length === 0
             || !screenPoints || screenPoints.length < 2 || !projectLocal)

@@ -387,10 +387,9 @@ Item {
         return _localPointFor(object, point)
     }
 
-    function _multiCutProjector(local) {
-        if (!editor || !editor.activeObjectData)
+    function _multiCutProjectorFor(object, local) {
+        if (!editor || !object)
             return null
-        var object = editor.activeObjectData
         var world = _worldPointFor(object, local)
         var screen = overlayView.mapFrom3DScene(
                     Qt.vector3d(world[0], world[1], world[2]))
@@ -434,19 +433,30 @@ Item {
     }
 
     function updateLoopCutToolHover(mx, my) {
-        if (!editor || editor.activeTopologyTool !== "loopcut"
-                || !editor.activeObjectData)
+        if (!editor || editor.activeTopologyTool !== "loopcut")
             return
-        var object = editor.activeObjectData
-        var edge = nearestEdge(mx, my, 11)
-        if (edge < 0) {
+        var candidates = editor.topologyCandidateObjects()
+        var chosen = null
+        var chosenEdge = -1
+        var chosenDistance = 12
+        for (var c = 0; c < candidates.length; ++c) {
+            var info = _nearestEdgeForObject(candidates[c], mx, my, 11)
+            if (info.edge >= 0 && info.distance < chosenDistance) {
+                chosen = candidates[c]
+                chosenEdge = info.edge
+                chosenDistance = info.distance
+            }
+        }
+        if (!chosen) {
             editor.clearLoopCutPreview()
             editor.setHoverTopology("", -1)
             return
         }
+        editor.activateObjectForTool(chosen.id)
+        var object = chosen
         var mesh = object.mesh
-        var ai = mesh.edges[edge * 2]
-        var bi = mesh.edges[edge * 2 + 1]
+        var ai = mesh.edges[chosenEdge * 2]
+        var bi = mesh.edges[chosenEdge * 2 + 1]
         var wa = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, ai))
         var wb = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, bi))
         var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
@@ -462,12 +472,12 @@ Item {
         var t = ((mx - sa.x) * dx + (my - sa.y) * dy) / len2
         var ok = false
         try {
-            ok = editor.previewLoopCutAt(edge, t)
+            ok = editor.previewLoopCutAt(chosenEdge, t)
         } catch (error) {
             ok = false
         }
         if (ok) {
-            editor.setHoverTopology("edge", edge)
+            editor.setHoverTopology("edge", chosenEdge)
         } else {
             editor.clearLoopCutPreview()
             editor.setHoverTopology("", -1)
@@ -553,14 +563,13 @@ Item {
         return editor ? editor.objectWorldToLocalPoint(object, point) : point
     }
 
-    function nearestEdge(mx, my, threshold) {
-        if (!editor || !editor.activeObjectData || !editor.activeObjectData.mesh)
-            return -1
-        var object = editor.activeObjectData
+    function _nearestEdgeForObject(object, mx, my, threshold) {
+        if (!editor || !object || !object.mesh)
+            return { edge: -1, distance: 1e9 }
         var mesh = object.mesh
         var edgeCount = Math.floor(mesh.edges.length / 2)
         if (edgeCount === 0)
-            return -1
+            return { edge: -1, distance: 1e9 }
         var edgeFaces = Mesh.buildEdgeFaces(mesh)
         var faceWorldNormals = []
         for (var f = 0; f < mesh.faces.length; ++f) {
@@ -610,7 +619,13 @@ Item {
             bestDistance = distance
             best = e
         }
-        return best
+        return { edge: best, distance: bestDistance }
+    }
+
+    function nearestEdge(mx, my, threshold) {
+        if (!editor || !editor.activeObjectData)
+            return -1
+        return _nearestEdgeForObject(editor.activeObjectData, mx, my, threshold).edge
     }
 
     function faceIndexAt(mx, my) {
@@ -1110,8 +1125,7 @@ Item {
                 dragMode = ""
                 return
             }
-            if (editor && editor.activeObjectData
-                    && editor.activeTopologyTool === "multicut" && !alt
+            if (editor && editor.activeTopologyTool === "multicut" && !alt
                     && mouse.button === Qt.LeftButton) {
                 multiCutPoints = [{ x: mouse.x, y: mouse.y }]
                 multiCutDrawing = true
@@ -1252,7 +1266,7 @@ Item {
                 multiCutPoints = []
                 multiCutDrawing = false
                 if (stroke.length >= 2 && editor)
-                    editor.applyFreeformCut(stroke, _multiCutProjector)
+                    editor.applyFreeformCut(stroke, _multiCutProjectorFor)
                 dragMode = ""
             } else if (dragMode === "extrude") {
                 editor.endExtrudeDrag(true)

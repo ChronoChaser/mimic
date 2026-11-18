@@ -213,6 +213,10 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 45. **对象层级以 parentId 为唯一事实**。对象 position/rotation/scale 是相对父级的局部变换；渲染、拾取、框选、拓扑 overlay、导出统一走 `objectWorldTransform()` / `objectWorldPoint()` / `objectWorldToLocalPoint()`。不要直接再用 `M.transformPoint(object.position, ...)`，否则父级移动/缩放不会带动子对象。空组是 `kind:"group"` 且 `mesh:null`，`MeshLayer` 不创建 MeshNode，但大纲/变换/删除/序列化必须支持。
 46. **父级变换要保持世界位置**。`setObjectParent(..., true)` 先缓存世界 TRS，改 parentId 后反算局部 TRS；gizmo 作用于父级时通过 `_touchSubtree()` 递归刷新子节点。禁止把对象设为自己或后代，防止环。
 47. **FBX 导入的节点/骨骼/蒙皮**。Model 层级转为组对象，Geometry/primitive 网格作为节点子对象；LimbNode/Limb 进入 `bones`（世界 head/quat），网格保持节点局部坐标。Deformer/Cluster 的每控制点权重必须映射到渲染顶点，并用导入骨骼当前静止姿态构造 `bindPose`；ASCII 和二进制都要保留 `nodeId`/`parentId`/`skin`。不要再用 `Skin.bind()` 覆盖导入权重。
+48. **骨骼旋转面板是局部欧拉角**。`BonePage` 用 `boneLocalEuler()` / `setBoneLocalRotationEuler()`；`boneEuler()` / `setBoneRotationEuler()` 仍是世界空间，MCP 继续使用。Gizmo 旋转的屏幕角度是 Y-down 的顺时针正值，需按 `dot(axis, camera-pivot)` 翻转符号，否则测试姿态会朝视觉反方向转。
+49. **网格与骨骼选择是两个独立集合**。`selectBone()` 不要求清空 `selectedObjectIds`；绑定应作用于选中网格（未选时回退 active object），不要要求两者互斥。BonePage 的绑定目标来自 `bindTargets`，绑定前过滤掉空组。
+50. **环切/多切割以选中对象为筛选器**。`topologyCandidateObjects()` 在 `selectedObjectIds` 非空时只返回选中对象（组会展开到子网格），否则返回全部可见可编辑网格；环切悬停要跨候选找最近边并 `activateObjectForTool()`，多切割对每个候选独立预检后一次事务应用。
+51. **多切割是单条连续非自交曲线**。`Mesh.freeformCut()` 当前按屏幕线段与网格边求交，每个面必须恰好有两个边界交点；自交/打结会产生分支或 >2 交点，必须明确拒绝而不是部分修改。`Mesh.polylineSelfIntersects()` 在编辑前检查。
 
 ## 7. 测试基线
 
@@ -224,8 +228,8 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼预览约束与 IK/蒙皮/序列化等 40 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点等 10 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 44 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测等 11 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
 - `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级/骨骼/蒙皮、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。

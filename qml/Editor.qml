@@ -127,9 +127,9 @@ Item {
     function topologyToolHint(tool) {
         if (tool === "split") return qsTr("点击边插入顶点")
         if (tool === "extrude") return qsTr("拖动面或边挤出")
-        if (tool === "loopcut") return qsTr("移动鼠标预览切面，点击执行")
+        if (tool === "loopcut") return qsTr("悬停最近边预览；选中对象时仅作用于选中对象")
         if (tool === "face") return qsTr("点选顶点；空白处创建顶点")
-        if (tool === "multicut") return qsTr("按住拖动绘制切割曲线")
+        if (tool === "multicut") return qsTr("拖动画线；选中对象作为范围筛选；不要画自交曲线")
         return qsTr("选择拓扑工具后，指向支持的元素会自动高亮")
     }
 
@@ -379,39 +379,78 @@ Item {
         return true
     }
 
-    function applyFreeformCut(screenPoints, projectLocal) {
-        if (!screenPoints || screenPoints.length < 2 || !projectLocal)
+    function applyFreeformCut(screenPoints, projectorForObject) {
+        if (!screenPoints || screenPoints.length < 2
+                || typeof projectorForObject !== "function")
             return false
-        var object = activeEditableObject()
-        if (!object) {
-            notify(qsTr("请先选择一个可编辑的网格对象"), "info")
-            return false
-        }
-        var mesh = object.mesh
-        var probe = Mesh.clone(mesh)
-        var preview = Mesh.freeformCut(probe, screenPoints, projectLocal)
-        if (!preview) {
-            notify(qsTr("曲线没有形成有效的贯穿切割，请画过模型的两侧边界"), "warning")
+        if (Mesh.polylineSelfIntersects && Mesh.polylineSelfIntersects(screenPoints)) {
+            notify(qsTr("多切割曲线自交或打结，无法形成单一连续切缝；请画一条不自交的连续曲线"),
+                   "warning")
             return false
         }
-        var result = null
+        var candidates = topologyCandidateObjects()
+        if (candidates.length === 0) {
+            notify(qsTr("没有可切割的网格对象"), "info")
+            return false
+        }
+        function projectorFor(object) {
+            return function(local) { return projectorForObject(object, local) }
+        }
+        var jobs = []
+        for (var c = 0; c < candidates.length; ++c) {
+            var candidate = candidates[c]
+            var project = projectorFor(candidate)
+            var preview = null
+            try {
+                preview = Mesh.freeformCut(Mesh.clone(candidate.mesh), screenPoints, project)
+            } catch (error) {
+                preview = null
+            }
+            if (preview)
+                jobs.push({ object: candidate, project: project })
+        }
+        if (jobs.length === 0) {
+            notify(qsTr("曲线没有形成有效切缝：需要贯穿对象外边界，且每个面恰好有两个交点"), "warning")
+            return false
+        }
+        var cutObjects = 0
+        var cutFaces = 0
+        var lastObject = null
+        var lastEdges = []
         performEdit(qsTr("多切割"), function() {
-            result = Mesh.freeformCut(mesh, screenPoints, projectLocal)
-            if (!result)
+            for (var j = 0; j < jobs.length; ++j) {
+                var job = jobs[j]
+                var result = null
+                try {
+                    result = Mesh.freeformCut(job.object.mesh, screenPoints, job.project)
+                } catch (error) {
+                    result = null
+                }
+                if (!result)
+                    continue
+                _touchObject(job.object, "mesh")
+                cutObjects++
+                cutFaces += result.cutFaces
+                lastObject = job.object
+                lastEdges = result.selectedEdges.slice()
+            }
+            if (!lastObject)
                 return
+            _setActiveObject(lastObject.id)
             selectionMode = "edge"
-            selectedEdges = result.selectedEdges.slice()
             selectedVertices = []
             selectedFaces = []
+            selectedEdges = lastEdges
             selectionRevision++
-            _touchObject(object, "mesh")
+            _refreshInteraction()
             selectionChanged()
         })
-        if (!result) {
+        if (!lastObject) {
             notify(qsTr("无法完成多切割"), "warning")
             return false
         }
-        notify(qsTr("已沿曲线切割 %1 个面").arg(result.cutFaces), "success")
+        notify(qsTr("已沿曲线切割 %1 个对象、%2 个面")
+               .arg(cutObjects).arg(cutFaces), "success")
         return true
     }
 
@@ -779,6 +818,31 @@ Item {
                 result.push(objects[i])
         }
         return result
+    }
+
+    function topologyCandidateObjects() {
+        var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
+        var result = []
+        var seen = Object.create(null)
+        for (var i = 0; i < source.length; ++i) {
+            var meshes = meshObjectsUnder(source[i])
+            for (var m = 0; m < meshes.length; ++m) {
+                var object = meshes[m]
+                if (!object || !object.mesh || seen[object.id])
+                    continue
+                if (object.visible === false || object.locked || isSkinned(object))
+                    continue
+                seen[object.id] = true
+                result.push(object)
+            }
+        }
+        return result
+    }
+
+    function activateObjectForTool(id) {
+        if (!objectById[id] || activeObjectId === id)
+            return
+        _setActiveObject(id)
     }
 
     function meshObjectsUnder(objectOrId) {
@@ -4024,6 +4088,35 @@ Item {
         return bone ? M.eulerFromQuat(bone.quat) : [0, 0, 0]
     }
 
+    function boneLocalEuler(id) {
+        var bone = boneById[id || activeBoneId]
+        if (!bone)
+            return [0, 0, 0]
+        var parent = bone.parentId ? boneById[bone.parentId] : null
+        var parentQuat = parent ? parent.quat : M.quatIdentity()
+        return M.eulerFromQuat(M.quatMul(M.quatConjugate(parentQuat), bone.quat))
+    }
+
+    function setBoneLocalRotationEuler(id, euler) {
+        var bone = boneById[id]
+        if (!bone)
+            return
+        var parent = bone.parentId ? boneById[bone.parentId] : null
+        var parentQuat = parent ? parent.quat : M.quatIdentity()
+        var desired = M.quatMul(parentQuat, M.quatFromEuler(euler))
+        var delta = M.quatMul(desired, M.quatConjugate(bone.quat))
+        if (bonePreviewActive) {
+            _rotateBoneSubtree(bone, delta)
+            _clampPreviewBone(bone)
+            _afterBoneTransform()
+            return
+        }
+        performEdit(qsTr("旋转关节"), function() {
+            _rotateBoneSubtree(bone, delta)
+            _afterBoneMutation()
+        })
+    }
+
     function _moveBoneWorld(delta) {
         if (!activeBoneData || bonePreviewActive)
             return
@@ -4070,6 +4163,7 @@ Item {
         var targets = selectedObjects()
         if (targets.length === 0 && activeObjectData)
             targets = [activeObjectData]
+        targets = targets.filter(function(object) { return object && object.mesh })
         if (targets.length === 0) {
             notify(qsTr("请先选择要绑定的网格对象"), "warning")
             return false
@@ -4106,6 +4200,7 @@ Item {
         var targets = selectedObjects()
         if (targets.length === 0 && activeObjectData)
             targets = [activeObjectData]
+        targets = targets.filter(function(object) { return object && object.mesh })
         var changed = false
         performEdit(qsTr("解除蒙皮"), function() {
             for (var i = 0; i < targets.length; ++i) {

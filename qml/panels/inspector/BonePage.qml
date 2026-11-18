@@ -11,11 +11,20 @@ Column {
     readonly property var parentBone: bone && bone.parentId && editor ? editor.boneById[bone.parentId]
                                                                     : null
     readonly property var head: { rev; return bone ? bone.head.slice() : [0, 0, 0] }
-    readonly property var euler: { rev; return bone && editor ? editor.boneEuler(bone.id)
+    readonly property var euler: { rev; return bone && editor ? editor.boneLocalEuler(bone.id)
                                                               : [0, 0, 0] }
     readonly property bool skinned: obj && obj.skin && obj.skin.enabled
     readonly property int selectedCount: editor ? editor.selectedObjectIds.length : 0
     readonly property bool previewActive: editor ? editor.bonePreviewActive : false
+    readonly property var bindTargets: {
+        rev
+        if (!editor)
+            return []
+        var targets = editor.selectedObjects()
+        if (targets.length === 0 && root.obj && root.obj.mesh)
+            targets = [root.obj]
+        return targets.filter(function(object) { return object && object.mesh })
+    }
     readonly property real boneLimit: {
         rev
         return root.bone && root.bone.limit !== undefined ? root.bone.limit : 75
@@ -37,9 +46,9 @@ Column {
     function setRotationAxis(axis, value) {
         if (!bone || !editor)
             return
-        var e = editor.boneEuler(bone.id)
+        var e = editor.boneLocalEuler(bone.id)
         e[axis] = value
-        editor.setBoneRotationEuler(bone.id, e)
+        editor.setBoneLocalRotationEuler(bone.id, e)
     }
 
     Rectangle {
@@ -200,7 +209,7 @@ Column {
         visible: !!root.bone
         width: parent.width
         title: qsTr("关节变换")
-        hint: qsTr("绝对世界姿态")
+        hint: qsTr("关节：世界坐标 · 旋转：相对父级")
         line: true
     }
 
@@ -217,7 +226,7 @@ Column {
     TransformRow {
         visible: !!root.bone
         width: parent.width
-        label: qsTr("旋转")
+        label: qsTr("局部旋转")
         values: root.euler
         decimals: 2
         step: 0.5
@@ -299,12 +308,16 @@ Column {
             anchors.fill: parent
             anchors.margins: 9
             text: {
-                if (!root.obj)
-                    return qsTr("先在视口或大纲中选择要绑定的网格对象。")
-                if (root.skinned)
-                    return qsTr("“%1”已绑定到 %2 个关节。")
-                           .arg(root.obj.name).arg(root.obj.skin.boneIds.length)
-                return qsTr("目标网格：%1。绑定会记录当前骨架为绑定姿态。").arg(root.obj.name)
+                if (root.bindTargets.length === 0)
+                    return qsTr("先在视口或大纲中选择网格，再到「骨架」标签选择任意关节；网格选择会保留。")
+                if (root.bindTargets.length > 1)
+                    return qsTr("已选 %1 个网格；绑定会作用于全部选中网格并记录当前骨架姿态。")
+                           .arg(root.bindTargets.length)
+                var target = root.bindTargets[0]
+                if (target.skin && target.skin.enabled)
+                    return qsTr("“%1”已绑定到 %2 个关节。").arg(target.name)
+                           .arg(target.skin.boneIds.length)
+                return qsTr("目标网格：%1。绑定会记录当前骨架为绑定姿态。").arg(target.name)
             }
             color: root.skinned ? Ui.accent : Ui.textMuted
             font.family: Ui.fontFamily
@@ -318,12 +331,13 @@ Column {
         width: parent.width
         spacing: 6
         FlatButton {
-            text: root.skinned ? qsTr("重新绑定") : qsTr("绑定蒙皮")
+            text: root.skinned ? qsTr("重新绑定") : qsTr("绑定选中网格")
             icon: "bone"
             compact: true
             accent: !!root.obj && !root.skinned
-            enabled: root.editor && root.editor.boneCount > 0 && !!root.obj
-                     && root.selectedCount > 0 && !root.obj.locked
+            enabled: root.editor && root.editor.boneCount > 0
+                     && root.bindTargets.length > 0
+                     && !root.bindTargets.some(function(object) { return object.locked })
                      && !root.previewActive
             onClicked: root.editor.bindSkin()
         }
@@ -338,7 +352,7 @@ Column {
 
     Text {
         width: parent.width
-        text: qsTr("绑定以对象局部空间存储，并锁定对象变换。几何体顶点与关节的权重会自动计算，最多受两个关节影响。")
+        text: qsTr("绑定以对象局部空间存储，并锁定对象变换。手动绑定会自动计算权重；FBX 导入会保留原有权重。对象选择与骨骼选择可以同时存在。")
         color: Ui.textFaint
         font.family: Ui.fontFamily
         font.pixelSize: 10

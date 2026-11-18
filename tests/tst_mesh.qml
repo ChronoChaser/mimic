@@ -170,5 +170,15 @@ Item {
             fuzzyCompare(mesh.faceUVs[0][0][0], 1 - original, 0.0001)
         }
 
+
+        function test_polylineSelfIntersects() {
+            verify(!Mesh.polylineSelfIntersects([{x: 0, y: 0}, {x: 10, y: 0},
+                                                 {x: 10, y: 10}]))
+            verify(Mesh.polylineSelfIntersects([{x: 0, y: 0}, {x: 10, y: 10},
+                                                {x: 0, y: 10}, {x: 10, y: 0}]))
+            verify(!Mesh.polylineSelfIntersects([{x: 0, y: 0}, {x: 5, y: 0},
+                                                 {x: 5, y: 5}, {x: 0, y: 5}]))
+        }
+
     }
 }
