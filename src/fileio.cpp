@@ -6,6 +6,7 @@
 #include <QImageReader>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSettings>
 #include <QTextStream>
 
 FileIo::FileIo(QObject *parent)
@@ -80,6 +81,43 @@ bool FileIo::writeBinaryGlb(const QUrl &url, const QVariantList &parts) const
         return false;
     }
     return true;
+}
+
+QStringList FileIo::recentFiles() const
+{
+    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
+    const QStringList stored = settings.value(QStringLiteral("recentFiles")).toStringList();
+    QStringList result;
+    for (const QString &path : stored) {
+        if (path.isEmpty() || !QFileInfo::exists(path) || result.contains(path))
+            continue;
+        result.append(path);
+        if (result.size() >= 10)
+            break;
+    }
+    if (result != stored)
+        settings.setValue(QStringLiteral("recentFiles"), result);
+    return result;
+}
+
+void FileIo::addRecentFile(const QString &path) const
+{
+    if (path.isEmpty())
+        return;
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
+    QStringList recent = settings.value(QStringLiteral("recentFiles")).toStringList();
+    recent.removeAll(absolute);
+    recent.prepend(absolute);
+    while (recent.size() > 10)
+        recent.removeLast();
+    settings.setValue(QStringLiteral("recentFiles"), recent);
+}
+
+void FileIo::clearRecentFiles() const
+{
+    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
+    settings.remove(QStringLiteral("recentFiles"));
 }
 
 QString FileIo::readText(const QUrl &url) const

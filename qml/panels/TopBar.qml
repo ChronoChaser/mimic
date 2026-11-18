@@ -8,6 +8,7 @@ Item {
     property var editor: null
     property var mcp: null
     property int mcpPort: 6712
+    property var recentFiles: []
     signal newSceneRequested()
     signal openRequested()
     signal importRequested()
@@ -20,6 +21,9 @@ Item {
     signal quitRequested()
     signal shortcutsRequested()
     signal aboutRequested()
+    signal systemSettingsRequested()
+    signal preferencesRequested()
+    signal recentFileRequested(string path)
 
     Rectangle {
         anchors.fill: parent
@@ -39,15 +43,44 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
 
-        BrandMark { width: 27; height: 27; anchors.verticalCenter: parent.verticalCenter }
-        Text {
+        Item {
+            id: brandButton
+            width: brandRow.implicitWidth
+            height: 36
             anchors.verticalCenter: parent.verticalCenter
-            text: "Mimic"
-            color: Ui.text
-            font.family: Ui.fontDisplay
-            font.pixelSize: 16
-            font.weight: 600
-            font.letterSpacing: 0.1
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: -7
+                anchors.rightMargin: -7
+                radius: 7
+                color: brandMouse.containsMouse ? Ui.surfaceHover : "transparent"
+            }
+            Row {
+                id: brandRow
+                anchors.centerIn: parent
+                spacing: 8
+                BrandMark { width: 27; height: 27; anchors.verticalCenter: parent.verticalCenter }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Mimic"
+                    color: Ui.text
+                    font.family: Ui.fontDisplay
+                    font.pixelSize: 16
+                    font.weight: 600
+                    font.letterSpacing: 0.1
+                }
+            }
+            MouseArea {
+                id: brandMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    root.closeMenus(programMenu)
+                    programMenu.open()
+                }
+            }
         }
 
         Item { width: 5; height: 20 }
@@ -57,21 +90,30 @@ Item {
             text: qsTr("文件")
             compact: true
             baseColor: Ui.textSecondary
-            onClicked: fileMenu.open()
+            onClicked: {
+                root.closeMenus(fileMenu)
+                fileMenu.open()
+            }
         }
         FlatButton {
             id: editButton
             text: qsTr("编辑")
             compact: true
             baseColor: Ui.textSecondary
-            onClicked: editMenu.open()
+            onClicked: {
+                root.closeMenus(editMenu)
+                editMenu.open()
+            }
         }
         FlatButton {
             id: helpButton
             text: qsTr("帮助")
             compact: true
             baseColor: Ui.textSecondary
-            onClicked: helpMenu.open()
+            onClicked: {
+                root.closeMenus(helpMenu)
+                helpMenu.open()
+            }
         }
 
         Item { width: 5; height: 1 }
@@ -200,29 +242,50 @@ Item {
         }
     }
 
+    function closeMenus(except) {
+        if (fileMenu !== except) fileMenu.close()
+        if (editMenu !== except) editMenu.close()
+        if (helpMenu !== except) helpMenu.close()
+        if (programMenu !== except) programMenu.close()
+    }
+
+    function recentLabel(path) {
+        var parts = String(path || "").split(/[\\/]/)
+        return parts.length > 0 ? parts[parts.length - 1] : path
+    }
+
     MenuPopup {
         id: fileMenu
         target: fileButton
         header: qsTr("文件")
-        menuWidth: 238
+        menuWidth: 246
         items: [
             { id: "new", label: qsTr("新建场景"), icon: "newFile", shortcut: "Ctrl+N" },
             { id: "open", label: qsTr("打开场景…"), icon: "folder", shortcut: "Ctrl+O" },
-            { separator: true },
-            { id: "importMesh", label: qsTr("导入 OBJ / FBX / GLB…"), icon: "file" },
-            { id: "exportObj", label: qsTr("导出 OBJ…"), icon: "save" },
-            { id: "exportFbx", label: qsTr("导出 FBX (ASCII)…"), icon: "save" },
-            { id: "exportGlb", label: qsTr("导出 GLB…"), icon: "save" },
+            { id: "recent", label: qsTr("最近打开的文件"), icon: "folder",
+              children: root.recentFiles && root.recentFiles.length > 0
+                        ? root.recentFiles.map(function(path) {
+                              return { id: "recent:" + path, label: root.recentLabel(path),
+                                       icon: "file" }
+                          })
+                        : [{ label: qsTr("无最近文件"), enabled: false }] },
+            { id: "example", label: qsTr("示例场景"), icon: "spark" },
             { separator: true },
             { id: "save", label: qsTr("保存"), icon: "save", shortcut: "Ctrl+S" },
             { id: "saveAs", label: qsTr("另存为…"), shortcut: "Ctrl+Shift+S" },
             { separator: true },
-            { id: "example", label: qsTr("加载示例场景"), icon: "spark" },
+            { id: "importMesh", label: qsTr("导入…"), icon: "file" },
+            { id: "export", label: qsTr("导出"), children: [
+                { id: "exportObj", label: qsTr("OBJ…"), icon: "save" },
+                { id: "exportFbx", label: qsTr("FBX (ASCII)…"), icon: "save" },
+                { id: "exportGlb", label: qsTr("GLB…"), icon: "save" }
+            ] },
             { separator: true },
-            { id: "quit", label: qsTr("退出 Mimic"), shortcut: "Ctrl+Q" }
+            { id: "quit", label: qsTr("退出"), shortcut: "Ctrl+Q" }
         ]
         onTriggered: function(id) {
-            if (id === "new") root.newSceneRequested()
+            if (id.indexOf("recent:") === 0) root.recentFileRequested(id.substring(7))
+            else if (id === "new") root.newSceneRequested()
             else if (id === "open") root.openRequested()
             else if (id === "importMesh") root.importRequested()
             else if (id === "exportObj") root.exportObjRequested()
@@ -232,6 +295,23 @@ Item {
             else if (id === "saveAs") root.saveAsRequested()
             else if (id === "example") root.exampleRequested()
             else if (id === "quit") root.quitRequested()
+        }
+    }
+
+    MenuPopup {
+        id: programMenu
+        target: brandButton
+        menuWidth: 220
+        items: [
+            { id: "system", label: qsTr("系统设置…"), icon: "settings" },
+            { id: "preferences", label: qsTr("用户偏好设置…"), icon: "settings" },
+            { separator: true },
+            { id: "about", label: qsTr("关于 Mimic"), icon: "info" }
+        ]
+        onTriggered: function(id) {
+            if (id === "system") root.systemSettingsRequested()
+            else if (id === "preferences") root.preferencesRequested()
+            else if (id === "about") root.aboutRequested()
         }
     }
 
@@ -285,13 +365,10 @@ Item {
         header: qsTr("帮助")
         items: [
             { id: "shortcuts", label: qsTr("快捷键与鼠标"), icon: "help" },
-            { id: "mcp", label: qsTr("MCP 接入信息"), icon: "plug" },
-            { separator: true },
-            { id: "about", label: qsTr("关于 Mimic"), icon: "info" }
+            { id: "mcp", label: qsTr("MCP 接入信息"), icon: "plug" }
         ]
         onTriggered: function(id) {
             if (id === "shortcuts") root.shortcutsRequested()
-            else if (id === "about") root.aboutRequested()
             else if (id === "mcp") mcpPopup.open()
         }
     }

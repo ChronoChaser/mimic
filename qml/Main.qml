@@ -26,6 +26,8 @@ ApplicationWindow {
     property bool forceClose: false
     property bool welcomeActive: true
     property string pendingAction: ""
+    property string pendingOpenPath: ""
+    property var recentFiles: []
     property string viewportLayout: "single"
     property string layoutBeforeUV: "single"
     property int startupMcpPort: MIMIC_MCP_PORT
@@ -34,7 +36,8 @@ ApplicationWindow {
                                   || exportObjDialog.visible || exportFbxDialog.visible
                                   || exportGlbDialog.visible
     property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
-                                      && !unsavedDialog.opened && !fileDialogOpen
+                                      && !settingsDialog.opened && !unsavedDialog.opened
+                                      && !fileDialogOpen
 
     Editor {
         id: editor
@@ -58,20 +61,7 @@ ApplicationWindow {
             qsTr("JSON 文件 (*.json)"),
             qsTr("所有文件 (*)")
         ]
-        onAccepted: {
-            var text = fileIo.readText(selectedFile)
-            if (fileIo.lastError !== "") {
-                editor.notify(fileIo.lastError, "error")
-                return
-            }
-            if (editor.loadScene(text, fileIo.toLocalPath(selectedFile))) {
-                outliner.tab = 0
-                inspector.tab = 0
-                editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(selectedFile)), "success")
-            } else {
-                editor.notify(editor.lastError, "error")
-            }
-        }
+        onAccepted: window.openScenePath(fileIo.toLocalPath(selectedFile))
         onRejected: window.pendingAction = ""
     }
 
@@ -97,7 +87,10 @@ ApplicationWindow {
                 window.pendingAction = ""
             }
         }
-        onRejected: window.pendingAction = ""
+        onRejected: {
+            window.pendingAction = ""
+            window.pendingOpenPath = ""
+        }
     }
 
     FileDialog {
@@ -151,6 +144,7 @@ ApplicationWindow {
             editor: editor
             mcp: mcp
             mcpPort: window.startupMcpPort > 0 ? window.startupMcpPort : 6712
+            recentFiles: window.recentFiles
             onNewSceneRequested: window.requestAction("new")
             onOpenRequested: window.requestAction("open")
             onImportRequested: importMeshDialog.open()
@@ -163,6 +157,15 @@ ApplicationWindow {
             onQuitRequested: window.requestAction("quit")
             onShortcutsRequested: window.showHelp("shortcuts")
             onAboutRequested: window.showHelp("about")
+            onRecentFileRequested: function(path) { window.openRecentFile(path) }
+            onSystemSettingsRequested: {
+                settingsDialog.mode = "system"
+                settingsDialog.open()
+            }
+            onPreferencesRequested: {
+                settingsDialog.mode = "preferences"
+                settingsDialog.open()
+            }
         }
 
         TopologyToolBar {
@@ -285,6 +288,13 @@ ApplicationWindow {
         onCloseRequested: close()
     }
 
+    SettingsDialog {
+        id: settingsDialog
+        editor: editor
+        mcp: mcp
+        onCloseRequested: close()
+    }
+
     ConfirmDialog {
         id: unsavedDialog
         title: qsTr("保存更改？")
@@ -296,7 +306,10 @@ ApplicationWindow {
         showAlternate: true
         onAccepted: window.saveBeforePendingAction()
         onAlternated: window.discardAndContinue()
-        onRejected: window.pendingAction = ""
+        onRejected: {
+            window.pendingAction = ""
+            window.pendingOpenPath = ""
+        }
     }
 
     Connections {
@@ -493,6 +506,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        recentFiles = fileIo.recentFiles()
         mcp.toolDefinitions = McpTools.definitions()
         if (startupMcpPort > 0) {
             if (!mcp.start(startupMcpPort))
@@ -540,6 +554,11 @@ ApplicationWindow {
             editor.notify(qsTr("已新建空白场景"), "info")
         } else if (action === "open") {
             openDialog.open()
+        } else if (action === "openRecent") {
+            var recentPath = pendingOpenPath
+            pendingOpenPath = ""
+            if (recentPath !== "")
+                openScenePath(recentPath)
         } else if (action === "example") {
             editor.loadDemo()
             window.welcomeActive = false
@@ -592,6 +611,35 @@ ApplicationWindow {
             return false
         }
         editor.markSaved(path)
+        addRecentFile(path)
+        return true
+    }
+
+    function addRecentFile(path) {
+        fileIo.addRecentFile(path)
+        recentFiles = fileIo.recentFiles()
+    }
+
+    function openRecentFile(path) {
+        pendingOpenPath = path
+        requestAction("openRecent")
+    }
+
+    function openScenePath(path) {
+        var text = fileIo.readText(fileIo.fromLocalPath(path))
+        if (fileIo.lastError !== "") {
+            editor.notify(fileIo.lastError, "error")
+            return false
+        }
+        if (!editor.loadScene(text, path)) {
+            editor.notify(editor.lastError, "error")
+            return false
+        }
+        outliner.tab = 0
+        inspector.tab = 0
+        addRecentFile(path)
+        editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(fileIo.fromLocalPath(path))),
+                      "success")
         return true
     }
 

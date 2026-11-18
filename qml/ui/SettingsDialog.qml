@@ -1,0 +1,201 @@
+import QtQuick
+import QtQuick.Controls
+import "../js/theme.js" as Ui
+
+Popup {
+    id: root
+    property var editor: null
+    property var mcp: null
+    property string mode: "system" // system | preferences
+    signal closeRequested()
+
+    parent: Overlay.overlay
+    x: parent ? Math.round((parent.width - width) / 2) : 0
+    y: parent ? Math.round((parent.height - height) / 2) : 0
+    width: 470
+    padding: 22
+    modal: true
+    dim: true
+    focus: true
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    background: Rectangle {
+        color: Ui.surfaceRaised
+        radius: 12
+        border.width: 1
+        border.color: Ui.borderStrong
+    }
+
+    contentItem: Column {
+        spacing: 14
+
+        Item {
+            width: parent.width
+            height: 32
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 9
+                BrandMark { width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.mode === "system" ? qsTr("系统设置") : qsTr("用户偏好设置")
+                    color: Ui.text
+                    font.family: Ui.fontDisplay
+                    font.pixelSize: 18
+                    font.weight: 500
+                }
+            }
+            IconButton {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "close"
+                tooltip: qsTr("关闭")
+                buttonSize: 28
+                onClicked: root.closeRequested()
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Ui.borderSoft
+        }
+
+        Column {
+            visible: root.mode === "system"
+            width: parent.width
+            spacing: 10
+
+            Text {
+                width: parent.width
+                text: qsTr("Mimic 0.10.0")
+                color: Ui.text
+                font.family: Ui.fontDisplay
+                font.pixelSize: 22
+                font.weight: 500
+            }
+            Text {
+                width: parent.width
+                text: qsTr("轻量级 3D 建模、网格编辑与骨骼预览。")
+                color: Ui.textMuted
+                font.family: Ui.fontFamily
+                font.pixelSize: 11
+            }
+
+            Repeater {
+                model: [
+                    { label: qsTr("运行平台"), value: Qt.platform.os },
+                    { label: qsTr("界面语言"), value: qsTr("简体中文") },
+                    { label: qsTr("MCP 服务"), value: root.mcp && root.mcp.running
+                          ? qsTr("运行中 · 端口 %1").arg(root.mcp.port) : qsTr("关闭") },
+                    { label: qsTr("场景格式"), value: qsTr("Mimic JSON · v3") }
+                ]
+                delegate: Item {
+                    width: parent.width
+                    height: 30
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.label
+                        color: Ui.textMuted
+                        font.family: Ui.fontFamily
+                        font.pixelSize: 11
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.value
+                        color: Ui.textSecondary
+                        font.family: Ui.monoFamily
+                        font.pixelSize: 11
+                    }
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 1
+                        color: Ui.alpha(Ui.borderSoft, 0.6)
+                    }
+                }
+            }
+
+            Text {
+                width: parent.width
+                text: qsTr("MCP 端口通过启动参数 --mcp-port 配置。系统设置当前为只读运行信息。")
+                color: Ui.textFaint
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        Column {
+            visible: root.mode === "preferences"
+            width: parent.width
+            spacing: 7
+
+            Text {
+                width: parent.width
+                text: qsTr("视口与操作")
+                color: Ui.textMuted
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
+                font.letterSpacing: 0.4
+            }
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("显示地面网格")
+                checked: root.editor ? root.editor.showGrid : true
+                onToggled: function(value) { if (root.editor) root.editor.showGrid = value }
+            }
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("线框叠加")
+                checked: root.editor ? root.editor.wireframeOverlay : false
+                onToggled: function(value) { if (root.editor) root.editor.wireframeOverlay = value }
+            }
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("吸附")
+                checked: root.editor ? root.editor.snapEnabled : false
+                onToggled: function(value) { if (root.editor) root.editor.snapEnabled = value }
+            }
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("阴影")
+                checked: root.editor ? root.editor.shadows : true
+                onToggled: function(value) { if (root.editor) root.editor.shadows = value }
+            }
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("环境光遮蔽")
+                checked: root.editor ? root.editor.ambientOcclusion : true
+                onToggled: function(value) { if (root.editor) root.editor.ambientOcclusion = value }
+            }
+
+            Item { width: 1; height: 3 }
+
+            Text {
+                width: parent.width
+                text: qsTr("偏好设置影响当前会话。")
+                color: Ui.textFaint
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
+            }
+
+            FlatButton {
+                text: qsTr("恢复视口默认值")
+                compact: true
+                baseColor: Ui.textSecondary
+                onClicked: {
+                    if (!root.editor)
+                        return
+                    root.editor.showGrid = true
+                    root.editor.wireframeOverlay = true
+                    root.editor.snapEnabled = false
+                    root.editor.shadows = true
+                    root.editor.ambientOcclusion = true
+                }
+            }
+        }
+    }
+}

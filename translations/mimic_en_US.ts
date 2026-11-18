@@ -1042,12 +1042,12 @@
 <context>
     <name>FileIo</name>
     <message>
-        <location filename="../src/fileio.cpp" line="+43"/>
+        <location filename="../src/fileio.cpp" line="+44"/>
         <source>无法读取图像：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+84"/>
         <source>无法打开文件：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1081,12 +1081,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+190"/>
+        <location line="+192"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-154"/>
+        <location line="-156"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1247,21 +1247,31 @@
     </message>
     <message>
         <location line="+2"/>
-        <source>新建 / 打开</source>
+        <source>系统设置 / 用户偏好设置 / 关于 Mimic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>新建 / 打开场景</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>最近打开的文件、示例场景；导入…、导出子菜单；退出</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>OBJ/FBX/GLB（含 UV/材质/贴图）；导出 OBJ/ASCII FBX/GLB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2"/>
         <source>保存 / 另存为</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>导入 OBJ/FBX/GLB（含 UV/材质/贴图）；导出 OBJ/ASCII FBX/GLB</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>场景材质库列表；创建材质、编辑共享材质、指定给选中对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1345,26 +1355,26 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+54"/>
+        <location filename="../qml/Main.qml" line="+57"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+27"/>
+        <location line="+14"/>
         <source>Mimic 场景 (*.mimic)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-26"/>
-        <location line="+27"/>
+        <location line="-13"/>
+        <location line="+14"/>
         <source>JSON 文件 (*.json)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-26"/>
-        <location line="+27"/>
-        <location line="+26"/>
+        <location line="-13"/>
+        <location line="+14"/>
+        <location line="+29"/>
         <location line="+10"/>
         <location line="+9"/>
         <location line="+9"/>
@@ -1372,17 +1382,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-70"/>
+        <location line="+508"/>
         <source>已打开 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-571"/>
         <source>保存 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+28"/>
         <source>导入 OBJ / FBX / GLB</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1425,32 +1435,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+153"/>
-        <location line="+230"/>
+        <location line="+170"/>
+        <location line="+234"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-229"/>
-        <location line="+230"/>
+        <location line="-233"/>
+        <location line="+234"/>
         <source>“%1”有尚未保存的更改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-229"/>
-        <location line="+230"/>
+        <location line="-233"/>
+        <location line="+234"/>
         <source>保存并继续</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-229"/>
-        <location line="+230"/>
+        <location line="-233"/>
+        <location line="+234"/>
         <source>取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-229"/>
-        <location line="+230"/>
+        <location line="-233"/>
+        <location line="+234"/>
         <source>不保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1460,12 +1470,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+13"/>
         <source>已加载宝箱怪示例场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+92"/>
         <source>请先选择网格对象再编辑 UV</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2166,6 +2176,115 @@
     </message>
 </context>
 <context>
+    <name>SettingsDialog</name>
+    <message>
+        <location filename="../qml/ui/SettingsDialog.qml" line="+41"/>
+        <source>系统设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>用户偏好设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <location line="+38"/>
+        <source>关闭</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-19"/>
+        <source>Mimic 0.10.0</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>轻量级 3D 建模、网格编辑与骨骼预览。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>运行平台</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>界面语言</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>简体中文</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>MCP 服务</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>运行中 · 端口 %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>场景格式</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Mimic JSON · v3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>MCP 端口通过启动参数 --mcp-port 配置。系统设置当前为只读运行信息。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>视口与操作</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>显示地面网格</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>线框叠加</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>吸附</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>阴影</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>环境光遮蔽</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>偏好设置影响当前会话。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>恢复视口默认值</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>StatusBar</name>
     <message>
         <location filename="../qml/panels/StatusBar.qml" line="+25"/>
@@ -2279,49 +2398,49 @@
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../qml/panels/TopBar.qml" line="+57"/>
-        <location line="+149"/>
+        <location filename="../qml/panels/TopBar.qml" line="+90"/>
+        <location line="+170"/>
         <source>文件</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-142"/>
-        <location line="+177"/>
+        <location line="-160"/>
+        <location line="+221"/>
         <source>编辑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-170"/>
-        <location line="+214"/>
+        <location line="-211"/>
+        <location line="+255"/>
         <source>帮助</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-203"/>
-        <location line="+163"/>
+        <location line="-241"/>
+        <location line="+201"/>
         <source>撤销 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-163"/>
-        <location line="+163"/>
+        <location line="-201"/>
+        <location line="+201"/>
         <source>撤销</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-155"/>
-        <location line="+158"/>
+        <location line="-193"/>
+        <location line="+196"/>
         <source>重做 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-158"/>
-        <location line="+158"/>
+        <location line="-196"/>
+        <location line="+196"/>
         <source>重做</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-99"/>
+        <location line="-137"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2336,7 +2455,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+24"/>
         <source>新建场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2346,27 +2465,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>导入 OBJ / FBX / GLB…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>导出 OBJ…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>导出 FBX (ASCII)…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>导出 GLB…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+10"/>
         <source>保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2376,17 +2475,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>加载示例场景</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>退出 Mimic</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+29"/>
+        <location line="+56"/>
         <source>复制对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2416,12 +2505,67 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-59"/>
         <source>关于 Mimic</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="-44"/>
+        <source>最近打开的文件</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>无最近文件</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>示例场景</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>导入…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>导出</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>OBJ…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>FBX (ASCII)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>GLB…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>退出</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>系统设置…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>用户偏好设置…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+102"/>
         <source>MCP 服务</source>
         <translation type="unfinished"></translation>
     </message>

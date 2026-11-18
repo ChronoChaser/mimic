@@ -398,7 +398,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | --- | --- | --- | --- |
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
 | `FbxBinary` | ~970 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取 | 不导出二进制 FBX，不解析动画/复杂材质节点图 |
-| `FileIo` | ~110 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
+| `FileIo` | ~140 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
@@ -422,6 +422,14 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 - 任何 `sceneReloaded` / `objectAdded` 都会关闭欢迎层，避免在用户已开始工作后重新出现。
 
 欢迎层只遮挡视口并拦截视口输入；顶栏和侧栏仍可使用。这样默认场景保持干净，同时示例项目仍然是一键可达的“欢迎示例”。
+
+## 11.1 顶部菜单与设置
+
+`TopBar.qml` 的左上角品牌区是程序菜单入口（打开 `programMenu`），包含系统设置、用户偏好设置和关于 Mimic；帮助菜单只保留快捷键与 MCP 接入信息。文件菜单固定为四组：新建/打开/最近打开的文件/示例场景，保存/另存为，导入/导出子菜单，退出。`MenuPopup` 支持 `children` 子菜单，通过 Loader 递归打开右侧菜单；最近文件子菜单由 `Main.recentFiles` 动态生成。
+
+最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
+
+`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。
 
 ## 12. 扩展点与约束
 

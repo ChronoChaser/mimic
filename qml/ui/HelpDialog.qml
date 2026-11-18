@@ -122,9 +122,11 @@ Popup {
                           ] },
                         { title: qsTr("文件"),
                           rows: [
-                              { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
+                              { key: "Mimic 品牌", label: qsTr("系统设置 / 用户偏好设置 / 关于 Mimic") },
+                              { key: "Ctrl + N / O", label: qsTr("新建 / 打开场景") },
                               { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") },
-                              { key: "文件菜单", label: qsTr("导入 OBJ/FBX/GLB（含 UV/材质/贴图）；导出 OBJ/ASCII FBX/GLB") },
+                              { key: "文件菜单", label: qsTr("最近打开的文件、示例场景；导入…、导出子菜单；退出") },
+                              { key: "导入 / 导出", label: qsTr("OBJ/FBX/GLB（含 UV/材质/贴图）；导出 OBJ/ASCII FBX/GLB") },
                               { key: "材质窗格", label: qsTr("场景材质库列表；创建材质、编辑共享材质、指定给选中对象") },
                               { key: "材质 → 图像贴图", label: qsTr("BMP / JPG / PNG / PSD / TGA / TIFF / WebP") }
                           ] }

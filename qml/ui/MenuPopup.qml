@@ -12,11 +12,15 @@ Popup {
     property string header: ""
     property bool alignRight: false
     property bool dropUp: false
+    property string placement: "below" // below | right
+    property var submenuItems: []
+    property Item submenuAnchor: null
     signal triggered(string id)
 
     parent: target
-    x: alignRight && target ? target.width - width : 0
-    y: target ? (dropUp ? -height - 6 : target.height + 6) : 0
+    x: placement === "right" && target ? target.width + 4
+       : (alignRight && target ? target.width - width : 0)
+    y: placement === "right" ? 0 : (target ? (dropUp ? -height - 6 : target.height + 6) : 0)
     width: menuWidth
     padding: 5
     modal: false
@@ -28,6 +32,32 @@ Popup {
         border.width: 1
         border.color: Ui.borderStrong
         layer.enabled: true
+    }
+
+    function showSubmenu(anchor, itemData) {
+        if (!itemData || !itemData.children || itemData.children.length === 0)
+            return
+        submenuAnchor = anchor
+        submenuItems = itemData.children
+        if (submenuLoader.item) {
+            submenuLoader.item.close()
+            submenuLoader.active = false
+        }
+        closePolicy = Popup.CloseOnEscape
+        submenuLoader.active = true
+    }
+
+    function hideSubmenu() {
+        if (submenuLoader.item)
+            submenuLoader.item.close()
+        submenuLoader.active = false
+        closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    }
+
+    onClosed: {
+        if (submenuLoader.item)
+            submenuLoader.item.close()
+        submenuLoader.active = false
     }
 
     contentItem: Column {
@@ -92,6 +122,10 @@ Popup {
                     }
                     Text {
                         text: modelData.label || ""
+                        width: Math.max(40, row.width - 34
+                                        - (modelData.shortcut ? 64 : 0)
+                                        - (modelData.children ? 18 : 0))
+                        elide: Text.ElideRight
                         color: modelData.danger ? Ui.danger
                                                : (modelData.enabled === false ? Ui.textFaint : Ui.text)
                         font.family: Ui.fontFamily
@@ -102,12 +136,22 @@ Popup {
                 Text {
                     visible: !modelData.separator && !!modelData.shortcut
                     anchors.right: parent.right
-                    anchors.rightMargin: 9
+                    anchors.rightMargin: 22
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.shortcut || ""
                     color: Ui.textFaint
                     font.family: Ui.monoFamily
                     font.pixelSize: 10
+                }
+
+                Icon {
+                    visible: !modelData.separator && !!modelData.children
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "chevronRight"
+                    size: 10
+                    color: Ui.textFaint
                 }
 
                 Icon {
@@ -126,7 +170,17 @@ Popup {
                     enabled: !modelData.separator && modelData.enabled !== false
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    onEntered: {
+                        if (modelData.children && modelData.children.length > 0)
+                            popup.showSubmenu(row, modelData)
+                        else
+                            popup.hideSubmenu()
+                    }
                     onClicked: {
+                        if (modelData.children && modelData.children.length > 0) {
+                            popup.showSubmenu(row, modelData)
+                            return
+                        }
                         popup.close()
                         popup.triggered(modelData.id || "")
                     }
@@ -134,4 +188,25 @@ Popup {
             }
         }
     }
+
+    Loader {
+        id: submenuLoader
+        active: false
+        source: "MenuPopup.qml"
+        onLoaded: {
+            item.target = popup.submenuAnchor
+            item.items = popup.submenuItems
+            item.placement = "right"
+            item.menuWidth = popup.menuWidth
+            item.open()
+            item.triggered.connect(function(id) {
+                popup.close()
+                popup.triggered(id)
+            })
+            item.closed.connect(function() {
+                popup.closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            })
+        }
+    }
+
 }

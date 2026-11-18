@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -27,6 +28,9 @@ public:
     Q_INVOKABLE QVariantMap readBinaryFbx(const QUrl &url) const;
     Q_INVOKABLE QVariantMap readBinaryGlb(const QUrl &url) const;
     Q_INVOKABLE bool writeBinaryGlb(const QUrl &url, const QVariantList &parts) const;
+    Q_INVOKABLE QStringList recentFiles() const;
+    Q_INVOKABLE void addRecentFile(const QString &path) const;
+    Q_INVOKABLE void clearRecentFiles() const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     QString lastError() const { return m_lastError; }

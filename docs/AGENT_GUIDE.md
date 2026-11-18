@@ -42,7 +42,11 @@
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
 | `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
 | `qml/viewport/UVEditorPane.qml` | 停靠式实时 UV 编辑器（UV 点、贴图/棋盘格、重置/翻转） | 仅编辑 UV0；拖拽必须包在一个撤销事务中；蒙皮/锁定对象只读 |
-| `qml/viewport/ScenePane.qml` | 双/四视图里的顶/前/左只读同步窗格 | 共享 Editor 和相机目标；不接收拾取/Gizmo，不复制交互逻辑 |
+| `qml/viewport/ScenePane.qml` | 双/四视图里的只读同步窗格 | 共享 Editor；每个窗格独立视角/投影/自由轨道；不接收拾取/Gizmo |
+| `qml/ui/MenuPopup.qml` | 顶部/视口菜单弹出框，支持 `children` 子菜单 | 子菜单用递归 Loader；顶层切换调用 `TopBar.closeMenus()` |
+| `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；偏好仅当前会话 |
+| `qml/panels/TopBar.qml` | 品牌程序菜单、文件/编辑/帮助菜单、最近文件 | 文件菜单分组是产品约定；品牌左侧打开程序菜单 |
+| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件 QSettings | 最近文件最多 10 条；保存/打开后更新 |
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
 | `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
@@ -202,6 +206,8 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 40. **UV 编辑是停靠窗格，不再是模态框**。材质页按钮发出 `uvEditRequested`，由 `InspectorPanel` 转给 `Main.openUVEditor()`；打开时记录 `layoutBeforeUV`，关闭恢复。不要再恢复旧的 `Popup`/`UVDialog` 遮罩实现。
 41. **OrthographicCamera 的 magnification 是屏幕缩放而不是世界高度**。ScenePane/主视口用 `Math.max(1, height) / orthoHeight` 同时设置 vertical/horizontal magnification，才能得到正确大小的平行视图；直接填世界高度会缩成几像素。主视口和 ScenePane 两侧的透视/平行相机都要随视角切换 `camera` 引用和 lookAt。
 42. **GLB 的 UV V 轴与 Mimic 相反**。读写 GLB 时在 C++ 中做 `v = 1 - v`；材质贴图写入 GLB 时要嵌入 PNG/JPEG，外部 file URL 通过 QImage 重新编码。GLB 只导出三角网格（渲染顶点/法线/UV），对象变换烘焙进顶点；不要声称保留骨骼/蒙皮。
+43. **文件/程序菜单的分组是产品约定**。文件菜单顺序固定为：新建、打开、最近（子菜单）、示例；保存、另存为；导入、导出（子菜单）；退出。左上角品牌打开程序菜单，系统设置/用户偏好/关于 Mimic 只能放在这里，不要再放回帮助菜单。顶层菜单切换用 `TopBar.closeMenus()`，否则上一个菜单（尤其打开子菜单时）不会关闭。最近文件存 `FileIo` 的 QSettings。
+44. **MenuPopup 子菜单使用递归 Loader**。父菜单打开子菜单时把 closePolicy 收为仅 Esc，子菜单关闭后恢复；不要在菜单项 label 中写 `>`，箭头由 `chevronRight` 图标绘制。
 
 ## 7. 测试基线
 
