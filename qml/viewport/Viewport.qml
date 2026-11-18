@@ -9,7 +9,9 @@ Item {
     id: viewport
     clip: true
     property var editor: null
+    property string layoutMode: "single"
     property bool welcomeActive: false
+    signal layoutRequested(string mode)
     signal welcomeDismissed()
     signal welcomeExampleRequested()
     signal welcomeOpenRequested()
@@ -1250,6 +1252,7 @@ Item {
     // Selection / mode readout
 
     Rectangle {
+        visible: viewport.width >= 640
         x: 16
         y: 14
         width: Math.min(310, Math.max(182, modeText.implicitWidth + 45))
@@ -1354,6 +1357,15 @@ Item {
                 iconSize: 16
                 onClicked: editor.frameSelection()
             }
+            IconButton {
+                id: layoutButton
+                icon: "grid"
+                tooltip: qsTr("视图布局")
+                active: viewport.layoutMode !== "single"
+                buttonSize: 30
+                iconSize: 16
+                onClicked: layoutMenu.open()
+            }
             Item {
                 width: 1
                 height: 30
@@ -1372,6 +1384,26 @@ Item {
                 onClicked: cameraMenu.open()
             }
         }
+    }
+
+    MenuPopup {
+        id: layoutMenu
+        target: layoutButton
+        alignRight: true
+        header: qsTr("视图布局")
+        menuWidth: 238
+        items: [
+            { id: "single", label: qsTr("单视图"), icon: "cube",
+              checked: viewport.layoutMode === "single" },
+            { id: "dual", label: qsTr("双视图 · 透视 + 顶视"), icon: "grid",
+              checked: viewport.layoutMode === "dual" },
+            { id: "quad", label: qsTr("四视图 · 透视 / 顶 / 前 / 侧"), icon: "grid",
+              checked: viewport.layoutMode === "quad" },
+            { separator: true },
+            { id: "uv", label: qsTr("UV 编辑 · 透视 + UV"), icon: "material",
+              checked: viewport.layoutMode === "uv" }
+        ]
+        onTriggered: function(id) { viewport.layoutRequested(id) }
     }
 
     MenuPopup {
@@ -1422,6 +1454,7 @@ Item {
     // Bottom mode switcher
 
     Rectangle {
+        visible: viewport.width >= 640
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
@@ -1547,6 +1580,7 @@ Item {
     }
 
     Rectangle {
+        visible: viewport.width >= 640
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.rightMargin: 16

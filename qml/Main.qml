@@ -26,6 +26,8 @@ ApplicationWindow {
     property bool forceClose: false
     property bool welcomeActive: true
     property string pendingAction: ""
+    property string viewportLayout: "single"
+    property string layoutBeforeUV: "single"
     property int startupMcpPort: MIMIC_MCP_PORT
     property bool fileDialogOpen: openDialog.visible || saveDialog.visible
                                   || importMeshDialog.visible
@@ -176,17 +178,63 @@ ApplicationWindow {
                 editor: editor
             }
 
-            Viewport {
+            GridLayout {
+                id: viewportGrid
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                editor: editor
-                welcomeActive: window.welcomeActive
-                onWelcomeDismissed: window.welcomeActive = false
-                onWelcomeExampleRequested: {
-                    window.welcomeActive = false
-                    window.requestAction("example")
+                columns: window.viewportLayout === "single" ? 1 : 2
+                rowSpacing: 1
+                columnSpacing: 1
+
+                Viewport {
+                    id: mainViewport
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    layoutMode: window.viewportLayout
+                    welcomeActive: window.welcomeActive
+                    onLayoutRequested: function(mode) { window.setViewportLayout(mode) }
+                    onWelcomeDismissed: window.welcomeActive = false
+                    onWelcomeExampleRequested: {
+                        window.welcomeActive = false
+                        window.requestAction("example")
+                    }
+                    onWelcomeOpenRequested: window.requestAction("open")
                 }
-                onWelcomeOpenRequested: window.requestAction("open")
+
+                ScenePane {
+                    visible: window.viewportLayout === "dual"
+                             || window.viewportLayout === "quad"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    viewMode: "top"
+                }
+
+                ScenePane {
+                    visible: window.viewportLayout === "quad"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    viewMode: "front"
+                }
+
+                ScenePane {
+                    visible: window.viewportLayout === "quad"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    viewMode: "left"
+                }
+
+                UVEditorPane {
+                    visible: window.viewportLayout === "uv"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    objectId: editor.activeObjectId
+                    onCloseRequested: window.closeUVEditor()
+                }
             }
 
             InspectorPanel {
@@ -195,6 +243,7 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 editor: editor
                 fileIo: fileIo
+                onUvEditRequested: window.openUVEditor()
             }
         }
 
@@ -526,6 +575,35 @@ ApplicationWindow {
         }
         editor.markSaved(path)
         return true
+    }
+
+    function setViewportLayout(mode) {
+        if (mode !== "single" && mode !== "dual" && mode !== "quad"
+                && mode !== "uv")
+            return
+        if (mode === "uv") {
+            openUVEditor()
+            return
+        }
+        viewportLayout = mode
+    }
+
+    function openUVEditor() {
+        if (!editor.activeObjectData) {
+            editor.notify(qsTr("请先选择网格对象再编辑 UV"), "info")
+            return
+        }
+        if (editor.activeObjectData.locked || editor.isSkinned(editor.activeObjectData)) {
+            editor.notify(qsTr("锁定或已蒙皮的对象不能编辑 UV"), "warning")
+            return
+        }
+        if (viewportLayout !== "uv")
+            layoutBeforeUV = viewportLayout
+        viewportLayout = "uv"
+    }
+
+    function closeUVEditor() {
+        viewportLayout = layoutBeforeUV === "uv" ? "single" : layoutBeforeUV
     }
 
     function resolveLocalRelative(rawPath, baseFile) {

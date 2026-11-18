@@ -8,6 +8,7 @@ Item {
     property var fileIo: null
     property int tab: 0
     property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
+    signal uvEditRequested()
 
     Rectangle {
         anchors.fill: parent
@@ -149,8 +150,11 @@ Item {
             onFileIoChanged: if (root.tab === 2 && item) item.fileIo = root.fileIo
             onLoaded: {
                 item.editor = editor
-                if (root.tab === 2)
+                if (root.tab === 2) {
                     item.fileIo = root.fileIo
+                    if (item.uvEditRequested)
+                        item.uvEditRequested.connect(root.uvEditRequested)
+                }
             }
         }
 

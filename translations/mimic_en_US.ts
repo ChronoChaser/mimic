@@ -1080,12 +1080,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+189"/>
+        <location line="+190"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-153"/>
+        <location line="-154"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1226,7 +1226,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>拖动 UV 角点实时更新贴图；支持翻转与盒式重置</source>
+        <source>单视图 / 双视图 / 四视图 / UV 双窗格；辅助视图同步</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>切换到右侧 UV 窗格；拖动角点实时更新贴图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1290,23 +1295,23 @@
     <name>InspectorPanel</name>
     <message>
         <location filename="../qml/panels/InspectorPanel.qml" line="+10"/>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-56"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+51"/>
+        <location line="+52"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-51"/>
+        <location line="-52"/>
         <source>渲染</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1316,7 +1321,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>属性</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1339,7 +1344,7 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+51"/>
+        <location filename="../qml/Main.qml" line="+53"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1407,7 +1412,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+99"/>
+        <location line="+146"/>
         <location line="+230"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
@@ -1447,7 +1452,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+63"/>
+        <source>请先选择网格对象再编辑 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>锁定或已蒙皮的对象不能编辑 UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
         <source>不支持的模型格式：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1470,7 +1485,7 @@
 <context>
     <name>MaterialPage</name>
     <message>
-        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+38"/>
+        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+39"/>
         <source>无贴图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1575,12 +1590,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>请先选择网格对象</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>选择对象后可编辑 UV。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1630,7 +1640,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+13"/>
         <source>选择基础色贴图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2076,6 +2086,29 @@
     </message>
 </context>
 <context>
+    <name>ScenePane</name>
+    <message>
+        <location filename="../qml/viewport/ScenePane.qml" line="+12"/>
+        <source>顶视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>前视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>左视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+86"/>
+        <source>同步</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>StatusBar</name>
     <message>
         <location filename="../qml/panels/StatusBar.qml" line="+25"/>
@@ -2508,34 +2541,34 @@
     </message>
 </context>
 <context>
-    <name>UVDialog</name>
+    <name>UVEditorPane</name>
     <message>
-        <location filename="../qml/ui/UVDialog.qml" line="+120"/>
+        <location filename="../qml/viewport/UVEditorPane.qml" line="+126"/>
         <source>编辑 UV</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+20"/>
         <source>UV 编辑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>未选择对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+11"/>
-        <source>关闭</source>
+        <source>退出 UV 编辑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>请先选择网格对象。</source>
+        <source>请选择一个网格对象。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>对象已锁定，不能编辑 UV。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2546,12 +2579,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>拖动 UV 点可移动整组重合角点；贴图会在视口实时更新。UV 范围为 0–1。</source>
+        <source>拖动角点成组移动；贴图实时更新。UV 范围 0–1。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>重置盒式 UV</source>
+        <location line="+10"/>
+        <source>重置盒式</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2566,7 +2599,7 @@
     </message>
     <message>
         <location line="+14"/>
-        <source>%1 个 UV 角点</source>
+        <source>%1 个角点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2574,16 +2607,11 @@
         <source>无 UV</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location line="+150"/>
-        <source>完成</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>Viewport</name>
     <message>
-        <location filename="../qml/viewport/Viewport.qml" line="+65"/>
+        <location filename="../qml/viewport/Viewport.qml" line="+67"/>
         <source>顶点模式</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2740,7 +2768,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+421"/>
+        <location line="+422"/>
         <source>着色方式 (4 / 5 / 6)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2751,23 +2779,49 @@
     </message>
     <message>
         <location line="+8"/>
-        <location line="+175"/>
+        <location line="+205"/>
         <source>吸附</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-167"/>
+        <location line="-197"/>
         <source>聚焦选中 (F)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
-        <location line="+28"/>
+        <location line="+8"/>
+        <location line="+30"/>
+        <source>视图布局</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-12"/>
+        <location line="+48"/>
         <source>视角</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-16"/>
+        <location line="-33"/>
+        <source>单视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>双视图 · 透视 + 顶视</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>四视图 · 透视 / 顶 / 前 / 侧</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>UV 编辑 · 透视 + UV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>着色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2832,25 +2886,25 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1387"/>
-        <location line="+1388"/>
+        <location line="-1418"/>
+        <location line="+1419"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1387"/>
-        <location line="+1388"/>
+        <location line="-1418"/>
+        <location line="+1419"/>
         <source>边</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1387"/>
-        <location line="+1388"/>
+        <location line="-1418"/>
+        <location line="+1419"/>
         <source>面</source>
         <translation type="unfinished"></translation>
     </message>

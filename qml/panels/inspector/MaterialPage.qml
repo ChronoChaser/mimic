@@ -9,6 +9,7 @@ Column {
     property var editor: null
     property var fileIo: null
     property int rev: editor ? editor.dataRevision + editor.selectionRevision : 0
+    signal uvEditRequested()
     readonly property var obj: editor ? editor.activeObjectData : null
     readonly property var mat: {
         rev
@@ -332,13 +333,7 @@ Column {
         compact: true
         enabled: !!root.obj && root.editor
                  && !root.obj.locked && !root.editor.isSkinned(root.obj)
-        onClicked: {
-            if (!root.obj) {
-                root.editor.notify(qsTr("请先选择网格对象"), "info")
-                return
-            }
-            uvDialog.openFor(root.obj.id)
-        }
+        onClicked: root.uvEditRequested()
     }
 
     Text {
@@ -428,12 +423,6 @@ Column {
             if (root.editor)
                 root.editor.createMaterial(id, root.selectedCount > 0)
         }
-    }
-
-    UVDialog {
-        id: uvDialog
-        editor: root.editor
-        onCloseRequested: close()
     }
 
     FileDialog {

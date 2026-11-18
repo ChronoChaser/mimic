@@ -116,7 +116,8 @@ Popup {
                               { key: "Del / Backspace", label: qsTr("删除选中顶点、边或面") },
                               { key: "Ctrl + D", label: qsTr("复制选中对象") },
                               { key: "Ctrl + A / Esc", label: qsTr("全选 / 退出工具或取消选择") },
-                              { key: "材质 → UV 编辑", label: qsTr("拖动 UV 角点实时更新贴图；支持翻转与盒式重置") },
+                              { key: "视图布局", label: qsTr("单视图 / 双视图 / 四视图 / UV 双窗格；辅助视图同步") },
+                              { key: "材质 → UV 编辑", label: qsTr("切换到右侧 UV 窗格；拖动角点实时更新贴图") },
                               { key: "骨骼 → 预览 / 测试", label: qsTr("约束内旋转或拖动青色 IK 点；退出恢复原姿态") }
                           ] },
                         { title: qsTr("文件"),

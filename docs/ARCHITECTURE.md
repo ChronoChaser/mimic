@@ -195,7 +195,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 材质条目使用 `texture`（图像 URL）。`FileIo.imageInfo()` 通过 `QImageReader` 验证 BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等格式；`MaterialPage` 的文件对话框只展示这些过滤项，并在接受前调用 `imageInfo`。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。有 `mesh.uvs` 时直接使用导入 UV；否则按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒。蒙皮变形时 UV 仍取绑定姿态，避免贴图游动。没有贴图时 `baseColorMap=null`。
 
-**实时 UV 编辑器**：`UVDialog.qml` 以 0–1 的 UV 平面显示棋盘格/当前基础色贴图、UV 面轮廓和逐角 UV 点。拖动一个角点会移动所有 UV 坐标重合的角点，保留 UV 岛的接缝；拖动期间只建立一个撤销事务，`Editor.setObjectFaceUVs(id, faceUVs, true)` 更新 `mesh.faceUVs` 并调用 `Mesh.setFaceUVs()` 重建渲染 UV，`MeshNode` 随即刷新视口贴图。`resetObjectBoxUVs`、`flipObjectUVs` 提供盒式重置和 U/V 翻转。重建会改变渲染顶点接缝，因此已蒙皮/锁定对象禁止编辑 UV；编辑器只处理 UV0。
+**实时 UV 编辑器**：`UVEditorPane.qml` 作为可停靠窗格，以 0–1 的 UV 平面显示棋盘格/当前基础色贴图、UV 面轮廓和逐角 UV 点。拖动一个角点会移动所有 UV 坐标重合的角点，保留 UV 岛的接缝；拖动期间只建立一个撤销事务，`Editor.setObjectFaceUVs(id, faceUVs, true)` 更新 `mesh.faceUVs` 并调用 `Mesh.setFaceUVs()` 重建渲染 UV，`MeshNode` 随即刷新视口贴图。`resetObjectBoxUVs`、`flipObjectUVs` 提供盒式重置和 U/V 翻转。重建会改变渲染顶点接缝，因此已蒙皮/锁定对象禁止编辑 UV；编辑器只处理 UV0。
 
 ## 4.2.4 文件交换
 
@@ -273,9 +273,22 @@ position = target + distance * [cos(pitch)sin(yaw), sin(pitch), cos(pitch)cos(ya
 
 渲染设置：`backgroundColor`、`exposure`、`keyLightIntensity`、`shadows`、`ambientOcclusion`、`showGrid`、`showSkeleton`、`wireframeOverlay`、`shadingMode`。注意 `exposure` 当前通过灯光强度近似，并不是后处理曝光。
 
+## 4.5 多视图窗格
+
+`Main.qml` 的 `viewportLayout` 控制主工作区：`single`、`dual`（透视 + 顶视）、`quad`（透视 + 顶 / 前 / 侧）和 `uv`（透视 + UV 编辑）。只有一个主 `Viewport`，负责全部拾取、Gizmo、拓扑交互和 HUD；辅助窗格是只读的 `ScenePane`，复用同一个 `Editor`，因此对象、材质、选择、骨骼、蒙皮和拓扑永远同步。辅助窗格使用透视相机沿顶/前/左轴观察，并共享 `cameraTarget/cameraDistance`（`ScenePane.qml`），因此主视图聚焦/推拉会同步到三视图；它们不接收鼠标操作。主视图底部模式条在窄于 640 px 时隐藏，避免四窗格下溢出。
+
+`UVEditorPane` 是独立的无模态 UV 窗格，由材质页「UV 编辑…」或视图布局菜单打开。它只在活动对象是未锁定、未蒙皮网格时可用；打开时保存原布局，关闭后恢复。UV 拖动、贴图预览和主视图实时更新与独立编辑器完全相同，但不再遮挡 3D 视口。
+
+`Main.openUVEditor()` 是唯一入口：检查活动对象、记录 `layoutBeforeUV`、切换 `viewportLayout="uv"`；`closeUVEditor()` 恢复之前的单/双/四布局。布局状态是 UI 状态，不写入 `.mimic`，也不进入撤销栈。
+
 ## 5. 渲染结构
 
 ```text
+Main GridLayout
+├── Viewport.qml（主窗格：拾取/Gizmo/HUD）
+├── ScenePane.qml × 0–3（顶/前/左只读同步窗格）
+└── UVEditorPane.qml（可选 UV 窗格）
+
 Viewport.qml
 ├── 背景渐变（随 backgroundColor 改变）
 ├── View3D（主场景，透明背景）
@@ -414,8 +427,9 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 - 新组件选择叠加：遵循 `TopologyOverlay.qml` 的模式，在透明叠加视图中用世界坐标绘制，并在 `selectionChanged` / `dataRevisionChanged` 时重建数据。
 - 新 Gizmo 工具：`TransformGizmo.qml` 的 `hitTest/dragTo`。
 - 新材质参数：`materials.js` + `Editor.setMaterial()` + `MeshNode.syncAppearance()` + MaterialPage + MCP schema。
-- UV 相关操作：优先扩展 `Mesh.boxFaceUVs/setFaceUVs/flipFaceUVs` 与 `Editor.setObjectFaceUVs`，再由 `UVDialog` 或 MCP 调用；不要直接改 `mesh.uvs`，它由 `faceUVs` 重建。
+- UV 相关操作：优先扩展 `Mesh.boxFaceUVs/setFaceUVs/flipFaceUVs` 与 `Editor.setObjectFaceUVs`，再由 `UVEditorPane` 或 MCP 调用；不要直接改 `mesh.uvs`，它由 `faceUVs` 重建。
 - 骨骼预览/IK：姿态修改应走 `_rotateBoneSubtree`/`moveIKTarget` 并调用 `_clampPreviewBone`；退出必须从 `previewBoneState` 恢复。
+- 新视图窗格：优先新增 `ScenePane` 的 viewMode 或新的只读 pane 组件，不要在辅助窗格复制鼠标/Gizmo 逻辑；主窗格必须保持唯一交互入口。布局切换不应进入撤销栈或场景文件。
 - 新 MCP 工具：`mcptools.js` 的 `definitions()`/`call()` + `docs/MCP.md` + smoke test。
 - 新面板：`qml/panels/`；**不要**把场景状态复制到面板本地，应该直接操作 `Editor` API。
 
