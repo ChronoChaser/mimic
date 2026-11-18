@@ -10,6 +10,10 @@ Item {
     clip: true
     property var editor: null
     property string layoutMode: "single"
+    property string projectionMode: "perspective"
+    readonly property real orthoHeight: editor
+        ? 2 * editor.cameraDistance * Math.tan(editor.cameraFov * Math.PI / 360)
+        : 6
     property bool welcomeActive: false
     signal layoutRequested(string mode)
     signal welcomeDismissed()
@@ -421,7 +425,9 @@ Item {
             // normal is close to the view direction.
             distance = dragLen / Math.sqrt(len2)
         } else {
-            var wpp = M.worldPerPixel(editor.cameraFov, height, editor.cameraDistance)
+            var wpp = viewport.projectionMode === "orthographic"
+                      ? viewport.orthoHeight / Math.max(120, height)
+                      : M.worldPerPixel(editor.cameraFov, height, editor.cameraDistance)
             var scale = Math.max(0.0001, (Math.abs(object.scale[0])
                                           + Math.abs(object.scale[1])
                                           + Math.abs(object.scale[2])) / 3)
@@ -732,7 +738,7 @@ Item {
     View3D {
         id: view3d
         anchors.fill: parent
-        camera: camera
+        camera: viewport.projectionMode === "orthographic" ? orthoCamera : camera
 
         environment: SceneEnvironment {
             backgroundMode: SceneEnvironment.Transparent
@@ -788,6 +794,32 @@ Item {
             Component.onCompleted: updateLook()
         }
 
+        OrthographicCamera {
+            id: orthoCamera
+            property vector3d targetPoint: viewport.editor ? viewport.editor.cameraTarget
+                                                          : Qt.vector3d(0, 1, 0)
+            position: {
+                if (!viewport.editor)
+                    return Qt.vector3d(1, 2, 6)
+                var target = viewport.editor.cameraTarget
+                var yaw = viewport.editor.cameraYaw * Math.PI / 180
+                var pitch = viewport.editor.cameraPitch * Math.PI / 180
+                var distance = viewport.editor.cameraDistance
+                return Qt.vector3d(
+                    target.x + distance * Math.cos(pitch) * Math.sin(yaw),
+                    target.y + distance * Math.sin(pitch),
+                    target.z + distance * Math.cos(pitch) * Math.cos(yaw))
+            }
+            verticalMagnification: Math.max(1, viewport.height) / Math.max(0.01, viewport.orthoHeight)
+            horizontalMagnification: Math.max(1, viewport.height) / Math.max(0.01, viewport.orthoHeight)
+            clipNear: 0.03
+            clipFar: 600
+            function updateLook() { lookAt(targetPoint) }
+            onPositionChanged: updateLook()
+            onTargetPointChanged: updateLook()
+            Component.onCompleted: updateLook()
+        }
+
         DirectionalLight {
             eulerRotation: Qt.vector3d(-42, -27, 0)
             color: "#FFF0D6"
@@ -837,7 +869,7 @@ Item {
     View3D {
         id: overlayView
         anchors.fill: parent
-        camera: overlayCamera
+        camera: viewport.projectionMode === "orthographic" ? overlayOrthoCamera : overlayCamera
 
         environment: SceneEnvironment {
             backgroundMode: SceneEnvironment.Transparent
@@ -872,6 +904,32 @@ Item {
             Component.onCompleted: updateLook()
         }
 
+        OrthographicCamera {
+            id: overlayOrthoCamera
+            property vector3d targetPoint: viewport.editor ? viewport.editor.cameraTarget
+                                                          : Qt.vector3d(0, 1, 0)
+            position: {
+                if (!viewport.editor)
+                    return Qt.vector3d(1, 2, 6)
+                var target = viewport.editor.cameraTarget
+                var yaw = viewport.editor.cameraYaw * Math.PI / 180
+                var pitch = viewport.editor.cameraPitch * Math.PI / 180
+                var distance = viewport.editor.cameraDistance
+                return Qt.vector3d(
+                    target.x + distance * Math.cos(pitch) * Math.sin(yaw),
+                    target.y + distance * Math.sin(pitch),
+                    target.z + distance * Math.cos(pitch) * Math.cos(yaw))
+            }
+            verticalMagnification: Math.max(1, viewport.height) / Math.max(0.01, viewport.orthoHeight)
+            horizontalMagnification: Math.max(1, viewport.height) / Math.max(0.01, viewport.orthoHeight)
+            clipNear: 0.03
+            clipFar: 600
+            function updateLook() { lookAt(targetPoint) }
+            onPositionChanged: updateLook()
+            onTargetPointChanged: updateLook()
+            Component.onCompleted: updateLook()
+        }
+
         SkeletonOverlay {
             editor: viewport.editor
         }
@@ -889,6 +947,8 @@ Item {
             editor: viewport.editor
             view3d: overlayView
             camera: overlayCamera
+            projectionMode: viewport.projectionMode
+            orthoHeight: viewport.orthoHeight
         }
     }
 
@@ -1366,6 +1426,18 @@ Item {
                 iconSize: 16
                 onClicked: layoutMenu.open()
             }
+            IconButton {
+                icon: "frame"
+                tooltip: viewport.projectionMode === "orthographic"
+                         ? qsTr("平行投影（点击切换透视）")
+                         : qsTr("透视投影（点击切换平行）")
+                active: viewport.projectionMode === "orthographic"
+                buttonSize: 30
+                iconSize: 16
+                onClicked: viewport.projectionMode =
+                           viewport.projectionMode === "orthographic"
+                           ? "perspective" : "orthographic"
+            }
             Item {
                 width: 1
                 height: 30
@@ -1395,9 +1467,9 @@ Item {
         items: [
             { id: "single", label: qsTr("单视图"), icon: "cube",
               checked: viewport.layoutMode === "single" },
-            { id: "dual", label: qsTr("双视图 · 透视 + 顶视"), icon: "grid",
+            { id: "dual", label: qsTr("双视图 · 前视 + 透视"), icon: "grid",
               checked: viewport.layoutMode === "dual" },
-            { id: "quad", label: qsTr("四视图 · 透视 / 顶 / 前 / 侧"), icon: "grid",
+            { id: "quad", label: qsTr("四视图 · 前 / 顶 / 侧 + 透视"), icon: "grid",
               checked: viewport.layoutMode === "quad" },
             { separator: true },
             { id: "uv", label: qsTr("UV 编辑 · 透视 + UV"), icon: "material",
@@ -1438,13 +1510,22 @@ Item {
             { id: "bottom", label: qsTr("底视图") },
             { separator: true },
             { id: "focus", label: qsTr("聚焦选中"), icon: "focus", shortcut: "F" },
-            { id: "frameAll", label: qsTr("显示全部"), icon: "frame" }
+            { id: "frameAll", label: qsTr("显示全部"), icon: "frame" },
+            { separator: true },
+            { id: "projectionPerspective", label: qsTr("透视投影"),
+              checked: viewport.projectionMode === "perspective" },
+            { id: "projectionOrthographic", label: qsTr("平行投影"),
+              checked: viewport.projectionMode === "orthographic" }
         ]
         onTriggered: function(id) {
             if (id === "focus")
                 editor.frameSelection()
             else if (id === "frameAll")
                 editor.frameAll()
+            else if (id === "projectionPerspective")
+                viewport.projectionMode = "perspective"
+            else if (id === "projectionOrthographic")
+                viewport.projectionMode = "orthographic"
             else
                 editor.setCameraPreset(id)
         }

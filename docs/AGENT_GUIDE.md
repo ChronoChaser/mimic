@@ -197,8 +197,9 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 36. **UV 编辑器必须实时重建但只撤销一次**。`UVEditorPane` 拖动期间调用 `beginUserEdit` 一次，后续 `setObjectFaceUVs(..., true)` 走实时路径；松开才 `endUserEdit`。不要每帧入栈，也不要跳过 `rebuildRenderFromFaces`，否则视口贴图不会更新。UV 编辑会改变渲染顶点顺序，已蒙皮对象必须禁止。
 37. **骨骼预览必须可逆且不脏文档**。进入快照 head/quat 和局部静止四元数；旋转用 `_clampPreviewBone` 限制，IK 用 `moveIKTarget` 的 CCD 并逐关节约束。Gizmo 在预览中跳过 `beginUserEdit/endUserEdit`；退出恢复快照，`serializeScene` 在预览中写原始姿态。不要用普通 `performEdit` 包预览旋转。
 38. **旋转箭头按切线绘制**。`Icon.qml` 的旋转类图形统一用 `arcArrow()`，箭头位于圆弧终点并沿切线；不要手写 `arrow()` 坐标导致箭头反向。
-39. **多窗格只有一个交互主视口**。`Main.qml` 的 `viewportLayout` 为 `single/dual/quad/uv`；辅助 `ScenePane` 只共享 Editor 渲染，不复制 MouseArea/Gizmo。布局切换是 UI 状态，不进入撤销栈或场景文件。窄主窗格（<640 px）要隐藏底部模式条/统计，否则四视图会溢出。
+39. **多窗格只有一个交互主视口**。`Main.qml` 的 `viewportLayout` 为 `single/dual/quad/uv`。默认排列：双视图左前视/右主透视；四视图左上/右上/左下为前/顶/侧，右下为主透视。辅助 `ScenePane` 只共享 Editor 渲染，不复制拾取/Gizmo；它有自己的视角菜单、自由轨道和投影模式，每个窗格可独立切前/后/左/右/顶/底/自由视角和透视/平行。布局切换是 UI 状态，不进入撤销栈或场景文件。窄主窗格（<640 px）要隐藏底部模式条/统计。
 40. **UV 编辑是停靠窗格，不再是模态框**。材质页按钮发出 `uvEditRequested`，由 `InspectorPanel` 转给 `Main.openUVEditor()`；打开时记录 `layoutBeforeUV`，关闭恢复。不要再恢复旧的 `Popup`/`UVDialog` 遮罩实现。
+41. **OrthographicCamera 的 magnification 是屏幕缩放而不是世界高度**。ScenePane/主视口用 `Math.max(1, height) / orthoHeight` 同时设置 vertical/horizontal magnification，才能得到正确大小的平行视图；直接填世界高度会缩成几像素。主视口和 ScenePane 两侧的透视/平行相机都要随视角切换 `camera` 引用和 lookAt。
 
 ## 7. 测试基线
 

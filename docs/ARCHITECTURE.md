@@ -275,7 +275,9 @@ position = target + distance * [cos(pitch)sin(yaw), sin(pitch), cos(pitch)cos(ya
 
 ## 4.5 多视图窗格
 
-`Main.qml` 的 `viewportLayout` 控制主工作区：`single`、`dual`（透视 + 顶视）、`quad`（透视 + 顶 / 前 / 侧）和 `uv`（透视 + UV 编辑）。只有一个主 `Viewport`，负责全部拾取、Gizmo、拓扑交互和 HUD；辅助窗格是只读的 `ScenePane`，复用同一个 `Editor`，因此对象、材质、选择、骨骼、蒙皮和拓扑永远同步。辅助窗格使用透视相机沿顶/前/左轴观察，并共享 `cameraTarget/cameraDistance`（`ScenePane.qml`），因此主视图聚焦/推拉会同步到三视图；它们不接收鼠标操作。主视图底部模式条在窄于 640 px 时隐藏，避免四窗格下溢出。
+`Main.qml` 的 `viewportLayout` 控制主工作区：`single`、`dual`（左前视 + 右主透视）、`quad`（左上/右上/左下前/顶/侧平行投影，右下主透视）和 `uv`（主透视 + UV 编辑）。只有一个主 `Viewport`，负责全部拾取、Gizmo、拓扑交互和 HUD；辅助窗格是只读的 `ScenePane`，复用同一个 `Editor`，因此对象、材质、选择、骨骼、蒙皮和拓扑永远同步。辅助窗格（`ScenePane.qml`）各自保存视角方向、自由轨道参数和投影模式，默认显示平行投影的前/顶/侧视图；每个窗格都有视角菜单，可切到自由视角或其他方向，并在透视/平行投影间切换。自由视角下 Alt+左/中/右键可环绕/平移/推拉，固定视角也可平移和缩放。辅助窗格不参与拾取/Gizmo，但共享同一个 Editor 场景。主视口通过 HUD 的投影按钮或视角菜单在透视/平行间切换；平行相机与透视相机共享轨道位置和 lookAt，overlay 相机同步切换以保证拾取。主视图底部模式条在窄于 640 px 时隐藏，避免四窗格下溢出。
+
+平行投影使用 `OrthographicCamera`；实测其 magnification 是屏幕缩放而非世界高度，因此主视口/辅助窗格都使用 `height / orthoHeight` 作为 vertical/horizontal magnification（`orthoHeight = 2 * distance * tan(fov/2)`），否则模型会缩成几个像素。
 
 `UVEditorPane` 是独立的无模态 UV 窗格，由材质页「UV 编辑…」或视图布局菜单打开。它只在活动对象是未锁定、未蒙皮网格时可用；打开时保存原布局，关闭后恢复。UV 拖动、贴图预览和主视图实时更新与独立编辑器完全相同，但不再遮挡 3D 视口。
 

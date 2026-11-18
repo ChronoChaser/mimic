@@ -1226,7 +1226,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>单视图 / 双视图 / 四视图 / UV 双窗格；辅助视图同步</source>
+        <source>单/双/四/UV 窗格；每格可切视角与透视/平行</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1412,7 +1412,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+146"/>
+        <location line="+152"/>
         <location line="+230"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
@@ -2088,23 +2088,65 @@
 <context>
     <name>ScenePane</name>
     <message>
-        <location filename="../qml/viewport/ScenePane.qml" line="+12"/>
+        <location filename="../qml/viewport/ScenePane.qml" line="+30"/>
+        <location line="+220"/>
         <source>顶视图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-224"/>
+        <location line="+220"/>
         <source>前视图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-221"/>
+        <location line="+219"/>
+        <source>自由视角</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-217"/>
+        <location line="+220"/>
+        <source>后视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-219"/>
+        <location line="+220"/>
         <source>左视图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+86"/>
-        <source>同步</source>
+        <location line="-219"/>
+        <location line="+220"/>
+        <source>右视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-218"/>
+        <location line="+220"/>
+        <source>底视图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-218"/>
+        <source>平行</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>透视</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+220"/>
+        <source>透视投影</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>平行投影</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2520,7 +2562,7 @@
 <context>
     <name>TransformGizmo</name>
     <message>
-        <location filename="../qml/viewport/TransformGizmo.qml" line="+150"/>
+        <location filename="../qml/viewport/TransformGizmo.qml" line="+154"/>
         <source>骨骼不支持缩放，请使用移动或旋转</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2611,7 +2653,7 @@
 <context>
     <name>Viewport</name>
     <message>
-        <location filename="../qml/viewport/Viewport.qml" line="+67"/>
+        <location filename="../qml/viewport/Viewport.qml" line="+71"/>
         <source>顶点模式</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2763,7 +2805,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+779"/>
+        <location line="+835"/>
         <source>骨骼预览 · 旋转受约束 · 拖动青色 IK 点 · 退出恢复原姿态</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2779,23 +2821,33 @@
     </message>
     <message>
         <location line="+8"/>
-        <location line="+205"/>
+        <location line="+226"/>
         <source>吸附</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-197"/>
+        <location line="-218"/>
         <source>聚焦选中 (F)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+30"/>
+        <location line="+42"/>
         <source>视图布局</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-33"/>
+        <source>平行投影（点击切换透视）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>透视投影（点击切换平行）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <location line="+48"/>
         <source>视角</source>
         <translation type="unfinished"></translation>
@@ -2806,17 +2858,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>双视图 · 透视 + 顶视</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>四视图 · 透视 / 顶 / 前 / 侧</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+7"/>
         <source>UV 编辑 · 透视 + UV</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2886,30 +2928,50 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+2"/>
+        <source>透视投影</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>平行投影</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1418"/>
-        <location line="+1419"/>
+        <location line="-1495"/>
+        <location line="+1496"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1418"/>
-        <location line="+1419"/>
+        <location line="-1495"/>
+        <location line="+1496"/>
         <source>边</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1418"/>
-        <location line="+1419"/>
+        <location line="-1495"/>
+        <location line="+1496"/>
         <source>面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-89"/>
+        <source>双视图 · 前视 + 透视</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>四视图 · 前 / 顶 / 侧 + 透视</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+88"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>

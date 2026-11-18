@@ -186,6 +186,37 @@ ApplicationWindow {
                 rowSpacing: 1
                 columnSpacing: 1
 
+                ScenePane {
+                    id: frontPane
+                    visible: window.viewportLayout === "dual"
+                             || window.viewportLayout === "quad"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    viewMode: "front"
+                    projectionMode: "orthographic"
+                }
+
+                ScenePane {
+                    id: topPane
+                    visible: window.viewportLayout === "quad"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    viewMode: "top"
+                    projectionMode: "orthographic"
+                }
+
+                ScenePane {
+                    id: leftPane
+                    visible: window.viewportLayout === "quad"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    editor: editor
+                    viewMode: "left"
+                    projectionMode: "orthographic"
+                }
+
                 Viewport {
                     id: mainViewport
                     Layout.fillWidth: true
@@ -200,31 +231,6 @@ ApplicationWindow {
                         window.requestAction("example")
                     }
                     onWelcomeOpenRequested: window.requestAction("open")
-                }
-
-                ScenePane {
-                    visible: window.viewportLayout === "dual"
-                             || window.viewportLayout === "quad"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    editor: editor
-                    viewMode: "top"
-                }
-
-                ScenePane {
-                    visible: window.viewportLayout === "quad"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    editor: editor
-                    viewMode: "front"
-                }
-
-                ScenePane {
-                    visible: window.viewportLayout === "quad"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    editor: editor
-                    viewMode: "left"
                 }
 
                 UVEditorPane {

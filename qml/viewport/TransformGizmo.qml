@@ -13,6 +13,8 @@ Node {
     property var editor: null
     property var view3d: null
     property var camera: null
+    property string projectionMode: "perspective"
+    property real orthoHeight: 6
     property var drag: null
     property string hoverAxis: ""
     property string activeAxis: ""
@@ -28,9 +30,11 @@ Node {
         var dy = camera.position.y - p.y
         var dz = camera.position.z - p.z
         var dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
-        var wpp = 2 * Math.max(0.1, dist)
-                   * Math.tan(camera.fieldOfView * Math.PI / 360)
-                   / Math.max(240, view3d.height)
+        var wpp = root.projectionMode === "orthographic"
+                  ? root.orthoHeight / Math.max(240, view3d.height)
+                  : 2 * Math.max(0.1, dist)
+                    * Math.tan(camera.fieldOfView * Math.PI / 360)
+                    / Math.max(240, view3d.height)
         return Math.max(0.18, Math.min(5.0, wpp * 90))
     }
 
@@ -204,7 +208,9 @@ Node {
                 var pivot = pivotArray()
                 var cam = [camera.position.x, camera.position.y, camera.position.z]
                 var distance = M.distance(cam, pivot)
-                var wpp = M.worldPerPixel(editor.cameraFov, view3d.height, distance)
+                var wpp = root.projectionMode === "orthographic"
+                          ? root.orthoHeight / Math.max(240, view3d.height)
+                          : M.worldPerPixel(editor.cameraFov, view3d.height, distance)
                 var basis = M.cameraBasis(editor.cameraYaw, editor.cameraPitch)
                 var delta = M.sub(M.mul(basis.right, dx * wpp), M.mul(basis.up, dy * wpp))
                 editor.translateSelection(delta)
