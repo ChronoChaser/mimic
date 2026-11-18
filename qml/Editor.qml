@@ -1683,6 +1683,50 @@ Item {
         return created.length
     }
 
+    function exportBinaryParts() {
+        var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
+        var parts = []
+        for (var o = 0; o < source.length; ++o) {
+            var object = source[o]
+            if (!object || !object.mesh || object.visible === false)
+                continue
+            var mesh = object.mesh
+            var positions = []
+            var normals = []
+            var uvs = []
+            var q = M.quatFromEuler(object.rotation)
+            for (var i = 0; i < mesh.vertexCount; ++i) {
+                var p = M.transformPoint(object.position, object.rotation, object.scale,
+                                         [mesh.vertices[i * 3], mesh.vertices[i * 3 + 1],
+                                          mesh.vertices[i * 3 + 2]])
+                positions.push(p[0], p[1], p[2])
+                var n = M.quatRotate(q, [mesh.normals[i * 3], mesh.normals[i * 3 + 1],
+                                         mesh.normals[i * 3 + 2]])
+                var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+                if (nl > 1e-8)
+                    n = [n[0] / nl, n[1] / nl, n[2] / nl]
+                else
+                    n = [0, 1, 0]
+                normals.push(n[0], n[1], n[2])
+            }
+            if (mesh.uvs && mesh.uvs.length === mesh.vertexCount * 2)
+                uvs = Array.prototype.slice.call(mesh.uvs)
+            var material = cloneMaterial(object.material)
+            material.name = object.material ? object.material.name : qsTr("材质")
+            parts.push({
+                name: object.name,
+                materialId: object.materialId || "",
+                materialName: material.name,
+                material: material,
+                positions: positions,
+                normals: normals,
+                indices: Array.prototype.slice.call(mesh.indices),
+                uvs: uvs
+            })
+        }
+        return parts
+    }
+
     function exportMeshText(format) {
         var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
         if (source.length === 0)

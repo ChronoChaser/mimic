@@ -695,5 +695,18 @@ Item {
             compare(editor.boneById["bone-1"].quat, rest)
         }
 
+
+        function test_glbExportParts() {
+            editor.loadDemo()
+            editor.selectObject("obj-1", false, false)
+            var parts = editor.exportBinaryParts()
+            compare(parts.length, 1)
+            verify(parts[0].positions.length > 0)
+            verify(parts[0].indices.length % 3 === 0)
+            verify(parts[0].normals.length === parts[0].positions.length)
+            verify(parts[0].materialId !== "")
+            verify(parts[0].material !== null)
+        }
+
     }
 }

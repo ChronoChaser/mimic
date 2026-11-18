@@ -13,6 +13,7 @@ Item {
     signal importRequested()
     signal exportObjRequested()
     signal exportFbxRequested()
+    signal exportGlbRequested()
     signal saveRequested()
     signal saveAsRequested()
     signal exampleRequested()
@@ -203,13 +204,15 @@ Item {
         id: fileMenu
         target: fileButton
         header: qsTr("文件")
+        menuWidth: 238
         items: [
             { id: "new", label: qsTr("新建场景"), icon: "newFile", shortcut: "Ctrl+N" },
             { id: "open", label: qsTr("打开场景…"), icon: "folder", shortcut: "Ctrl+O" },
             { separator: true },
-            { id: "importMesh", label: qsTr("导入 OBJ / FBX…"), icon: "file" },
+            { id: "importMesh", label: qsTr("导入 OBJ / FBX / GLB…"), icon: "file" },
             { id: "exportObj", label: qsTr("导出 OBJ…"), icon: "save" },
             { id: "exportFbx", label: qsTr("导出 FBX (ASCII)…"), icon: "save" },
+            { id: "exportGlb", label: qsTr("导出 GLB…"), icon: "save" },
             { separator: true },
             { id: "save", label: qsTr("保存"), icon: "save", shortcut: "Ctrl+S" },
             { id: "saveAs", label: qsTr("另存为…"), shortcut: "Ctrl+Shift+S" },
@@ -224,6 +227,7 @@ Item {
             else if (id === "importMesh") root.importRequested()
             else if (id === "exportObj") root.exportObjRequested()
             else if (id === "exportFbx") root.exportFbxRequested()
+            else if (id === "exportGlb") root.exportGlbRequested()
             else if (id === "save") root.saveRequested()
             else if (id === "saveAs") root.saveAsRequested()
             else if (id === "example") root.exampleRequested()

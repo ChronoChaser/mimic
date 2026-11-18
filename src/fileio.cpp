@@ -1,5 +1,6 @@
 #include "fileio.h"
 #include "fbxbinary.h"
+#include "glbbinary.h"
 
 #include <QFile>
 #include <QImageReader>
@@ -59,6 +60,26 @@ QVariantMap FileIo::readBinaryFbx(const QUrl &url) const
             && !result.value(QStringLiteral("valid")).toBool())
         setError(result.value(QStringLiteral("error")).toString());
     return result;
+}
+
+QVariantMap FileIo::readBinaryGlb(const QUrl &url) const
+{
+    m_lastError.clear();
+    const QVariantMap result = GlbBinary::readFile(toLocalPath(url));
+    if (!result.value(QStringLiteral("valid")).toBool())
+        setError(result.value(QStringLiteral("error")).toString());
+    return result;
+}
+
+bool FileIo::writeBinaryGlb(const QUrl &url, const QVariantList &parts) const
+{
+    m_lastError.clear();
+    QString error;
+    if (!GlbBinary::writeFile(toLocalPath(url), parts, error)) {
+        setError(error);
+        return false;
+    }
+    return true;
 }
 
 QString FileIo::readText(const QUrl &url) const

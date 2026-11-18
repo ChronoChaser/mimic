@@ -608,9 +608,9 @@ function parseFBX(text, fallbackName) {
 
 // Convert the C++ binary FBX reader's geometry payload into editor meshes.
 // The reader returns FBX polygon indices (last index of a polygon is negative).
-function partsFromBinaryFbx(result) {
+function _partsFromBinaryMesh(result, label) {
     if (!result || result.valid !== true || !result.parts || result.parts.length === 0)
-        throw new Error(result && result.error ? result.error : "二进制 FBX 中没有网格")
+        throw new Error(result && result.error ? result.error : label + " 中没有网格")
     var parts = []
     for (var p = 0; p < result.parts.length; ++p) {
         var source = result.parts[p]
@@ -649,14 +649,22 @@ function partsFromBinaryFbx(result) {
         var mesh = Mesh.fromFaces(positions, faces, faceUVs)
         if (!mesh)
             continue
-        parts.push({ name: source.name || ("FBX " + (parts.length + 1)),
+        parts.push({ name: source.name || (label + " " + (parts.length + 1)),
                      mesh: mesh,
                      materialName: source.materialName || "",
                      material: source.material || null })
     }
     if (parts.length === 0)
-        throw new Error("二进制 FBX 中没有可导入的网格")
+        throw new Error(label + " 中没有可导入的网格")
     return parts
+}
+
+function partsFromBinaryFbx(result) {
+    return _partsFromBinaryMesh(result, "FBX")
+}
+
+function partsFromBinaryGlb(result) {
+    return _partsFromBinaryMesh(result, "GLB")
 }
 
 function stringifyFBX(objects, sceneName) {

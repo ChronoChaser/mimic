@@ -32,6 +32,7 @@ ApplicationWindow {
     property bool fileDialogOpen: openDialog.visible || saveDialog.visible
                                   || importMeshDialog.visible
                                   || exportObjDialog.visible || exportFbxDialog.visible
+                                  || exportGlbDialog.visible
     property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
                                       && !unsavedDialog.opened && !fileDialogOpen
 
@@ -101,12 +102,13 @@ ApplicationWindow {
 
     FileDialog {
         id: importMeshDialog
-        title: qsTr("导入 OBJ / FBX")
+        title: qsTr("导入 OBJ / FBX / GLB")
         fileMode: FileDialog.OpenFile
         nameFilters: [
-            qsTr("3D 模型 (*.obj *.fbx)"),
+            qsTr("3D 模型 (*.obj *.fbx *.glb)"),
             qsTr("Wavefront OBJ (*.obj)"),
             qsTr("Autodesk FBX (*.fbx)"),
+            qsTr("glTF 二进制 (*.glb)"),
             qsTr("所有文件 (*)")
         ]
         onAccepted: window.importMeshFile(selectedFile)
@@ -130,6 +132,15 @@ ApplicationWindow {
         onAccepted: window.exportMeshFile("fbx", selectedFile)
     }
 
+    FileDialog {
+        id: exportGlbDialog
+        title: qsTr("导出 glTF 二进制 (GLB)")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "glb"
+        nameFilters: [qsTr("glTF 二进制 (*.glb)"), qsTr("所有文件 (*)")]
+        onAccepted: window.exportGlbFile(selectedFile)
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -145,6 +156,7 @@ ApplicationWindow {
             onImportRequested: importMeshDialog.open()
             onExportObjRequested: exportObjDialog.open()
             onExportFbxRequested: exportFbxDialog.open()
+            onExportGlbRequested: exportGlbDialog.open()
             onSaveRequested: window.saveCurrent()
             onSaveAsRequested: window.openSaveDialog()
             onExampleRequested: window.requestAction("example")
@@ -666,6 +678,11 @@ ApplicationWindow {
                 }
                 parts = FileFormats.parseOBJ(text, editor.sceneNameForPath(path),
                                              mtlTexts.join("\n"))
+            } else if (extension === "glb") {
+                var glb = fileIo.readBinaryGlb(url)
+                if (!glb.valid)
+                    throw new Error(glb.error || "无法解析 GLB")
+                parts = FileFormats.partsFromBinaryGlb(glb)
             } else if (extension === "fbx") {
                 // Binary FBX uses the C++ zlib-backed reader; ASCII files are
                 // parsed by fileformats.js after the binary probe declines.
@@ -703,6 +720,19 @@ ApplicationWindow {
             return
         }
         if (!fileIo.writeText(url, text)) {
+            editor.notify(fileIo.lastError, "error")
+            return
+        }
+        editor.notify(qsTr("已导出 %1").arg(fileIo.fileName(url)), "success")
+    }
+
+    function exportGlbFile(url) {
+        var parts = editor.exportBinaryParts()
+        if (!parts || parts.length === 0) {
+            editor.notify(qsTr("没有可导出的网格对象"), "warning")
+            return
+        }
+        if (!fileIo.writeBinaryGlb(url, parts)) {
             editor.notify(fileIo.lastError, "error")
             return
         }

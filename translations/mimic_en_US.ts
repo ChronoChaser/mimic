@@ -184,14 +184,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+69"/>
-        <location line="+4000"/>
+        <location line="+4044"/>
         <location line="+51"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4016"/>
+        <location line="-4060"/>
         <location line="+128"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -266,12 +266,13 @@
         <location line="+85"/>
         <location line="+2"/>
         <location line="+20"/>
-        <location line="+3443"/>
+        <location line="+1195"/>
+        <location line="+2292"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3443"/>
+        <location line="-3487"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -307,12 +308,12 @@
     </message>
     <message>
         <location line="+257"/>
-        <location line="+1001"/>
+        <location line="+1045"/>
         <source>请先选择一个网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-997"/>
+        <location line="-1041"/>
         <source>该对象已绑定蒙皮，请先解除绑定后再编辑网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -377,7 +378,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+60"/>
         <source>未知的网格类型：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -682,8 +683,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2863"/>
-        <location line="+2623"/>
+        <location line="-2907"/>
+        <location line="+2667"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -703,8 +704,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2361"/>
-        <location line="+2378"/>
+        <location line="-2405"/>
+        <location line="+2422"/>
         <location line="+141"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
@@ -755,13 +756,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2685"/>
-        <location line="+2689"/>
+        <location line="-2729"/>
+        <location line="+2733"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2682"/>
+        <location line="-2726"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -771,7 +772,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2701"/>
+        <location line="+2745"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1041,12 +1042,12 @@
 <context>
     <name>FileIo</name>
     <message>
-        <location filename="../src/fileio.cpp" line="+42"/>
+        <location filename="../src/fileio.cpp" line="+43"/>
         <source>无法读取图像：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+47"/>
         <source>无法打开文件：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1256,7 +1257,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>导入 OBJ/ASCII 或二进制 FBX（含 UV/材质/贴图）；导出 OBJ/ASCII FBX</source>
+        <source>导入 OBJ/FBX/GLB（含 UV/材质/贴图）；导出 OBJ/ASCII FBX/GLB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1344,7 +1345,7 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+53"/>
+        <location filename="../qml/Main.qml" line="+54"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1363,14 +1364,15 @@
     <message>
         <location line="-26"/>
         <location line="+27"/>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+10"/>
+        <location line="+9"/>
         <location line="+9"/>
         <source>所有文件 (*)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-70"/>
         <source>已打开 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1381,28 +1383,34 @@
     </message>
     <message>
         <location line="+25"/>
-        <source>导入 OBJ / FBX</source>
+        <source>导入 OBJ / FBX / GLB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>3D 模型 (*.obj *.fbx)</source>
+        <source>3D 模型 (*.obj *.fbx *.glb)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Wavefront OBJ (*.obj)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-11"/>
-        <location line="+20"/>
+        <location line="-12"/>
+        <location line="+21"/>
         <source>Autodesk FBX (*.fbx)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-12"/>
+        <location line="-20"/>
+        <location line="+29"/>
+        <source>glTF 二进制 (*.glb)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-21"/>
         <source>导出 Wavefront OBJ</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1412,7 +1420,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+9"/>
+        <source>导出 glTF 二进制 (GLB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+153"/>
         <location line="+230"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
@@ -1462,17 +1475,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+86"/>
         <source>不支持的模型格式：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+18"/>
+        <location line="+13"/>
         <source>没有可导出的网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-6"/>
+        <location line="+13"/>
         <source>已导出 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2264,49 +2279,49 @@
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../qml/panels/TopBar.qml" line="+56"/>
+        <location filename="../qml/panels/TopBar.qml" line="+57"/>
         <location line="+149"/>
         <source>文件</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-142"/>
-        <location line="+174"/>
+        <location line="+177"/>
         <source>编辑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-167"/>
-        <location line="+211"/>
+        <location line="-170"/>
+        <location line="+214"/>
         <source>帮助</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-200"/>
-        <location line="+160"/>
+        <location line="-203"/>
+        <location line="+163"/>
         <source>撤销 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-160"/>
-        <location line="+160"/>
+        <location line="-163"/>
+        <location line="+163"/>
         <source>撤销</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-152"/>
-        <location line="+155"/>
+        <location line="-155"/>
+        <location line="+158"/>
         <source>重做 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-155"/>
-        <location line="+155"/>
+        <location line="-158"/>
+        <location line="+158"/>
         <source>重做</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-96"/>
+        <location line="-99"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2321,7 +2336,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>新建场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2332,7 +2347,7 @@
     </message>
     <message>
         <location line="+2"/>
-        <source>导入 OBJ / FBX…</source>
+        <source>导入 OBJ / FBX / GLB…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2343,6 +2358,11 @@
     <message>
         <location line="+1"/>
         <source>导出 FBX (ASCII)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>导出 GLB…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2366,7 +2386,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>复制对象</source>
         <translation type="unfinished"></translation>
     </message>

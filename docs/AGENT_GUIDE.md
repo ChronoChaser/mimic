@@ -44,7 +44,8 @@
 | `qml/viewport/UVEditorPane.qml` | 停靠式实时 UV 编辑器（UV 点、贴图/棋盘格、重置/翻转） | 仅编辑 UV0；拖拽必须包在一个撤销事务中；蒙皮/锁定对象只读 |
 | `qml/viewport/ScenePane.qml` | 双/四视图里的顶/前/左只读同步窗格 | 共享 Editor 和相机目标；不接收拾取/Gizmo，不复制交互逻辑 |
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
-| `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；二进制由 C++ 读取 |
+| `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
+| `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
 | `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点、UV/材质连接） | 不导出二进制、不解析动画/复杂材质节点图 |
 | `qml/viewport/TopologyOverlay.qml` | 选中/悬停边面、生成面与环切预览 | 世界坐标；悬停为蓝色、选中为金色；监听 tool/hover/selection/dataRevision |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
@@ -200,6 +201,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 39. **多窗格只有一个交互主视口**。`Main.qml` 的 `viewportLayout` 为 `single/dual/quad/uv`。默认排列：双视图左前视/右主透视；四视图左上/右上/左下为前/顶/侧，右下为主透视。辅助 `ScenePane` 只共享 Editor 渲染，不复制拾取/Gizmo；它有自己的视角菜单、自由轨道和投影模式，每个窗格可独立切前/后/左/右/顶/底/自由视角和透视/平行。布局切换是 UI 状态，不进入撤销栈或场景文件。窄主窗格（<640 px）要隐藏底部模式条/统计。
 40. **UV 编辑是停靠窗格，不再是模态框**。材质页按钮发出 `uvEditRequested`，由 `InspectorPanel` 转给 `Main.openUVEditor()`；打开时记录 `layoutBeforeUV`，关闭恢复。不要再恢复旧的 `Popup`/`UVDialog` 遮罩实现。
 41. **OrthographicCamera 的 magnification 是屏幕缩放而不是世界高度**。ScenePane/主视口用 `Math.max(1, height) / orthoHeight` 同时设置 vertical/horizontal magnification，才能得到正确大小的平行视图；直接填世界高度会缩成几像素。主视口和 ScenePane 两侧的透视/平行相机都要随视角切换 `camera` 引用和 lookAt。
+42. **GLB 的 UV V 轴与 Mimic 相反**。读写 GLB 时在 C++ 中做 `v = 1 - v`；材质贴图写入 GLB 时要嵌入 PNG/JPEG，外部 file URL 通过 QImage 重新编码。GLB 只导出三角网格（渲染顶点/法线/UV），对象变换烘焙进顶点；不要声称保留骨骼/蒙皮。
 
 ## 7. 测试基线
 
@@ -211,12 +213,13 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/骨骼预览约束与 IK/蒙皮/序列化等 36 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/GLB 导出部件/骨骼预览约束与 IK/蒙皮/序列化等 37 个测试函数）。
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点等 10 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
-- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、二进制几何/UV/材质转换 8 个测试函数）。
+- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、二进制 FBX/GLB 几何/UV/材质转换 9 个测试函数）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
+- `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返 2 个测试函数）。
 - `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
 

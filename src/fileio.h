@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QVariantList>
 #include <QVariantMap>
 
 // Tiny filesystem bridge. QML owns all project (de)serialisation; this class
@@ -24,6 +25,8 @@ public:
     Q_INVOKABLE QVariantMap imageInfo(const QUrl &url) const;
     Q_INVOKABLE bool fileExists(const QUrl &url) const;
     Q_INVOKABLE QVariantMap readBinaryFbx(const QUrl &url) const;
+    Q_INVOKABLE QVariantMap readBinaryGlb(const QUrl &url) const;
+    Q_INVOKABLE bool writeBinaryGlb(const QUrl &url, const QVariantList &parts) const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     QString lastError() const { return m_lastError; }

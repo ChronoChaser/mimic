@@ -149,6 +149,29 @@ Item {
             compare(parts[0].mesh.uvs.length, 8)
         }
 
+        function test_binaryGlbPartsConversion() {
+            var result = {
+                valid: true,
+                parts: [{
+                    name: "GLB Quad",
+                    positions: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
+                    indices: [0, 1, -3, 0, 2, -4],
+                    faceUVs: [
+                        [[0, 0], [1, 0], [1, 1]],
+                        [[0, 0], [1, 1], [0, 1]]
+                    ],
+                    materialName: "GLB Paint",
+                    material: { color: "#336699", roughness: 0.4, metalness: 0 }
+                }]
+            }
+            var parts = Formats.partsFromBinaryGlb(result)
+            compare(parts.length, 1)
+            compare(parts[0].name, "GLB Quad")
+            compare(parts[0].materialName, "GLB Paint")
+            compare(parts[0].mesh.faces.length, 2)
+            compare(parts[0].mesh.uvs.length, 8)
+        }
+
         function test_binaryFbxRejected() {
             var threw = false
             try {

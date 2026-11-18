@@ -124,7 +124,7 @@ Popup {
                           rows: [
                               { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
                               { key: "Ctrl + S / Ctrl + Shift + S", label: qsTr("保存 / 另存为") },
-                              { key: "文件菜单", label: qsTr("导入 OBJ/ASCII 或二进制 FBX（含 UV/材质/贴图）；导出 OBJ/ASCII FBX") },
+                              { key: "文件菜单", label: qsTr("导入 OBJ/FBX/GLB（含 UV/材质/贴图）；导出 OBJ/ASCII FBX/GLB") },
                               { key: "材质窗格", label: qsTr("场景材质库列表；创建材质、编辑共享材质、指定给选中对象") },
                               { key: "材质 → 图像贴图", label: qsTr("BMP / JPG / PNG / PSD / TGA / TIFF / WebP") }
                           ] }

@@ -30,6 +30,8 @@ qt_add_executable(mimic
     src/fileio.h
     src/fbxbinary.cpp
     src/fbxbinary.h
+    src/glbbinary.cpp
+    src/glbbinary.h
     src/mcpserver.cpp
     src/mcpserver.h
 )
@@ -137,6 +139,7 @@ if(BUILD_TESTING)
             tests/tst_fbxbinary.cpp
             src/fbxbinary.cpp
             src/fileio.cpp
+            src/glbbinary.cpp
         )
         target_include_directories(mimic_fbx_binary_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -146,6 +149,23 @@ if(BUILD_TESTING)
             MIMIC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
         add_test(NAME mimic_fbx_binary COMMAND mimic_fbx_binary_test)
         set_tests_properties(mimic_fbx_binary PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+        )
+    endif()
+
+    if(TARGET Qt6::Test)
+        add_executable(mimic_glb_binary_test
+            tests/tst_glb.cpp
+            src/glbbinary.cpp
+        )
+        target_include_directories(mimic_glb_binary_test PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_link_libraries(mimic_glb_binary_test PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Test)
+        target_compile_definitions(mimic_glb_binary_test PRIVATE
+            MIMIC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+        add_test(NAME mimic_glb_binary COMMAND mimic_glb_binary_test)
+        set_tests_properties(mimic_glb_binary PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1"
         )
     endif()
