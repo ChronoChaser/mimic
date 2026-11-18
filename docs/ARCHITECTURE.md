@@ -76,21 +76,24 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
   id: "obj-1",
   name: "箱体",
   kind: "roundedBox",
+  parentId: "",               // 空字符串表示根节点
   visible: true,
   locked: false,
-  position: [0, 0.56, 0],     // 世界坐标
+  position: [0, 0.56, 0],     // 相对父级的局部坐标
   rotation: [0, 0, 0],        // XYZ 欧拉角，度
   scale: [1, 1, 1],
   materialId: "mat-1",        // 指向材质库
   material: { last material reference }, // 运行时缓存，便于渲染/MCP
-  mesh: { ... },              // 见 4.2
+  mesh: { ... } | null,       // 组/空节点为 null，见 4.2
   skin: { ... } | null        // 见 4.3
 }
 ```
 
 `material` 是运行时缓存引用：加载、撤销、复制后必须重新指向 `materialById[materialId]`，不能在对象上独立修改副本，否则对象之间不再共享材质。序列化只依赖 `materialId` 和顶层材质库。
 
-对象变换目前只支持世界坐标轴。已蒙皮对象的对象变换被锁定（`_ensureTransformable` / `canTransformSelection`），因为蒙皮和对象自身变换会叠加。解除蒙皮后可正常变换。
+对象通过 `parentId` 组成树，`objects[]` 保持稳定顺序，大纲按父子关系递归生成（`objectModel` 行带 `depth`/`hasChildren`/`expanded`）。`kind: "group"` 且 `mesh: null` 表示空组；`_createObject`、删除、复制、序列化都必须支持。`objectWorldTransform()` 递归组合父级 TRS，`objectWorldPoint()`/`objectWorldToLocalPoint()` 是视口、拓扑工具和导出的统一入口；`MeshNode` 直接使用世界变换，因此父级移动会带动子网格。父级非均匀缩放与子级旋转组合会产生剪切，当前用 TRS 近似并记录为限制。
+
+对象变换字段是相对父级的局部变换；检查器显示“相对父级”。Gizmo 的世界位移/旋转/缩放会通过 `objectWorldToLocalPoint()` 换算回局部。已蒙皮对象的对象变换被锁定（`_ensureTransformable` / `canTransformSelection`），因为蒙皮和对象自身变换会叠加。解除蒙皮后可正常变换。
 
 ### 4.1.1 材质库（Materials）
 
@@ -153,7 +156,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 **几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据；有图像贴图时 `Mesh.texturedTriangleVertexData()` 生成 `[pos(3), normal(3), uv(2)]`。`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`；`setTexturedTriangleData()` 额外注册 `TexCoord0Semantic`。
 
-**几何与渲染的持久化**：`.mimic` v3 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
+**几何与渲染的持久化**：`.mimic` v4 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
 
 ### 4.2.1 拓扑编辑
 
@@ -199,7 +202,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ## 4.2.4 文件交换
 
-`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX；二进制 FBX 由 `src/fbxbinary.cpp` 读取，`FileIo.readBinaryFbx()` 交给 QML。OBJ 解析 `v/vt/vn`、`o/g`、`usemtl`、`mtllib` 和负索引；MTL 解析 `Kd/Ns/d/Tr/map_Kd`。FBX 导入解析 `LayerElementUV`、`LayerElementMaterial`、`Material`、`Texture`/`Video` 与连接，按材质分组后用 `Mesh.fromFaces(positions, faces, faceUVs)` 构造网格。`Main.importMeshFile()` 读取 OBJ 的 MTL 文本，并在模型目录下查找贴图；FBX 的纹理路径同样按模型目录解析，只有 `QImageReader` 验证成功才写入材质。ASCII 与二进制都支持 FBX 6.x/7.x 常见结构；二进制解析器支持 32/64 位节点头、zlib 压缩数组、独立 Geometry + Model 连接和旧式 Model 内嵌几何，字符串会清理 NUL/非法 UTF-8，尾部填充/损坏数据不会破坏已解析节点。OBJ/FBX 导出仍为移动/烘焙变换的几何子集，暂不写 UV/材质。GLB 读写见下节。
+`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX；二进制 FBX 由 `src/fbxbinary.cpp` 读取，`FileIo.readBinaryFbx()` 交给 QML。OBJ 解析 `v/vt/vn`、`o/g`、`usemtl`、`mtllib` 和负索引；MTL 解析 `Kd/Ns/d/Tr/map_Kd`。FBX 导入解析 `LayerElementUV`、`LayerElementMaterial`、`Material`、`Texture`/`Video` 与连接，按材质分组后用 `Mesh.fromFaces(positions, faces, faceUVs)` 构造网格。Model/Connections 会转成 `nodes`：每个非骨骼 Model 成为空组对象，网格作为其子对象；`LimbNode`/`Limb` 转成世界空间骨骼（head/quat/parent/length），网格保留节点局部坐标。`Main.importMeshFile()` 读取 OBJ 的 MTL 文本，并在模型目录下查找贴图；FBX 的纹理路径同样按模型目录解析，只有 `QImageReader` 验证成功才写入材质。ASCII 与二进制都支持 FBX 6.x/7.x 常见结构；二进制解析器支持 32/64 位节点头、zlib 压缩数组、独立 Geometry + Model 连接和旧式 Model 内嵌几何，字符串会清理 NUL/非法 UTF-8，尾部填充/损坏数据不会破坏已解析节点。OBJ/FBX 导出仍为移动/烘焙变换的几何子集，暂不写 UV/材质。GLB 读写见下节。
 
 **GLB（glTF 2.0）**：`GlbBinary::readFile()` 解析 12 字节 GLB 头、JSON/BIN chunk、buffers/views/accessors、node matrix/TRS、mesh primitive、PBR 材质、纹理和嵌入图像；节点变换烘焙到顶点，三角 primitive 转成 `positions/indices/faceUVs/material` 导入部件。嵌入图像用 SHA1 缓存到应用纹理目录（沙箱下回退到临时目录），转成 file URL 供普通材质管线使用；读取 UV 时按 glTF 约定做 `v = 1 - v`。`writeFile()` 从 `Editor.exportBinaryParts()` 接收已烘焙变换的渲染顶点、法线、索引、UV 和简单材质，构建 accessor/bufferView、PBR material、PNG 嵌入纹理和自包含 GLB；UV 再翻回 glTF 约定。仅支持三角网格和基础 PBR，不支持动画、蒙皮、morph、相机或扩展节点。
 
@@ -359,12 +362,12 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 8. 项目格式
 
-扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 3`（加载器兼容 v1/v2）。
+扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 4`（加载器兼容 v1/v2/v3）。
 
 ```json
 {
   "format": "mimic-scene",
-  "version": 3,
+  "version": 4,
   "name": "宝箱怪 · 示例",
   "materials": [
     { "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
@@ -374,6 +377,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
   "objects": [
     {
       "id": "obj-1", "name": "箱体", "kind": "roundedBox",
+      "parentId": "",
       "visible": true, "locked": false,
       "position": [0, 0.56, 0], "rotation": [0,0,0], "scale": [1,1,1],
       "materialId": "mat-1",
@@ -390,20 +394,20 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 }
 ```
 
-加载器会先完整解析并验证所有网格，再替换当前文档；失败时不会破坏当前场景。v3 文件恢复共享材质库、`logicalPositions`、`faces` 与 UV；v2 文件把对象内联材质迁移到库；没有拓扑字段的 v1 文件回退为三角形面。材质 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
+加载器会先完整解析并验证所有网格/父级，再替换当前文档；失败时不会破坏当前场景。v4 增加 `parentId`、空组和组网格；v3 恢复共享材质库、`logicalPositions`、`faces` 与 UV；v2 把对象内联材质迁移到库；没有拓扑字段的 v1 文件回退为三角形面。材质 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
 
 ## 9. C++ 边界
 
 | 类 | 行数量级 | 职责 | 明确不做 |
 | --- | --- | --- | --- |
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
-| `FbxBinary` | ~970 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取 | 不导出二进制 FBX，不解析动画/复杂材质节点图 |
+| `FbxBinary` | ~1070 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级与 LimbNode 骨骼 | 不导出二进制 FBX，不导入蒙皮权重/动画/复杂材质节点图 |
 | `FileIo` | ~140 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 
-总计约 2800 行（含头文件），其中二进制 FBX 解析器约 970 行、GLB 约 980 行。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
+总计约 2950 行（含头文件），其中二进制 FBX 解析器约 1070 行、GLB 约 980 行。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
 
 ## 10. I18N
 

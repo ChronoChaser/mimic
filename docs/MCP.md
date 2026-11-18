@@ -80,7 +80,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `get_mesh` | 读 | `objectId`, `includeEdges?`（默认 true） |
 | `create_primitive` | 写 | `kind`, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
 | `delete_objects` | 写 / 破坏性 | `ids[]` |
-| `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?` |
+| `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?`（相对父级的局部变换） |
 | `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
 | `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
@@ -129,6 +129,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
     "kind": "roundedBox",
     "visible": true,
     "locked": false,
+    "parentId": "",
     "transform": { "position": [0, 0.56, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
     "materialId": "mat-1",
     "material": { "color": "#7A4A32", "roughness": 0.56, "metalness": 0,

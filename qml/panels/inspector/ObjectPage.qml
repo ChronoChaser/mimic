@@ -12,10 +12,30 @@ Column {
     readonly property var position: { rev; return obj ? obj.position.slice() : [0, 0, 0] }
     readonly property var eulerRotation: { rev; return obj ? obj.rotation.slice() : [0, 0, 0] }
     readonly property var objectScale: { rev; return obj ? obj.scale.slice() : [1, 1, 1] }
-    readonly property int uniqueVerts: { rev; return obj ? obj.mesh.uniqueToVertices.length : 0 }
-    readonly property int faces: { rev; return obj ? obj.mesh.faces.length : 0 }
-    readonly property int renderVerts: { rev; return obj ? obj.mesh.vertexCount : 0 }
+    readonly property int uniqueVerts: { rev; return obj && obj.mesh ? obj.mesh.uniqueToVertices.length : 0 }
+    readonly property int faces: { rev; return obj && obj.mesh ? obj.mesh.faces.length : 0 }
+    readonly property int renderVerts: { rev; return obj && obj.mesh ? obj.mesh.vertexCount : 0 }
     readonly property string typeLabel: editor ? editor.objectTypeLabel(obj) : ""
+    readonly property string parentName: {
+        rev
+        if (!obj || !obj.parentId || !editor || !editor.objectById[obj.parentId])
+            return qsTr("无父级")
+        return editor.objectById[obj.parentId].name
+    }
+    readonly property var parentItems: {
+        rev
+        var result = [{ id: "", label: qsTr("无父级"), checked: !obj || !obj.parentId }]
+        if (!editor || !obj)
+            return result
+        for (var i = 0; i < editor.objects.length; ++i) {
+            var candidate = editor.objects[i]
+            if (candidate.id === obj.id || editor.isObjectAncestor(obj.id, candidate.id))
+                continue
+            result.push({ id: candidate.id, label: candidate.name,
+                          checked: candidate.id === obj.parentId })
+        }
+        return result
+    }
 
     // The inspector is a fixed 306 px side panel; content column is 278 px.
     width: 278
@@ -102,10 +122,11 @@ Column {
             width: 42
             height: 42
             radius: 7
-            color: root.obj && root.obj.mesh ? Ui.alpha(root.obj.material.color, 0.22)
-                                             : Ui.surfaceHigh
+            color: root.obj && root.obj.material ? Ui.alpha(root.obj.material.color, 0.22)
+                                                  : Ui.surfaceHigh
             border.width: 1
-            border.color: Ui.alpha(root.obj ? root.obj.material.color : "#FFFFFF", 0.35)
+            border.color: Ui.alpha(root.obj && root.obj.material
+                                   ? root.obj.material.color : "#FFFFFF", 0.35)
             Icon {
                 anchors.centerIn: parent
                 name: root.obj && editor ? editor.kindIcon(root.obj.kind) : "mesh"
@@ -151,7 +172,7 @@ Column {
         visible: !!root.obj
         width: parent.width
         title: qsTr("变换")
-        hint: qsTr("世界坐标")
+        hint: root.obj && root.obj.parentId ? qsTr("相对父级") : qsTr("世界坐标")
         line: true
     }
 
@@ -187,6 +208,41 @@ Column {
         minimum: 0.001
         enabled: root.editable
         onEdited: function(axis, value) { root.setVec("scale", axis, value) }
+    }
+
+    Item {
+        visible: !!root.obj
+        width: parent.width
+        height: 30
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("父级")
+            color: Ui.textMuted
+            font.family: Ui.fontFamily
+            font.pixelSize: 11
+        }
+        FlatButton {
+            id: parentButton
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(178, parent.width - 56)
+            compact: true
+            text: root.parentName
+            baseColor: Ui.textSecondary
+            onClicked: parentMenu.open()
+        }
+        MenuPopup {
+            id: parentMenu
+            target: parentButton
+            alignRight: true
+            menuWidth: 220
+            items: root.parentItems
+            onTriggered: function(id) {
+                if (root.obj)
+                    root.editor.setObjectParent(root.obj.id, id, true)
+            }
+        }
     }
 
     Rectangle {
@@ -238,7 +294,7 @@ Column {
     // Mesh
 
     SectionHeader {
-        visible: !!root.obj
+        visible: !!root.obj && !!root.obj.mesh
         width: parent.width
         title: qsTr("网格")
         hint: root.obj && root.obj.skin && root.obj.skin.enabled
@@ -247,7 +303,7 @@ Column {
     }
 
     Row {
-        visible: !!root.obj
+        visible: !!root.obj && !!root.obj.mesh
         width: parent.width
         spacing: 6
         FlatButton {

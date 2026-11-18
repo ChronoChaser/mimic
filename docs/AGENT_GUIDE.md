@@ -33,14 +33,15 @@
 
 | 路径 | 职责 | 修改注意 |
 | --- | --- | --- |
-| `qml/Editor.qml` | 文档、选择、骨骼、变换、历史、序列化 | 单一事实来源；UI/MCP 都调用它的公开函数 |
+| `qml/Editor.qml` | 文档、选择、对象层级、骨骼、变换、历史、序列化 | 单一事实来源；`parentId`/空组/世界变换必须贯穿导入、导出、撤销；UI/MCP 都调用公开函数 |
 | `qml/js/mesh.js` | 基元生成、多边形/quad 拓扑、法线、边、顶点/面编辑 | 保持 `uniquePositions` / `faces` / `vertexToUnique` / `uniqueToVertices` 不变量；不要用渲染对角线作为拓扑边 |
 | `qml/js/skin.js` | 自动权重、绑定、线性混合蒙皮 | 目前是对象局部空间；修改坐标空间必须同步 arch 文档和测试 |
 | `qml/js/math3d.js` | 向量/四元数/相机数学 | 使用右手 Y-up；欧拉 XYZ `Rz·Ry·Rx` |
 | `qml/viewport/MeshNode.qml` | 单个对象的材质与几何同步 | 几何重算在 `syncGeometry`；材质在 `syncAppearance` |
 | `qml/viewport/TransformGizmo.qml` | 屏幕空间 Gizmo | 命中检测不能依赖 3D pick；开始/结束必须闭合撤销事务 |
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
-| `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改 |
+| `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改；ObjectPage 的父级下拉设置层级 |
+| `qml/panels/OutlinerPanel.qml` | 树状对象大纲 / 骨架列表 / 空组添加 | 行 `depth/expanded` 来自 Editor；不要按 `objects[]` 平铺 |
 | `qml/viewport/UVEditorPane.qml` | 停靠式实时 UV 编辑器（UV 点、贴图/棋盘格、重置/翻转） | 仅编辑 UV0；拖拽必须包在一个撤销事务中；蒙皮/锁定对象只读 |
 | `qml/viewport/ScenePane.qml` | 双/四视图里的只读同步窗格 | 共享 Editor；每个窗格独立视角/投影/自由轨道；不接收拾取/Gizmo |
 | `qml/ui/MenuPopup.qml` | 顶部/视口菜单弹出框，支持 `children` 子菜单 | 子菜单用递归 Loader；顶层切换调用 `TopBar.closeMenus()` |
@@ -50,7 +51,7 @@
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
 | `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
-| `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点、UV/材质连接） | 不导出二进制、不解析动画/复杂材质节点图 |
+| `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点、UV/材质连接、Model 层级、LimbNode 骨骼） | 不导出二进制、不导入蒙皮权重/动画/复杂材质节点图 |
 | `qml/viewport/TopologyOverlay.qml` | 选中/悬停边面、生成面与环切预览 | 世界坐标；悬停为蓝色、选中为金色；监听 tool/hover/selection/dataRevision |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
@@ -151,7 +152,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 - 生成面空白点击的构造平面/表面逻辑在 `Viewport.faceConstructionPoint()`；新顶点通过 `Editor.addFaceVertex()` 进入撤销栈。
 - 面点击用 `Mesh.faceAtPoint()` 找多边形面并只选择该面；框选按面中心选择。
 - 框选在 `Viewport.applyMarqueeSelection()` 中完成；对象按屏幕包围盒相交，组件按投影点/边中点/面中心。
-- 叠加层使用世界坐标；普通 `MeshNode` 内是局部坐标，不要混用。
+- 叠加层和 `MeshNode` 根使用世界坐标；`MeshNode` 内部几何顶点仍是对象局部坐标，不要混用。
 - 组件 Gizmo 的枢轴由 `selectedComponentVertices()` 计算，变换统一走 `_writeUniquePositions`。
 - 生成面预览由 `TopologyOverlay` 根据 `faceCreateActive` + `selectedVertices` 绘制。
 
@@ -189,7 +190,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 23. **地面只画网格线**。不要恢复不透明 y=0 地板；它会遮挡位于下方或与地面相交的模型。需要地面阴影时应使用不参与模型遮挡的替代方案，而不是重新加实心平面。
 24. **删除键不能吞掉操作**。`Main.deleteSelection()` 不应在 `loopCutActive` 时只结束工具并 return；`deleteSelectedComponents()` 自己会结束工具后继续删除。面生成工具激活时 Del/Backspace 仍用于撤回顶点，这是工具内语义。
 25. **材质面板是库 + 共享编辑**。`MaterialPage` 顶部列表来自 `Editor.materials`；创建材质走预设菜单，编辑走 `Editor.setMaterial()`，指定走 `assignMaterialToSelected()`。字段绑定必须显式读取 `rev`，否则滑杆/颜色只更新渲染，面板停留在旧值。
-26. **保存格式升级**：场景 v3 同时保存顶层 `materials`、对象 `materialId`、`logicalPositions`、`faces` 和 UV；加载器必须兼容 v1/v2（v2 的内联对象材质迁移到库）。不要只保存渲染三角形，否则 quad 会丢失。
+26. **保存格式升级**：当前场景 v4。v4 在 v3 的顶层 `materials`、对象 `materialId`、`logicalPositions`、`faces`、UV 基础上增加 `parentId` 和空组（`mesh: null`）；加载器必须兼容 v1/v2/v3。不要只保存渲染三角形，否则 quad 会丢失；不要丢弃 `parentId`，否则树/父级变换会断。
 27. **边环切割不是平面切**。`loopCutEdgeLoop()` 只沿种子边两侧的四边面对边遍历，所有 rung 边按传播的同一比例切；非四边面环直接返回 null。不要退回用 `sliceByPlane` 实现环切工具。
 28. **自由多切割依赖屏幕投影**。`Mesh.freeformCut()` 需要 `projectLocal(local)->{x,y}`；每个被切面必须恰有两个边界交点；端点会自动延长 24 px。修改投影或相机时保持 MouseArea、overlayView 坐标空间一致。
 29. **贴图变更必须同时刷新几何和外观**。`MeshNode.handleChange("material")` 需要 `syncGeometry()` 才能切换到带 UV 的 `MeshGeometry.setTexturedTriangleData()`；否则 `baseColorMap` 会贴在无 UV 的旧几何上。有导入 UV 时必须使用 `mesh.uvs`，只有缺失时才回退盒式投影；UV 使用绑定姿态顶点，避免蒙皮时游动。
@@ -209,6 +210,10 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 43. **文件/程序菜单的分组是产品约定**。文件菜单顺序固定为：新建、打开、最近（子菜单）、示例；保存、另存为；导入、导出（子菜单）；退出。左上角品牌打开程序菜单，系统设置/用户偏好/关于 Mimic 只能放在这里，不要再放回帮助菜单。顶层菜单切换用 `TopBar.closeMenus()`，否则上一个菜单（尤其打开子菜单时）不会关闭。最近文件存 `FileIo` 的 QSettings。
 44. **MenuPopup 子菜单使用递归 Loader**。父菜单打开子菜单时把 closePolicy 收为仅 Esc，子菜单关闭后恢复；不要在菜单项 label 中写 `>`，箭头由 `chevronRight` 图标绘制。
 
+45. **对象层级以 parentId 为唯一事实**。对象 position/rotation/scale 是相对父级的局部变换；渲染、拾取、框选、拓扑 overlay、导出统一走 `objectWorldTransform()` / `objectWorldPoint()` / `objectWorldToLocalPoint()`。不要直接再用 `M.transformPoint(object.position, ...)`，否则父级移动/缩放不会带动子对象。空组是 `kind:"group"` 且 `mesh:null`，`MeshLayer` 不创建 MeshNode，但大纲/变换/删除/序列化必须支持。
+46. **父级变换要保持世界位置**。`setObjectParent(..., true)` 先缓存世界 TRS，改 parentId 后反算局部 TRS；gizmo 作用于父级时通过 `_touchSubtree()` 递归刷新子节点。禁止把对象设为自己或后代，防止环。
+47. **FBX 导入的节点/骨骼**。Model 层级转为组对象，Geometry/primitive 网格作为节点子对象；LimbNode/Limb 进入 `bones`（世界 head/quat），网格保持节点局部坐标。FBX 蒙皮权重尚未导入，不要声称自动绑定；ASCII 和二进制都要保留 `nodeId`/`parentId`。
+
 ## 7. 测试基线
 
 运行：
@@ -219,11 +224,11 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/GLB 导出部件/骨骼预览约束与 IK/蒙皮/序列化等 37 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼导入/GLB 导出部件/骨骼预览约束与 IK/蒙皮/序列化等 39 个测试函数）。
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点等 10 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
-- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、二进制 FBX/GLB 几何/UV/材质转换 9 个测试函数）。
+- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级与骨骼、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
 - `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返 2 个测试函数）。
 - `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。
@@ -249,7 +254,7 @@ ctest --test-dir build --output-on-failure
 16. 材质库列表/创建预设菜单/共享指定；基色/粗糙度/金属度/透明度/自发光控件立即更新；选择 PNG/JPG/BMP/PSD 贴图后视口显示，清除后恢复；UV 编辑切换为右侧停靠窗格，关闭恢复原布局，拖动角点实时更新贴图；`mimic_material_qml` 覆盖。
 17. 骨骼模式：拖动关节时骨架线、关节球、蒙皮与数值即时刷新；绑定/解绑；预览模式旋转受约束角度限制，拖动青色 IK 点可改变姿态，退出后完整恢复。
 18. 新建/关闭的未保存提示。
-19. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v3 材质库/拓扑/UV/孤立顶点/贴图保存加载，旧 v2 场景可迁移。
+19. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v4 材质库/拓扑/UV/孤立顶点/贴图/对象父子层级保存加载，旧 v2/v3 场景可迁移。
 20. 导入/导出 OBJ 与 ASCII FBX；导入 FBX 6.x/7.x 二进制与 ASCII 文件，确认 UV、材质分组和相对贴图自动导入，导入后网格可继续编辑。
 21. MCP smoke（25 个工具，含 loop_cut offset）。
 22. 顶部撤销/重做/旋转工具的箭头沿圆弧切线方向（`arcArrow`），没有反向或脱离曲线。

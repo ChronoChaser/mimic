@@ -508,7 +508,8 @@ Item {
             verify(fbxParts.length > 0)
             var afterObj = editor.objects.length
             compare(editor.importMeshParts(fbxParts, "FBX"), fbxParts.length)
-            compare(editor.objects.length, afterObj + fbxParts.length)
+            compare(editor.objects.length, afterObj + fbxParts.length
+                                           + (fbxParts.nodes ? fbxParts.nodes.length : 0))
             checkMeshValid(editor.objects[editor.objects.length - 1].mesh, "imported mesh")
         }
 
@@ -706,6 +707,77 @@ Item {
             verify(parts[0].normals.length === parts[0].positions.length)
             verify(parts[0].materialId !== "")
             verify(parts[0].material !== null)
+        }
+
+
+        function test_objectHierarchyTransformsAndSerialization() {
+            editor.newScene()
+            var parent = editor.addPrimitive("box")
+            var child = editor.addPrimitive("box")
+            var before = editor.objectWorldTransform(child).position.slice()
+            verify(editor.setObjectParent(child.id, parent.id, true))
+            compare(child.parentId, parent.id)
+            var after = editor.objectWorldTransform(child).position
+            compare(Math.round(after[0] * 1000), Math.round(before[0] * 1000))
+            compare(Math.round(after[1] * 1000), Math.round(before[1] * 1000))
+            compare(Math.round(after[2] * 1000), Math.round(before[2] * 1000))
+            var parentRow = editor.objectRow(parent.id)
+            var childRow = editor.objectRow(child.id)
+            verify(childRow > parentRow)
+            compare(editor.objectList.get(childRow).depth, 1)
+
+            editor.selectObject(parent.id, false, false)
+            editor.translateSelection([1, 0, 0])
+            var moved = editor.objectWorldTransform(child).position
+            compare(Math.round(moved[0] * 1000), Math.round((before[0] + 1) * 1000))
+
+            var text = editor.serializeScene("Hierarchy")
+            verify(text.indexOf('"parentId"') >= 0)
+            verify(editor.loadScene(text, "hierarchy.mimic"))
+            compare(editor.objectById[child.id].parentId, parent.id)
+            compare(editor.objectWorldTransform(editor.objectById[child.id]).position[0].toFixed(3),
+                    moved[0].toFixed(3))
+
+            editor.deleteObjects([parent.id])
+            verify(!editor.objectById[child.id])
+            verify(!editor.objectById[parent.id])
+        }
+
+
+        function test_fbxHierarchyAndBonesImport() {
+            editor.newScene()
+            var text = "Objects: {\n" +
+                "  Model: 100, \"Model::Root\", \"Null\" {\n" +
+                "    Properties70: { P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 0, 0, 0 }\n" +
+                "  }\n" +
+                "  Model: 101, \"Model::BoneA\", \"LimbNode\" {\n" +
+                "    Properties70: { P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 0, 0, 0 }\n" +
+                "  }\n" +
+                "  Model: 102, \"Model::BoneB\", \"LimbNode\" {\n" +
+                "    Properties70: { P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 0, 1, 0 }\n" +
+                "  }\n" +
+                "  Geometry: 200, \"Geometry::Quad\", \"Mesh\" {\n" +
+                "    Vertices: *12 { a: 0,0,0,1,0,0,1,0,1,0,0,1 }\n" +
+                "    PolygonVertexIndex: *4 { a: 0,1,2,-4 }\n" +
+                "  }\n" +
+                "}\n" +
+                "Connections: {\n" +
+                "  C: \"OO\", 101, 100\n" +
+                "  C: \"OO\", 102, 101\n" +
+                "  C: \"OO\", 200, 100\n" +
+                "}\n"
+            var parts = FileFormats.parseFBX(text, "Rig")
+            compare(parts.bones.length, 2)
+            compare(editor.importMeshParts(parts, "FBX",
+                                           { nodes: parts.nodes, bones: parts.bones }), 1)
+            compare(editor.objects.length, 2)
+            compare(editor.boneCount, 2)
+            var group = editor.objects[0]
+            var mesh = editor.objects[1]
+            compare(group.kind, "group")
+            compare(mesh.parentId, group.id)
+            verify(editor.bones[1].parentId !== "")
+            verify(editor.objectWorldTransform(mesh) !== null)
         }
 
     }

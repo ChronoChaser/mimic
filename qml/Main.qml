@@ -655,7 +655,7 @@ ApplicationWindow {
     }
 
     function openUVEditor() {
-        if (!editor.activeObjectData) {
+        if (!editor.activeObjectData || !editor.activeObjectData.mesh) {
             editor.notify(qsTr("请先选择网格对象再编辑 UV"), "info")
             return
         }
@@ -708,6 +708,7 @@ ApplicationWindow {
         var path = fileIo.toLocalPath(url)
         var extension = path.toLowerCase().substring(path.lastIndexOf(".") + 1)
         var parts = null
+        var importOptions = {}
         try {
             if (extension === "obj") {
                 var text = fileIo.readText(url)
@@ -739,11 +740,15 @@ ApplicationWindow {
                     if (!binary.valid)
                         throw new Error(binary.error || "无法解析二进制 FBX")
                     parts = FileFormats.partsFromBinaryFbx(binary)
+                    importOptions.nodes = binary.nodes || []
+                    importOptions.bones = binary.bones || []
                 } else {
                     var ascii = fileIo.readText(url)
                     if (fileIo.lastError !== "")
                         throw new Error(fileIo.lastError)
                     parts = FileFormats.parseFBX(ascii, editor.sceneNameForPath(path))
+                    importOptions.nodes = parts.nodes || []
+                    importOptions.bones = parts.bones || []
                 }
             } else {
                 throw new Error(qsTr("不支持的模型格式：%1").arg(extension))
@@ -753,9 +758,12 @@ ApplicationWindow {
             editor.notify(String(error.message || error), "error")
             return
         }
-        if (editor.importMeshParts(parts, extension.toUpperCase()) > 0) {
+        var objectsBefore = editor.objectCount
+        var bonesBefore = editor.boneCount
+        editor.importMeshParts(parts, extension.toUpperCase(), importOptions)
+        if (editor.objectCount > objectsBefore || editor.boneCount > bonesBefore) {
             window.welcomeActive = false
-            outliner.tab = 0
+            outliner.tab = editor.objectCount > objectsBefore ? 0 : 1
             inspector.tab = 0
         }
     }

@@ -240,11 +240,29 @@ function parseOBJ(text, fallbackName, mtlText) {
     return parts
 }
 
-function _worldVertices(object) {
+function _objectWorldTransform(object, byId) {
+    var localQ = M.quatFromEuler(object.rotation || [0, 0, 0])
+    var parent = object.parentId && byId ? byId[object.parentId] : null
+    if (!parent)
+        return { position: object.position.slice(), rotation: object.rotation.slice(),
+                 quaternion: localQ, scale: object.scale.slice() }
+    var pw = _objectWorldTransform(parent, byId)
+    var q = M.quatMul(pw.quaternion, localQ)
+    return {
+        position: M.add(pw.position, M.quatRotate(pw.quaternion,
+                                                  M.hadamard(pw.scale, object.position))),
+        rotation: M.eulerFromQuat(q),
+        quaternion: q,
+        scale: M.hadamard(pw.scale, object.scale)
+    }
+}
+
+function _worldVertices(object, byId) {
     var mesh = object.mesh
+    var world = _objectWorldTransform(object, byId)
     var result = []
     for (var i = 0; i < mesh.uniquePositions.length / 3; ++i) {
-        var p = M.transformPoint(object.position, object.rotation, object.scale,
+        var p = M.transformPoint(world.position, world.rotation, world.scale,
                                  [mesh.uniquePositions[i * 3],
                                   mesh.uniquePositions[i * 3 + 1],
                                   mesh.uniquePositions[i * 3 + 2]])
@@ -253,14 +271,22 @@ function _worldVertices(object) {
     return result
 }
 
+function _objectMap(objects) {
+    var result = Object.create(null)
+    for (var i = 0; i < objects.length; ++i)
+        result[objects[i].id] = objects[i]
+    return result
+}
+
 function stringifyOBJ(objects) {
     var lines = ["# Mimic Wavefront OBJ", "# Units: metres"]
     var vertexOffset = 1
+    var byId = _objectMap(objects)
     for (var o = 0; o < objects.length; ++o) {
         var object = objects[o]
         if (!object || !object.mesh || object.visible === false)
             continue
-        var positions = _worldVertices(object)
+        var positions = _worldVertices(object, byId)
         lines.push("o " + _safeName(object.name, "Mesh"))
         if (object.material && object.material.preset)
             lines.push("usemtl " + object.material.preset)
@@ -495,12 +521,126 @@ function _fbxMaterialLayer(block, faces) {
     return indices
 }
 
+function _fbxModelVector(block, key) {
+    var match = block.match(new RegExp('P:\\s*"' + key
+        + '"[^\\n]*?,\\s*(-?[\\d.eE+]+),\\s*(-?[\\d.eE+]+),\\s*(-?[\\d.eE+]+)'))
+    if (!match)
+        return null
+    return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function _fbxModels(text) {
+    var models = Object.create(null)
+    var order = []
+    var re = /Model:\s*(\d+)\s*,\s*"Model::([^"]*)"\s*,\s*"([^"]*)"/g
+    var match
+    while ((match = re.exec(text)) !== null) {
+        var id = match[1]
+        var block = _blockFor(text, match.index)
+        models[id] = {
+            id: id,
+            name: match[2] || "FBX Model",
+            type: match[3] || "Mesh",
+            parentId: "",
+            position: _fbxModelVector(block, "Lcl Translation") || [0, 0, 0],
+            rotation: _fbxModelVector(block, "Lcl Rotation") || [0, 0, 0],
+            scale: _fbxModelVector(block, "Lcl Scaling") || [1, 1, 1]
+        }
+        order.push(id)
+    }
+    return { models: models, order: order }
+}
+
+function _isFbxBone(model) {
+    if (!model)
+        return false
+    return model.type === "LimbNode" || model.type === "Limb"
+           || /(^|[^a-z])(bone|joint)([^a-z]|$)/i.test(model.name)
+}
+
+function _fbxNodeWorld(model, models, depth) {
+    if (!model)
+        return null
+    var localQ = M.quatFromEuler(model.rotation)
+    var parent = model.parentId ? models[model.parentId] : null
+    if (!parent || depth > 128)
+        return { position: model.position.slice(), quaternion: localQ,
+                 scale: model.scale.slice(), rotation: model.rotation.slice() }
+    var pw = _fbxNodeWorld(parent, models, (depth || 0) + 1)
+    var q = M.quatMul(pw.quaternion, localQ)
+    return {
+        position: M.add(pw.position, M.quatRotate(pw.quaternion,
+                                                  M.hadamard(pw.scale, model.position))),
+        quaternion: q,
+        rotation: M.eulerFromQuat(q),
+        scale: M.hadamard(pw.scale, model.scale)
+    }
+}
+
+function _fbxHierarchy(parsed) {
+    var nodes = []
+    var bones = []
+    var models = parsed.models
+    for (var i = 0; i < parsed.order.length; ++i) {
+        var model = models[parsed.order[i]]
+        nodes.push({
+            id: "fbx-node-" + model.id,
+            name: model.name,
+            type: model.type,
+            parentId: model.parentId ? "fbx-node-" + model.parentId : "",
+            position: model.position.slice(),
+            rotation: model.rotation.slice(),
+            scale: model.scale.slice()
+        })
+    }
+    for (var b = 0; b < parsed.order.length; ++b) {
+        var boneModel = models[parsed.order[b]]
+        if (!_isFbxBone(boneModel))
+            continue
+        var world = _fbxNodeWorld(boneModel, models, 0)
+        var parentBone = null
+        var parentId = boneModel.parentId
+        var guard = 0
+        while (parentId && guard++ < 128) {
+            var candidate = models[parentId]
+            if (!candidate)
+                break
+            if (_isFbxBone(candidate)) {
+                parentBone = candidate
+                break
+            }
+            parentId = candidate.parentId
+        }
+        var length = 0
+        for (var c = 0; c < parsed.order.length; ++c) {
+            var child = models[parsed.order[c]]
+            if (child.parentId === boneModel.id && _isFbxBone(child)) {
+                var childWorld = _fbxNodeWorld(child, models, 0)
+                length = M.distance(childWorld.position, world.position)
+                break
+            }
+        }
+        bones.push({
+            id: "fbx-bone-" + boneModel.id,
+            name: boneModel.name,
+            parentId: parentBone ? "fbx-bone-" + parentBone.id : "",
+            head: world.position.slice(),
+            quat: world.quaternion.slice(),
+            length: length > 0.0001 ? length : 0.25,
+            limit: 75
+        })
+    }
+    return { nodes: nodes, bones: bones }
+}
+
 function parseFBX(text, fallbackName) {
     if (!text || typeof text !== "string")
         throw new Error("FBX 文件为空")
     if (text.indexOf("Kaydara FBX Binary") >= 0)
         throw new Error("目前仅支持 ASCII FBX；请将文件另存为 ASCII FBX 后重试")
     var tables = _fbxMaterialTables(text)
+    var parsedHierarchy = _fbxModels(text)
+    var fbxModels = parsedHierarchy.models
     var geometryToModel = Object.create(null)
     var geometryIds = Object.create(null)
     var geometryAt = 0
@@ -520,6 +660,8 @@ function parseFBX(text, fallbackName) {
         var connection
         while ((connection = connectionRe.exec(cblock)) !== null) {
             var child = connection[1], parent = connection[2]
+            if (fbxModels[child] && (parent === "0" || fbxModels[parent]))
+                fbxModels[child].parentId = parent === "0" ? "" : parent
             if (geometryIds[child])
                 geometryToModel[child] = parent
         }
@@ -597,19 +739,26 @@ function parseFBX(text, fallbackName) {
                 partName += " · " + material.name
             var part = _buildPart(partName, positions, groupFaces, groupUVs,
                                   material ? material.name : "", material)
-            if (part)
+            if (part) {
+                part.nodeId = modelId ? "fbx-node-" + modelId : ""
                 parts.push(part)
+            }
         }
     }
-    if (parts.length === 0)
-        throw new Error("FBX 中没有可导入的网格")
+    var hierarchy = _fbxHierarchy(parsedHierarchy)
+    parts.nodes = hierarchy.nodes
+    parts.bones = hierarchy.bones
+    if (parts.length === 0 && parts.bones.length === 0)
+        throw new Error("FBX 中没有可导入的网格或骨骼")
     return parts
 }
 
 // Convert the C++ binary FBX reader's geometry payload into editor meshes.
 // The reader returns FBX polygon indices (last index of a polygon is negative).
 function _partsFromBinaryMesh(result, label) {
-    if (!result || result.valid !== true || !result.parts || result.parts.length === 0)
+    if (!result || result.valid !== true
+            || ((!result.parts || result.parts.length === 0)
+                && (!result.bones || result.bones.length === 0)))
         throw new Error(result && result.error ? result.error : label + " 中没有网格")
     var parts = []
     for (var p = 0; p < result.parts.length; ++p) {
@@ -652,10 +801,13 @@ function _partsFromBinaryMesh(result, label) {
         parts.push({ name: source.name || (label + " " + (parts.length + 1)),
                      mesh: mesh,
                      materialName: source.materialName || "",
-                     material: source.material || null })
+                     material: source.material || null,
+                     nodeId: source.nodeId || "" })
     }
-    if (parts.length === 0)
+    if (parts.length === 0 && (!result.bones || result.bones.length === 0))
         throw new Error(label + " 中没有可导入的网格")
+    parts.nodes = result.nodes || []
+    parts.bones = result.bones || []
     return parts
 }
 
@@ -670,6 +822,7 @@ function partsFromBinaryGlb(result) {
 function stringifyFBX(objects, sceneName) {
     var body = []
     var connections = []
+    var byId = _objectMap(objects)
     var nextGeometry = 100000
     var nextModel = 200000
     var count = 0
@@ -677,7 +830,7 @@ function stringifyFBX(objects, sceneName) {
         var object = objects[o]
         if (!object || !object.mesh || object.visible === false)
             continue
-        var positions = _worldVertices(object)
+        var positions = _worldVertices(object, byId)
         if (positions.length === 0)
             continue
         var flatIndices = []

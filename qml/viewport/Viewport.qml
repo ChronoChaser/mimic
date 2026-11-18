@@ -110,16 +110,16 @@ Item {
         else if (editor.faceCreateActive)
             statsLabel = qsTr("生成面 · 已指定 %1 个顶点（3–4 个）")
                          .arg(editor.selectedVertices.length)
-        else if (editor.selectionMode === "vertex" && object)
+        else if (editor.selectionMode === "vertex" && object && object.mesh)
             statsLabel = qsTr("%1 顶点 · %2 面 · %3 个已选")
                          .arg(object.mesh.uniqueToVertices.length)
                          .arg(object.mesh.faces.length)
                          .arg(editor.selectedVertices.length)
-        else if (editor.selectionMode === "edge" && object)
+        else if (editor.selectionMode === "edge" && object && object.mesh)
             statsLabel = qsTr("%1 边 · %2 个已选")
                          .arg(object.mesh.edges.length / 2)
                          .arg(editor.selectedEdges.length)
-        else if (editor.selectionMode === "face" && object)
+        else if (editor.selectionMode === "face" && object && object.mesh)
             statsLabel = qsTr("%1 面 · %2 个已选")
                          .arg(object.mesh.faces.length)
                          .arg(editor.selectedFaces.length)
@@ -129,8 +129,10 @@ Item {
                              return o.skin && o.skin.enabled
                          }).length)
         else if (object)
-            statsLabel = qsTr("%1 顶点 · %2 面").arg(object.mesh.uniqueToVertices.length)
-                         .arg(object.mesh.faces.length)
+            statsLabel = object.mesh
+                         ? qsTr("%1 顶点 · %2 面").arg(object.mesh.uniqueToVertices.length)
+                           .arg(object.mesh.faces.length)
+                         : qsTr("组 / 空节点")
         else
             statsLabel = qsTr("%1 个对象").arg(editor.objectCount)
     }
@@ -173,11 +175,12 @@ Item {
     }
 
     function _objectScreenRect(object) {
+        if (!object || !object.mesh)
+            return { x1: 1e9, y1: 1e9, x2: -1e9, y2: -1e9 }
         var points = Mesh.boundsCorners(object.mesh.bounds)
         var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9
         for (var i = 0; i < points.length; ++i) {
-            var world = M.transformPoint(object.position, object.rotation,
-                                         object.scale, points[i])
+            var world = _worldPointFor(object, points[i])
             var s = overlayView.mapFrom3DScene(Qt.vector3d(world[0], world[1], world[2]))
             minX = Math.min(minX, s.x)
             minY = Math.min(minY, s.y)
@@ -219,8 +222,7 @@ Item {
             var verts = []
             for (var v = 0; v < mesh.uniqueToVertices.length; ++v) {
                 var local = Mesh.uniqueVertexPosition(mesh, v)
-                var world = M.transformPoint(object.position, object.rotation,
-                                             object.scale, local)
+                var world = _worldPointFor(object, local)
                 if (_insideMarquee(world, rect))
                     verts.push(v)
             }
@@ -232,8 +234,7 @@ Item {
                 var lb = Mesh.uniqueVertexPosition(mesh, mesh.edges[e + 1])
                 var mid = [(la[0] + lb[0]) * 0.5, (la[1] + lb[1]) * 0.5,
                            (la[2] + lb[2]) * 0.5]
-                var wmid = M.transformPoint(object.position, object.rotation,
-                                            object.scale, mid)
+                var wmid = _worldPointFor(object, mid)
                 if (_insideMarquee(wmid, rect))
                     edgeList.push(e / 2)
             }
@@ -242,8 +243,7 @@ Item {
             var faceList = []
             for (var f = 0; f < mesh.faces.length; ++f) {
                 var center = Mesh.faceCenter(mesh, f)
-                var wcenter = M.transformPoint(object.position, object.rotation,
-                                               object.scale, center)
+                var wcenter = _worldPointFor(object, center)
                 if (_insideMarquee(wcenter, rect))
                     faceList.push(f)
             }
@@ -325,8 +325,7 @@ Item {
         var selectedWorld = []
         for (var i = 0; i < editor.selectedVertices.length; ++i) {
             var lp = Mesh.uniqueVertexPosition(object.mesh, editor.selectedVertices[i])
-            selectedWorld.push(M.transformPoint(object.position, object.rotation,
-                                                object.scale, lp))
+            selectedWorld.push(_worldPointFor(object, lp))
         }
         var size = Mesh.boundsCorners(object.mesh.bounds)
         var min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9]
@@ -337,8 +336,7 @@ Item {
             }
         }
         var center = M.mul(M.add(min, max), 0.5)
-        var centerWorld = M.transformPoint(object.position, object.rotation,
-                                           object.scale, center)
+        var centerWorld = _worldPointFor(object, center)
         var objectSize = Math.max(0.1, M.length(M.sub(max, min)))
         var point = null
         // Three selected vertices define the polygon's plane; a new fourth
@@ -386,15 +384,14 @@ Item {
             if (!point)
                 return null
         }
-        return M.inverseTransformPoint(object.position, object.rotation, object.scale, point)
+        return _localPointFor(object, point)
     }
 
     function _multiCutProjector(local) {
         if (!editor || !editor.activeObjectData)
             return null
         var object = editor.activeObjectData
-        var world = M.transformPoint(object.position, object.rotation,
-                                    object.scale, local)
+        var world = _worldPointFor(object, local)
         var screen = overlayView.mapFrom3DScene(
                     Qt.vector3d(world[0], world[1], world[2]))
         return { x: screen.x, y: screen.y }
@@ -406,9 +403,8 @@ Item {
         var object = editor.activeObjectData
         var pivot = editor.extrudeDragPivot
         var normal = editor.extrudeDragNormal
-        var wp = M.transformPoint(object.position, object.rotation, object.scale, pivot)
-        var wt = M.transformPoint(object.position, object.rotation, object.scale,
-                                  [pivot[0] + normal[0], pivot[1] + normal[1],
+        var wp = _worldPointFor(object, pivot)
+        var wt = _worldPointFor(object, [pivot[0] + normal[0], pivot[1] + normal[1],
                                    pivot[2] + normal[2]])
         var sp = overlayView.mapFrom3DScene(Qt.vector3d(wp[0], wp[1], wp[2]))
         var st = overlayView.mapFrom3DScene(Qt.vector3d(wt[0], wt[1], wt[2]))
@@ -428,9 +424,10 @@ Item {
             var wpp = viewport.projectionMode === "orthographic"
                       ? viewport.orthoHeight / Math.max(120, height)
                       : M.worldPerPixel(editor.cameraFov, height, editor.cameraDistance)
-            var scale = Math.max(0.0001, (Math.abs(object.scale[0])
-                                          + Math.abs(object.scale[1])
-                                          + Math.abs(object.scale[2])) / 3)
+            var worldScale = editor.objectWorldTransform(object).scale
+            var scale = Math.max(0.0001, (Math.abs(worldScale[0])
+                                          + Math.abs(worldScale[1])
+                                          + Math.abs(worldScale[2])) / 3)
             distance = dragLen * wpp / scale
         }
         return Math.max(0.0005, distance)
@@ -450,10 +447,8 @@ Item {
         var mesh = object.mesh
         var ai = mesh.edges[edge * 2]
         var bi = mesh.edges[edge * 2 + 1]
-        var wa = M.transformPoint(object.position, object.rotation, object.scale,
-                                  Mesh.uniqueVertexPosition(mesh, ai))
-        var wb = M.transformPoint(object.position, object.rotation, object.scale,
-                                  Mesh.uniqueVertexPosition(mesh, bi))
+        var wa = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, ai))
+        var wb = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, bi))
         var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
         var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
         var dx = sb.x - sa.x
@@ -551,11 +546,15 @@ Item {
     }
 
     function _worldPointFor(object, local) {
-        return M.transformPoint(object.position, object.rotation, object.scale, local)
+        return editor ? editor.objectWorldPoint(object, local) : local
+    }
+
+    function _localPointFor(object, point) {
+        return editor ? editor.objectWorldToLocalPoint(object, point) : point
     }
 
     function nearestEdge(mx, my, threshold) {
-        if (!editor || !editor.activeObjectData)
+        if (!editor || !editor.activeObjectData || !editor.activeObjectData.mesh)
             return -1
         var object = editor.activeObjectData
         var mesh = object.mesh
@@ -615,7 +614,7 @@ Item {
     }
 
     function faceIndexAt(mx, my) {
-        if (!editor || !editor.activeObjectData)
+        if (!editor || !editor.activeObjectData || !editor.activeObjectData.mesh)
             return -1
         var object = editor.activeObjectData
         var hit = view3d.pick(mx, my)
@@ -625,8 +624,7 @@ Item {
         if (name !== "mesh:" + object.id)
             return -1
         var scenePoint = hit.scenePosition
-        var local = M.inverseTransformPoint(object.position, object.rotation, object.scale,
-                                            [scenePoint.x, scenePoint.y, scenePoint.z])
+        var local = _localPointFor(object, [scenePoint.x, scenePoint.y, scenePoint.z])
         return Mesh.faceAtPoint(object.mesh, local)
     }
 

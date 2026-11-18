@@ -48,6 +48,11 @@ private:
         QCOMPARE(parts.size(), 1);
         const QVariantMap part = parts.first().toMap();
         QVERIFY(!part.value(QStringLiteral("name")).toString().isEmpty());
+        const QVariantList nodes = result.value(QStringLiteral("nodes")).toList();
+        if (!nodes.isEmpty())
+            QVERIFY(!nodes.first().toMap().value(QStringLiteral("id")).toString().isEmpty());
+        if (expectedVersion >= 7500)
+            QVERIFY(!part.value(QStringLiteral("nodeId")).toString().isEmpty());
         const QVariantList positions = part.value(QStringLiteral("positions")).toList();
         const QVariantList indices = part.value(QStringLiteral("indices")).toList();
         QCOMPARE(positions.size(), 24); // eight vertices

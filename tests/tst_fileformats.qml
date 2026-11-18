@@ -125,6 +125,45 @@ Item {
             compare(parts[0].materialName, "lambert1")
             compare(parts[0].mesh.faces.length, 6)
             compare(parts[0].mesh.uvs.length, 48)
+            verify(parts.nodes.length >= 1)
+            verify(parts[0].nodeId !== "")
+        }
+
+        function test_asciiFbxHierarchyAndBones() {
+            var text = "Objects: {\n" +
+                "  Model: 100, \"Model::Root\", \"Null\" {\n" +
+                "    Properties70: {\n" +
+                "      P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 0, 0, 0\n" +
+                "    }\n" +
+                "  }\n" +
+                "  Model: 101, \"Model::BoneA\", \"LimbNode\" {\n" +
+                "    Properties70: {\n" +
+                "      P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 0, 0, 0\n" +
+                "    }\n" +
+                "  }\n" +
+                "  Model: 102, \"Model::BoneB\", \"LimbNode\" {\n" +
+                "    Properties70: {\n" +
+                "      P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 0, 1, 0\n" +
+                "    }\n" +
+                "  }\n" +
+                "  Geometry: 200, \"Geometry::Quad\", \"Mesh\" {\n" +
+                "    Vertices: *12 { a: 0,0,0,1,0,0,1,0,1,0,0,1 }\n" +
+                "    PolygonVertexIndex: *4 { a: 0,1,2,-4 }\n" +
+                "  }\n" +
+                "}\n" +
+                "Connections: {\n" +
+                "  C: \"OO\", 101, 100\n" +
+                "  C: \"OO\", 102, 101\n" +
+                "  C: \"OO\", 200, 100\n" +
+                "}\n"
+            var parts = Formats.parseFBX(text, "Rig")
+            compare(parts.length, 1)
+            compare(parts.nodes.length, 3)
+            compare(parts.bones.length, 2)
+            compare(parts[0].nodeId, "fbx-node-100")
+            compare(parts.bones[1].parentId, parts.bones[0].id)
+            compare(parts.bones[1].head[1].toFixed(3), "1.000")
+            verify(parts.bones[0].length > 0.9)
         }
 
         function test_binaryPartsConversion() {

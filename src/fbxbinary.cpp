@@ -3,12 +3,14 @@
 #include <QFile>
 #include <QHash>
 #include <QMatrix4x4>
+#include <QQuaternion>
 #include <QtEndian>
 #include <QVector3D>
 
 #include <zlib.h>
 
 #include <cstring>
+#include <cmath>
 
 namespace {
 
@@ -95,6 +97,7 @@ struct Cursor {
 
 struct ModelInfo {
     QString name;
+    QString type = QStringLiteral("Mesh");
     QVector3D translation;
     QVector3D rotation;
     QVector3D scale = QVector3D(1, 1, 1);
@@ -372,6 +375,12 @@ ModelInfo readModelInfo(const Node &model)
         info.name = sanitizedName(model.properties[1].toString(), QStringLiteral("FBX Model"));
     } else if (model.properties.size() >= 1) {
         info.name = sanitizedName(model.properties[0].toString(), QStringLiteral("FBX Model"));
+    }
+    if (model.properties.size() >= 3
+            && model.properties[2].typeId() == QMetaType::QString) {
+        const QString type = model.properties[2].toString();
+        if (!type.isEmpty())
+            info.type = type;
     }
     if (const Node *props = childNamed(model, QStringLiteral("Properties70"))) {
         for (const Node &p : props->children) {
@@ -737,7 +746,8 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
     int partNumber = 0;
 
     auto appendGeometry = [&](const Node &geometry, const QMatrix4x4 &transform,
-                              const QString &rawName, QVector<MaterialInfo> materialList) {
+                              const QString &rawName, QVector<MaterialInfo> materialList,
+                              qint64 modelId) {
         const Node *verticesNode = childNamed(geometry, QStringLiteral("Vertices"));
         const Node *indicesNode = childNamed(geometry, QStringLiteral("PolygonVertexIndex"));
         if (!verticesNode || !indicesNode)
@@ -750,15 +760,23 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
         if (vertices.size() < 3 || vertices.size() % 3 != 0 || sourceIndices.size() < 3)
             return false;
 
+        // Geometry stays in the model's local space when a node is exported;
+        // QML builds the hierarchy and applies the node transform. Legacy
+        // FBX 6.x models without numeric Model IDs have no node to attach to,
+        // so keep their baked transform.
         QVariantList positions;
-        positions.reserve(vertices.size());
-        for (int i = 0; i + 2 < vertices.size(); i += 3) {
-            const QVector3D v = transform.map(QVector3D(float(vertices[i].toDouble()),
-                                                        float(vertices[i + 1].toDouble()),
-                                                        float(vertices[i + 2].toDouble())));
-            positions.push_back(double(v.x()));
-            positions.push_back(double(v.y()));
-            positions.push_back(double(v.z()));
+        if (modelId == 0) {
+            positions.reserve(vertices.size());
+            for (int i = 0; i + 2 < vertices.size(); i += 3) {
+                const QVector3D v = transform.map(QVector3D(float(vertices[i].toDouble()),
+                                                            float(vertices[i + 1].toDouble()),
+                                                            float(vertices[i + 2].toDouble())));
+                positions.push_back(double(v.x()));
+                positions.push_back(double(v.y()));
+                positions.push_back(double(v.z()));
+            }
+        } else {
+            positions = vertices;
         }
 
         QVector<FbxFace> faces;
@@ -822,6 +840,8 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
 
             QVariantMap part;
             part.insert(QStringLiteral("name"), name);
+            if (modelId != 0)
+                part.insert(QStringLiteral("nodeId"), QStringLiteral("fbx-node-%1").arg(modelId));
             part.insert(QStringLiteral("positions"), positions);
             part.insert(QStringLiteral("indices"), outIndices);
             if (hasUVs && !faces.isEmpty())
@@ -871,7 +891,7 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
                     materialIds = context.nodeMaterials.value(geometryId);
                 for (qint64 id : materialIds)
                     materialsForGeometry.push_back(context.materials.value(id));
-                appendGeometry(object, transform, name, materialsForGeometry);
+                appendGeometry(object, transform, name, materialsForGeometry, modelId);
             } else if (object.name == QStringLiteral("Model")) {
                 const Node *verticesNode = childNamed(object, QStringLiteral("Vertices"));
                 const Node *indicesNode = childNamed(object, QStringLiteral("PolygonVertexIndex"));
@@ -882,13 +902,112 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
                 const QStringList names = context.oldNodeMaterials.value(info.name);
                 for (const QString &materialName : names)
                     materialsForModel.push_back(context.oldMaterials.value(materialName));
-                appendGeometry(object, localMatrix(info), info.name, materialsForModel);
+                appendGeometry(object, localMatrix(info), info.name, materialsForModel,
+                               object.properties[0].toLongLong());
             }
         }
     }
     if (parts.isEmpty())
         error = QStringLiteral("FBX 中没有可导入的网格");
     return parts;
+}
+
+bool isBoneType(const QString &type)
+{
+    return type.compare(QStringLiteral("LimbNode"), Qt::CaseInsensitive) == 0
+           || type.compare(QStringLiteral("Limb"), Qt::CaseInsensitive) == 0;
+}
+
+QString fbxNodeId(qint64 id)
+{
+    return QStringLiteral("fbx-node-%1").arg(id);
+}
+
+QString fbxBoneId(qint64 id)
+{
+    return QStringLiteral("fbx-bone-%1").arg(id);
+}
+
+QVariantList modelNodes(const ParseContext &context)
+{
+    QVariantList nodes;
+    for (auto it = context.models.constBegin(); it != context.models.constEnd(); ++it) {
+        const ModelInfo &model = it.value();
+        QVariantMap node;
+        node.insert(QStringLiteral("id"), fbxNodeId(it.key()));
+        node.insert(QStringLiteral("name"), model.name);
+        node.insert(QStringLiteral("type"), model.type);
+        node.insert(QStringLiteral("parentId"),
+                    model.parent != 0 && context.models.contains(model.parent)
+                    ? fbxNodeId(model.parent) : QString());
+        node.insert(QStringLiteral("position"), QVariantList{
+                        double(model.translation.x()), double(model.translation.y()),
+                        double(model.translation.z())});
+        node.insert(QStringLiteral("rotation"), QVariantList{
+                        double(model.rotation.x()), double(model.rotation.y()),
+                        double(model.rotation.z())});
+        node.insert(QStringLiteral("scale"), QVariantList{
+                        double(model.scale.x()), double(model.scale.y()),
+                        double(model.scale.z())});
+        nodes.push_back(node);
+    }
+    return nodes;
+}
+
+QVariantList modelBones(ParseContext &context)
+{
+    QVariantList bones;
+    for (auto it = context.models.constBegin(); it != context.models.constEnd(); ++it) {
+        if (!isBoneType(it.value().type))
+            continue;
+        const qint64 id = it.key();
+        const QMatrix4x4 matrix = modelMatrix(context, id);
+        const QVector3D head = matrix.column(3).toVector3D();
+        QQuaternion worldRotation = QQuaternion::fromRotationMatrix(matrix.normalMatrix());
+        if (!std::isfinite(worldRotation.scalar()))
+            worldRotation = QQuaternion();
+        worldRotation.normalize();
+
+        qint64 parentBone = 0;
+        qint64 parent = it.value().parent;
+        int guard = 0;
+        while (parent != 0 && guard++ < 128) {
+            auto parentIt = context.models.constFind(parent);
+            if (parentIt == context.models.constEnd())
+                break;
+            if (isBoneType(parentIt.value().type)) {
+                parentBone = parent;
+                break;
+            }
+            parent = parentIt.value().parent;
+        }
+
+        double length = 0.0;
+        for (auto childIt = context.models.constBegin();
+             childIt != context.models.constEnd(); ++childIt) {
+            if (!isBoneType(childIt.value().type) || childIt.value().parent != id)
+                continue;
+            const QVector3D childHead = modelMatrix(context, childIt.key()).column(3).toVector3D();
+            length = double((childHead - head).length());
+            break;
+        }
+        if (length < 0.0001)
+            length = 0.25;
+
+        QVariantMap bone;
+        bone.insert(QStringLiteral("id"), fbxBoneId(id));
+        bone.insert(QStringLiteral("name"), it.value().name);
+        bone.insert(QStringLiteral("parentId"), parentBone != 0 ? fbxBoneId(parentBone) : QString());
+        bone.insert(QStringLiteral("head"), QVariantList{
+                        double(head.x()), double(head.y()), double(head.z())});
+        bone.insert(QStringLiteral("quat"), QVariantList{
+                        double(worldRotation.scalar()), double(worldRotation.x()),
+                        double(worldRotation.y()), double(worldRotation.z())});
+        bone.insert(QStringLiteral("length"), length);
+        bone.insert(QStringLiteral("limit"), 75);
+        bones.push_back(bone);
+    }
+    return bones;
 }
 
 } // namespace
@@ -951,12 +1070,16 @@ QVariantMap readFile(const QString &path)
     parseObjects(roots, context);
     QString error;
     const QVariantList parts = geometryParts(roots, context, error);
-    if (parts.isEmpty()) {
+    const QVariantList nodes = modelNodes(context);
+    const QVariantList bones = modelBones(context);
+    if (parts.isEmpty() && bones.isEmpty()) {
         result.insert(QStringLiteral("error"), error);
         return result;
     }
     result.insert(QStringLiteral("valid"), true);
     result.insert(QStringLiteral("parts"), parts);
+    result.insert(QStringLiteral("nodes"), nodes);
+    result.insert(QStringLiteral("bones"), bones);
     result.insert(QStringLiteral("error"), QString());
     return result;
 }

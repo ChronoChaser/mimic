@@ -14,6 +14,7 @@ Item {
             var p = Mesh.PRIMITIVES[i]
             result.push({ id: p.kind, label: p.name, icon: p.icon })
         }
+        result.push({ id: "group", label: qsTr("空组"), icon: "layer" })
         return result
     }
 
@@ -190,9 +191,14 @@ Item {
                     required property bool locked
                     required property bool hasSkin
                     required property string swatch
+                    required property string parentId
+                    required property int depth
+                    required property bool hasChildren
+                    required property bool expanded
 
                     width: objectView.width
                     height: 34
+                    property real indent: depth * 13
                     property bool selected: root.editor && root.editor.isObjectSelected(objectId)
                     property bool active: root.editor && root.editor.activeObjectId === objectId
 
@@ -222,8 +228,27 @@ Item {
                     }
                     HoverHandler { id: rowHover }
 
+                    Item {
+                        x: 6 + objectRow.indent
+                        width: 15
+                        height: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: objectRow.hasChildren
+                        Icon {
+                            anchors.centerIn: parent
+                            name: objectRow.expanded ? "chevronDown" : "chevronRight"
+                            size: 9
+                            color: Ui.textMuted
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.editor.toggleObjectExpanded(objectRow.objectId)
+                        }
+                    }
+
                     Rectangle {
-                        x: 13
+                        x: 23 + objectRow.indent
                         width: 18
                         height: 18
                         radius: 4
@@ -237,7 +262,7 @@ Item {
                         }
                     }
                     Rectangle {
-                        x: 37
+                        x: 47 + objectRow.indent
                         width: 5
                         height: 5
                         radius: 2.5
@@ -248,7 +273,7 @@ Item {
                     }
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 48
+                        anchors.leftMargin: 58 + objectRow.indent
                         anchors.right: iconsRow.left
                         anchors.rightMargin: 7
                         anchors.verticalCenter: parent.verticalCenter
@@ -552,11 +577,14 @@ Item {
     MenuPopup {
         id: topAddMenu
         target: topAddButton
-        header: qsTr("添加网格")
+        header: qsTr("添加对象")
         menuWidth: 210
         items: root.primitiveItems
         onTriggered: function(id) {
-            root.editor.addPrimitive(id)
+            if (id === "group")
+                root.editor.addGroup()
+            else
+                root.editor.addPrimitive(id)
         }
     }
 
@@ -564,11 +592,14 @@ Item {
         id: addMenu
         target: addButton
         dropUp: true
-        header: qsTr("添加网格")
+        header: qsTr("添加对象")
         menuWidth: 210
         items: root.primitiveItems
         onTriggered: function(id) {
-            root.editor.addPrimitive(id)
+            if (id === "group")
+                root.editor.addGroup()
+            else
+                root.editor.addPrimitive(id)
         }
     }
 }

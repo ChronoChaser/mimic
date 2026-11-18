@@ -21,7 +21,7 @@ Node {
     }
 
     function worldPoint(object, local) {
-        return M.transformPoint(object.position, object.rotation, object.scale, local)
+        return editor ? editor.objectWorldPoint(object, local) : local
     }
 
     function rebuild() {
@@ -203,7 +203,7 @@ Node {
             var positions = []
             var indices = []
             var count = 0
-            var rotation = M.quatFromEuler(object.rotation)
+            var rotation = editor.objectWorldTransform(object).quaternion
             for (var f = 0; f < editor.selectedFaces.length; ++f) {
                 var faceIndex = editor.selectedFaces[f]
                 var face = mesh.faces[faceIndex]
@@ -265,7 +265,7 @@ Node {
                     var hp = []
                     var hi = []
                     var hn = Mesh.faceNormal(mesh, hf)
-                    var hrot = M.quatFromEuler(object.rotation)
+                    var hrot = editor.objectWorldTransform(object).quaternion
                     var hwn = M.quatRotate(hrot, hn)
                     for (var hv = 0; hv < hface.length; ++hv) {
                         var hw = worldPoint(object,

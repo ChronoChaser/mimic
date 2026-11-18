@@ -17,6 +17,8 @@ Node {
     function addNode(id) {
         if (!editor || !editor.objectById[id] || nodes[id])
             return
+        if (!editor.objectById[id].mesh)
+            return
         var node = meshNodeComponent.createObject(layer, {
             objectId: id,
             editor: editor

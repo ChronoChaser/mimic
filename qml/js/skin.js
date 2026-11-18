@@ -16,25 +16,28 @@
 
 var MAX_INFLUENCES = 2
 
-function localBone(bone, object) {
-    if (!object) {
+function localBone(bone, object, objectWorld) {
+    if (!object && !objectWorld) {
         return { id: bone.id, head: bone.head.slice(), quat: bone.quat.slice() }
     }
-    var qObject = M.quatFromEuler(object.rotation || [0, 0, 0])
+    var world = objectWorld || {
+        position: object.position || [0, 0, 0],
+        rotation: object.rotation || [0, 0, 0],
+        scale: object.scale || [1, 1, 1],
+        quaternion: M.quatFromEuler(object.rotation || [0, 0, 0])
+    }
     return {
         id: bone.id,
-        head: M.inverseTransformPoint(object.position || [0, 0, 0],
-                                      object.rotation || [0, 0, 0],
-                                      object.scale || [1, 1, 1], bone.head),
-        quat: M.quatNormalize(M.quatMul(M.quatConjugate(qObject), bone.quat))
+        head: M.inverseTransformPoint(world.position, world.rotation, world.scale, bone.head),
+        quat: M.quatNormalize(M.quatMul(M.quatConjugate(world.quaternion), bone.quat))
     }
 }
 
-function boneSegments(bones, object) {
+function boneSegments(bones, object, objectWorld) {
     var map = Object.create(null)
     var converted = []
     for (var i = 0; i < bones.length; ++i) {
-        var local = localBone(bones[i], object)
+        var local = localBone(bones[i], object, objectWorld)
         converted.push(local)
         map[local.id] = local
     }
@@ -57,11 +60,11 @@ function boneSegments(bones, object) {
     return segments
 }
 
-function bind(mesh, bones, object) {
+function bind(mesh, bones, object, objectWorld) {
     if (!mesh || !bones || bones.length === 0)
         return null
 
-    var segments = boneSegments(bones, object)
+    var segments = boneSegments(bones, object, objectWorld)
     var boneIds = bones.map(function(b) { return b.id })
     var vertexCount = mesh.vertexCount
     var indices = new Uint16Array(vertexCount * MAX_INFLUENCES)
@@ -108,7 +111,7 @@ function bind(mesh, bones, object) {
 
     var bindPose = Object.create(null)
     for (var b = 0; b < bones.length; ++b) {
-        var local = localBone(bones[b], object)
+        var local = localBone(bones[b], object, objectWorld)
         bindPose[local.id] = {
             head: local.head,
             quat: local.quat
@@ -195,7 +198,7 @@ function validForBones(skin, bones) {
     return true
 }
 
-function deform(mesh, skin, bones, object) {
+function deform(mesh, skin, bones, object, objectWorld) {
     if (!mesh)
         return null
     if (!skin || !skin.enabled || !skin.boneIds || skin.boneIds.length === 0)
@@ -203,7 +206,7 @@ function deform(mesh, skin, bones, object) {
 
     var boneMap = Object.create(null)
     for (var i = 0; i < bones.length; ++i)
-        boneMap[bones[i].id] = localBone(bones[i], object)
+        boneMap[bones[i].id] = localBone(bones[i], object, objectWorld)
 
     var count = mesh.vertexCount
     var positions = new Float32Array(count * 3)

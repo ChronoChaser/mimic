@@ -52,11 +52,14 @@ Node {
     function syncTransform() {
         if (!objectData)
             return
-        visible = objectData.visible !== false
-        position = Qt.vector3d(objectData.position[0], objectData.position[1],
-                               objectData.position[2])
-        rotation = M.qtQuaternion(M.quatFromEuler(objectData.rotation))
-        scale = Qt.vector3d(objectData.scale[0], objectData.scale[1], objectData.scale[2])
+        visible = editor ? editor.isObjectEffectiveVisible(objectData)
+                         : objectData.visible !== false
+        var world = editor ? editor.objectWorldTransform(objectData) : null
+        if (!world)
+            return
+        position = Qt.vector3d(world.position[0], world.position[1], world.position[2])
+        rotation = M.qtQuaternion(world.quaternion)
+        scale = Qt.vector3d(world.scale[0], world.scale[1], world.scale[2])
     }
 
     function syncSelection() {
@@ -65,7 +68,7 @@ Node {
     }
 
     function syncGeometry() {
-        if (!objectData)
+        if (!objectData || !objectData.mesh)
             return
         var mesh = objectData.mesh
         var positions = mesh.vertices
@@ -73,7 +76,8 @@ Node {
         var uniquePositions = mesh.uniquePositions
         var skin = objectData.skin
         if (editor && Skin.validForBones(skin, editor.bones)) {
-            var deformed = Skin.deform(mesh, skin, editor.bones, objectData)
+            var deformed = Skin.deform(mesh, skin, editor.bones, objectData,
+                                                            editor.objectWorldTransform(objectData))
             if (deformed) {
                 positions = deformed.positions
                 normals = deformed.normals

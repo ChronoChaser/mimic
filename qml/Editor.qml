@@ -18,6 +18,7 @@ Item {
 
     property var objects: []
     property var objectById: ({})
+    property var objectCollapsedIds: ({})
     property var selectedObjectIds: []
     property string activeObjectId: ""
     property var activeObjectData: null
@@ -588,6 +589,7 @@ Item {
             id: object.id,
             name: object.name,
             kind: object.kind,
+            parentId: object.parentId || "",
             visible: object.visible !== false,
             locked: object.locked === true,
             position: (object.position || [0, 0, 0]).slice(),
@@ -595,7 +597,7 @@ Item {
             scale: (object.scale || [1, 1, 1]).slice(),
             materialId: object.materialId || "",
             material: object.material || null,
-            mesh: Mesh.clone(object.mesh),
+            mesh: object.mesh ? Mesh.clone(object.mesh) : null,
             skin: Skin.clone(object.skin)
         }
     }
@@ -635,7 +637,7 @@ Item {
     }
 
     function activeEditableObject() {
-        if (!activeObjectData)
+        if (!activeObjectData || !activeObjectData.mesh)
             return null
         return isEditable(activeObjectData) ? activeObjectData : null
     }
@@ -648,6 +650,8 @@ Item {
     }
 
     function kindIcon(kind) {
+        if (kind === "group")
+            return "layer"
         if (kind === "imported")
             return "mesh"
         var def = Mesh.primitiveDef(kind)
@@ -663,6 +667,8 @@ Item {
     function objectTypeLabel(object) {
         if (!object)
             return ""
+        if (object.kind === "group" || !object.mesh)
+            return qsTr("组 / 空节点")
         if (object.kind === "imported")
             return qsTr("导入网格")
         if (object.kind === "barrelLid")
@@ -713,7 +719,7 @@ Item {
         return -1
     }
 
-    function _rowData(object) {
+    function _rowData(object, depth) {
         return {
             objectId: object.id,
             name: object.name,
@@ -722,31 +728,210 @@ Item {
             isVisible: object.visible !== false,
             locked: object.locked === true,
             hasSkin: isSkinned(object),
-            swatch: object.material ? object.material.color : "#C48D68"
+            swatch: object.material ? object.material.color : "#8B92A0",
+            parentId: object.parentId || "",
+            depth: depth || 0,
+            hasChildren: objectChildren(object.id).length > 0,
+            expanded: objectCollapsedIds[object.id] !== true
         }
     }
 
-    function _appendObjectRow(object) {
-        objectModel.append(_rowData(object))
+    function _appendObjectRow(object, depth) {
+        objectModel.append(_rowData(object, depth))
     }
 
     function _updateObjectRow(object) {
         var row = objectRow(object.id)
         if (row < 0)
             return
-        var value = _rowData(object)
-        objectModel.setProperty(row, "name", value.name)
-        objectModel.setProperty(row, "icon", value.icon)
-        objectModel.setProperty(row, "isVisible", value.isVisible)
-        objectModel.setProperty(row, "locked", value.locked)
-        objectModel.setProperty(row, "hasSkin", value.hasSkin)
-        objectModel.setProperty(row, "swatch", value.swatch)
+        var value = _rowData(object, objectModel.get(row).depth)
+        for (var key in value)
+            objectModel.setProperty(row, key, value[key])
     }
 
     function _rebuildObjectModel() {
         objectModel.clear()
-        for (var i = 0; i < objects.length; ++i)
-            _appendObjectRow(objects[i])
+        function appendTree(parentId, depth) {
+            for (var i = 0; i < objects.length; ++i) {
+                var object = objects[i]
+                if ((object.parentId || "") !== parentId)
+                    continue
+                _appendObjectRow(object, depth)
+                if (objectCollapsedIds[object.id] !== true)
+                    appendTree(object.id, depth + 1)
+            }
+        }
+        appendTree("", 0)
+        // Orphans (e.g. a malformed legacy file) remain visible at root.
+        for (var j = 0; j < objects.length; ++j) {
+            var parentId = objects[j].parentId || ""
+            if (parentId !== "" && objectById[parentId])
+                continue
+            if (objectRow(objects[j].id) < 0)
+                _appendObjectRow(objects[j], 0)
+        }
+    }
+
+    function objectChildren(id) {
+        var result = []
+        for (var i = 0; i < objects.length; ++i) {
+            if ((objects[i].parentId || "") === id)
+                result.push(objects[i])
+        }
+        return result
+    }
+
+    function meshObjectsUnder(objectOrId) {
+        var object = objectOrId && objectOrId.id ? objectOrId : objectById[objectOrId]
+        if (!object)
+            return []
+        var result = object.mesh ? [object] : []
+        var children = objectChildren(object.id)
+        for (var i = 0; i < children.length; ++i) {
+            var nested = meshObjectsUnder(children[i])
+            for (var n = 0; n < nested.length; ++n)
+                result.push(nested[n])
+        }
+        return result
+    }
+
+    function objectDescendantIds(id) {
+        var result = []
+        var stack = objectChildren(id)
+        while (stack.length > 0) {
+            var child = stack.shift()
+            result.push(child.id)
+            var nested = objectChildren(child.id)
+            for (var n = 0; n < nested.length; ++n)
+                stack.push(nested[n])
+        }
+        return result
+    }
+
+    function toggleObjectExpanded(id) {
+        if (objectCollapsedIds[id] === true)
+            delete objectCollapsedIds[id]
+        else
+            objectCollapsedIds[id] = true
+        _rebuildObjectModel()
+    }
+
+    function objectWorldTransform(objectOrId) {
+        var object = objectOrId && objectOrId.id ? objectOrId : objectById[objectOrId]
+        if (!object)
+            return null
+        var localQ = M.quatFromEuler(object.rotation || [0, 0, 0])
+        var parent = object.parentId ? objectById[object.parentId] : null
+        if (!parent) {
+            return { position: object.position.slice(),
+                     rotation: object.rotation.slice(),
+                     quaternion: localQ,
+                     scale: object.scale.slice() }
+        }
+        var pw = objectWorldTransform(parent)
+        var q = M.quatMul(pw.quaternion, localQ)
+        var position = M.add(pw.position, M.quatRotate(pw.quaternion,
+                                                       M.hadamard(pw.scale, object.position)))
+        return { position: position,
+                 rotation: M.eulerFromQuat(q),
+                 quaternion: q,
+                 scale: M.hadamard(pw.scale, object.scale) }
+    }
+
+    function objectWorldPoint(object, local) {
+        var world = objectWorldTransform(object)
+        if (!world)
+            return local
+        return M.transformPoint(world.position, world.rotation, world.scale, local)
+    }
+
+    function objectWorldToLocalPoint(object, point) {
+        var world = objectWorldTransform(object)
+        if (!world)
+            return point
+        return M.inverseTransformPoint(world.position, world.rotation, world.scale, point)
+    }
+
+    function objectParentWorldTransform(object) {
+        return object && object.parentId && objectById[object.parentId]
+               ? objectWorldTransform(objectById[object.parentId]) : null
+    }
+
+    function isObjectEffectiveVisible(object) {
+        var current = object
+        var guard = 0
+        while (current && guard++ < 128) {
+            if (current.visible === false)
+                return false
+            current = current.parentId ? objectById[current.parentId] : null
+        }
+        return true
+    }
+
+    function isObjectAncestor(ancestorId, id) {
+        var current = objectById[id]
+        var guard = 0
+        while (current && current.parentId && guard++ < 128) {
+            if (current.parentId === ancestorId)
+                return true
+            current = objectById[current.parentId]
+        }
+        return false
+    }
+
+    function setObjectParent(id, parentId, keepWorld) {
+        var object = objectById[id]
+        if (!object || id === parentId)
+            return false
+        parentId = parentId || ""
+        if (parentId !== "" && (!objectById[parentId] || isObjectAncestor(id, parentId)))
+            return false
+        if ((object.parentId || "") === parentId)
+            return true
+        performEdit(qsTr("设置对象父级"), function() {
+            var world = keepWorld !== false ? objectWorldTransform(object) : null
+            object.parentId = parentId
+            if (world) {
+                var parentWorld = parentId !== "" ? objectWorldTransform(parentId) : null
+                if (!parentWorld) {
+                    object.position = world.position.slice()
+                    object.rotation = world.rotation.slice()
+                    object.scale = world.scale.slice()
+                } else {
+                    object.position = M.inverseTransformPoint(
+                                parentWorld.position, parentWorld.rotation, parentWorld.scale,
+                                world.position)
+                    var localQ = M.quatMul(M.quatConjugate(parentWorld.quaternion),
+                                           world.quaternion)
+                    object.rotation = M.eulerFromQuat(localQ)
+                    object.scale = [
+                        Math.abs(parentWorld.scale[0]) < 1e-8 ? world.scale[0]
+                                                              : world.scale[0] / parentWorld.scale[0],
+                        Math.abs(parentWorld.scale[1]) < 1e-8 ? world.scale[1]
+                                                              : world.scale[1] / parentWorld.scale[1],
+                        Math.abs(parentWorld.scale[2]) < 1e-8 ? world.scale[2]
+                                                              : world.scale[2] / parentWorld.scale[2]
+                    ]
+                }
+            }
+            _touchSubtree(object, "transform")
+            _rebuildObjectModel()
+        })
+        return true
+    }
+
+    function _touchSubtree(object, aspect) {
+        if (!object)
+            return
+        _updateObjectRow(object)
+        objectChanged(object.id, aspect)
+        var children = objectChildren(object.id)
+        for (var i = 0; i < children.length; ++i)
+            _touchSubtree(children[i], aspect)
+        dataRevision++
+        if (object.id === activeObjectId)
+            activeObjectData = object
+        _refreshInteraction()
     }
 
     function _rebuildBoneModel() {
@@ -1249,7 +1434,7 @@ Item {
         if (!keepTool && activeTopologyTool !== "")
             deactivateTopologyTool()
         if (mode === "vertex" || mode === "edge" || mode === "face") {
-            if (!activeObjectData) {
+            if (!activeObjectData || !activeObjectData.mesh) {
                 notify(qsTr("请先选择一个网格对象"), "info")
                 return
             }
@@ -1599,8 +1784,11 @@ Item {
 
     function _createObject(kind, options) {
         options = options || {}
-        var mesh = options.mesh ? Mesh.clone(options.mesh) : Mesh.create(kind, options.meshOptions || {})
-        if (!mesh)
+        var group = options.group === true || options.mesh === null
+        var mesh = group ? null
+                       : (options.mesh ? Mesh.clone(options.mesh)
+                                       : Mesh.create(kind, options.meshOptions || {}))
+        if (!group && !mesh)
             throw new Error("无法创建网格")
         var material = options.material || null
         var materialId = options.materialId || (material ? material.id : "")
@@ -1609,16 +1797,18 @@ Item {
         var object = {
             id: options.id || _newObjectId(),
             name: options.name || uniqueObjectName(Mesh.defaultName(kind)),
-            kind: kind,
+            kind: group ? "group" : kind,
+            parentId: options.parentId ? String(options.parentId) : "",
             visible: options.visible !== false,
             locked: options.locked === true,
-            position: _placeObjectDefault(kind, mesh, options),
+            position: group ? (options.position ? options.position.slice() : [0, 0, 0])
+                            : _placeObjectDefault(kind, mesh, options),
             rotation: (options.rotation || [0, 0, 0]).slice(),
             scale: (options.scale || [1, 1, 1]).slice(),
             materialId: material ? (material.id || materialId) : materialId,
             material: material,
             mesh: mesh,
-            skin: options.skin ? Skin.clone(options.skin) : null
+            skin: (!group && options.skin) ? Skin.clone(options.skin) : null
         }
         return object
     }
@@ -1628,22 +1818,114 @@ Item {
         next.push(object)
         objects = next
         objectById[object.id] = object
-        _appendObjectRow(object)
+        _rebuildObjectModel()
         objectAdded(object.id)
         return object
     }
 
-    function importMeshParts(parts, formatName) {
-        if (!parts || parts.length === 0) {
-            notify(qsTr("没有可导入的网格"), "warning")
+    function importMeshParts(parts, formatName, options) {
+        options = options || {}
+        var importNodes = options.nodes || (parts && parts.nodes) || []
+        var importBones = options.bones || (parts && parts.bones) || []
+        if ((!parts || parts.length === 0) && importBones.length === 0) {
+            notify(qsTr("没有可导入的网格或骨骼"), "warning")
             return 0
         }
         if (activeTopologyTool !== "")
             deactivateTopologyTool()
         var created = []
+        var createdBones = []
         performEdit(qsTr("导入 %1").arg(formatName || "Mesh"), function() {
+            var nodeObjects = Object.create(null)
+            var nodeById = Object.create(null)
+            for (var n = 0; n < importNodes.length; ++n)
+                nodeById[importNodes[n].id] = importNodes[n]
+            var creatingNodes = Object.create(null)
+
+            function nearestObjectNode(node) {
+                var current = node
+                var guard = 0
+                while (current && guard++ < 128) {
+                    if (current.type !== "LimbNode" && current.type !== "Limb")
+                        return current
+                    current = current.parentId ? nodeById[current.parentId] : null
+                }
+                return null
+            }
+
+            function nodeWorldTransform(node, depth) {
+                if (!node)
+                    return null
+                var localPosition = node.position || [0, 0, 0]
+                var localRotation = node.rotation || [0, 0, 0]
+                var localScale = node.scale || [1, 1, 1]
+                var localQ = M.quatFromEuler(localRotation)
+                var parent = node.parentId ? nodeById[node.parentId] : null
+                if (!parent || depth > 128)
+                    return { position: localPosition.slice(), rotation: localRotation.slice(),
+                             quaternion: localQ, scale: localScale.slice() }
+                var pw = nodeWorldTransform(parent, (depth || 0) + 1)
+                var q = M.quatMul(pw.quaternion, localQ)
+                return {
+                    position: M.add(pw.position, M.quatRotate(pw.quaternion,
+                                                              M.hadamard(pw.scale, localPosition))),
+                    rotation: M.eulerFromQuat(q),
+                    quaternion: q,
+                    scale: M.hadamard(pw.scale, localScale)
+                }
+            }
+
+            function ensureNodeObject(node) {
+                if (!node || node.type === "LimbNode" || node.type === "Limb")
+                    return null
+                if (nodeObjects[node.id])
+                    return nodeObjects[node.id]
+                if (creatingNodes[node.id])
+                    return null
+                creatingNodes[node.id] = true
+                var parentNode = node.parentId ? nearestObjectNode(nodeById[node.parentId]) : null
+                var parentObject = parentNode ? ensureNodeObject(parentNode) : null
+                var world = nodeWorldTransform(node, 0)
+                var local = { position: world.position.slice(),
+                              rotation: world.rotation.slice(),
+                              scale: world.scale.slice() }
+                if (parentObject) {
+                    var parentWorld = objectWorldTransform(parentObject)
+                    local.position = M.inverseTransformPoint(parentWorld.position,
+                                                              parentWorld.rotation,
+                                                              parentWorld.scale,
+                                                              world.position)
+                    var localQ = M.quatMul(M.quatConjugate(parentWorld.quaternion),
+                                           world.quaternion)
+                    local.rotation = M.eulerFromQuat(localQ)
+                    local.scale = [
+                        Math.abs(parentWorld.scale[0]) < 1e-8 ? world.scale[0]
+                                                              : world.scale[0] / parentWorld.scale[0],
+                        Math.abs(parentWorld.scale[1]) < 1e-8 ? world.scale[1]
+                                                              : world.scale[1] / parentWorld.scale[1],
+                        Math.abs(parentWorld.scale[2]) < 1e-8 ? world.scale[2]
+                                                              : world.scale[2] / parentWorld.scale[2]
+                    ]
+                }
+                var group = _createObject("group", {
+                    group: true,
+                    name: uniqueObjectName(node.name || qsTr("组")),
+                    parentId: parentObject ? parentObject.id : "",
+                    position: local.position,
+                    rotation: local.rotation,
+                    scale: local.scale
+                })
+                _appendObject(group)
+                nodeObjects[node.id] = group
+                delete creatingNodes[node.id]
+                return group
+            }
+
+            for (var ni = 0; ni < importNodes.length; ++ni)
+                ensureNodeObject(importNodes[ni])
+
             var importMaterials = Object.create(null)
-            for (var i = 0; i < parts.length; ++i) {
+            for (var i = 0; i < (parts || []).length; ++i) {
                 var part = parts[i]
                 if (!part || !part.mesh)
                     continue
@@ -1657,15 +1939,58 @@ Item {
                 }
                 if (!material)
                     material = _defaultMaterial()
+                var nodeObject = part.nodeId ? nodeObjects[part.nodeId] : null
+                var importName = part.name || "Imported"
+                if (nodeObject && importName === nodeObject.name)
+                    importName += " " + qsTr("网格")
                 var object = _createObject("imported", {
-                    name: uniqueObjectName(part.name || "Imported"),
+                    name: uniqueObjectName(importName),
                     mesh: part.mesh,
+                    parentId: nodeObject ? nodeObject.id : "",
                     position: [0, 0, 0],
                     materialId: material.id,
                     material: material
                 })
                 _appendObject(object)
                 created.push(object.id)
+            }
+
+            var boneMap = Object.create(null)
+            for (var b = 0; b < importBones.length; ++b) {
+                var sourceBone = importBones[b]
+                if (!sourceBone)
+                    continue
+                var bone = {
+                    id: _newBoneId(),
+                    name: uniqueBoneName(sourceBone.name || qsTr("骨骼")),
+                    parentId: "",
+                    head: sourceBone.head ? sourceBone.head.slice() : [0, 0, 0],
+                    quat: sourceBone.quat ? sourceBone.quat.slice() : M.quatIdentity(),
+                    length: sourceBone.length === undefined ? 0.25 : Number(sourceBone.length),
+                    limit: sourceBone.limit === undefined ? 75 : Number(sourceBone.limit)
+                }
+                boneMap[sourceBone.id] = bone
+            }
+            for (var bb = 0; bb < importBones.length; ++bb) {
+                var src = importBones[bb]
+                var dst = src ? boneMap[src.id] : null
+                if (dst && src.parentId && boneMap[src.parentId])
+                    dst.parentId = boneMap[src.parentId].id
+            }
+            for (var bi = 0; bi < importBones.length; ++bi) {
+                var imported = importBones[bi] ? boneMap[importBones[bi].id] : null
+                if (!imported)
+                    continue
+                var nextBones = bones.slice()
+                nextBones.push(imported)
+                bones = nextBones
+                boneById[imported.id] = imported
+                createdBones.push(imported.id)
+            }
+            if (createdBones.length > 0) {
+                _rebuildBoneModel()
+                _rebuildBoneVisuals()
+                skeletonChanged()
             }
             if (created.length > 0) {
                 selectionMode = "object"
@@ -1675,11 +2000,12 @@ Item {
                 _setSelectedObjectIds(created)
             }
         })
-        if (created.length === 0) {
-            notify(qsTr("导入失败：没有有效的网格"), "warning")
+        if (created.length === 0 && createdBones.length === 0) {
+            notify(qsTr("导入失败：没有有效的网格或骨骼"), "warning")
             return 0
         }
-        notify(qsTr("已导入 %1 个网格对象").arg(created.length), "success")
+        notify(qsTr("已导入 %1 个网格对象、%2 根骨骼")
+               .arg(created.length).arg(createdBones.length), "success")
         return created.length
     }
 
@@ -1694,11 +2020,12 @@ Item {
             var positions = []
             var normals = []
             var uvs = []
-            var q = M.quatFromEuler(object.rotation)
+            var world = objectWorldTransform(object)
+            var q = world.quaternion
             for (var i = 0; i < mesh.vertexCount; ++i) {
-                var p = M.transformPoint(object.position, object.rotation, object.scale,
-                                         [mesh.vertices[i * 3], mesh.vertices[i * 3 + 1],
-                                          mesh.vertices[i * 3 + 2]])
+                var p = objectWorldPoint(object, [mesh.vertices[i * 3],
+                                                  mesh.vertices[i * 3 + 1],
+                                                  mesh.vertices[i * 3 + 2]])
                 positions.push(p[0], p[1], p[2])
                 var n = M.quatRotate(q, [mesh.normals[i * 3], mesh.normals[i * 3 + 1],
                                          mesh.normals[i * 3 + 2]])
@@ -1734,6 +2061,27 @@ Item {
         if (format === "fbx")
             return FileFormats.stringifyFBX(source, sceneName)
         return FileFormats.stringifyOBJ(source)
+    }
+
+    function addGroup(name) {
+        var result = null
+        performEdit(qsTr("添加空组"), function() {
+            var group = _createObject("group", {
+                group: true,
+                name: uniqueObjectName(name || qsTr("组"))
+            })
+            _appendObject(group)
+            selectionMode = "object"
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            _setSelectedObjectIds([group.id])
+            result = group
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已添加 %1").arg(result ? result.name : qsTr("组")), "success")
+        return result
     }
 
     function addPrimitive(kind, options) {
@@ -1772,6 +2120,11 @@ Item {
         var toDelete = Object.create(null)
         for (var i = 0; i < requested.length; ++i)
             toDelete[requested[i]] = true
+        for (var d = 0; d < requested.length; ++d) {
+            var descendants = objectDescendantIds(requested[d])
+            for (var di = 0; di < descendants.length; ++di)
+                toDelete[descendants[di]] = true
+        }
         var any = false
         for (var key in toDelete) {
             if (objectById[key])
@@ -1823,6 +2176,8 @@ Item {
         }
         var newIds = []
         performEdit(qsTr("复制对象"), function() {
+            var sourceIds = []
+            var copies = Object.create(null)
             for (var i = 0; i < selectedObjectIds.length; ++i) {
                 var source = objectById[selectedObjectIds[i]]
                 if (!source)
@@ -1830,11 +2185,20 @@ Item {
                 var copy = cloneObject(source)
                 copy.id = _newObjectId()
                 copy.name = uniqueObjectName(source.name + " " + qsTr("副本"))
+                copy.parentId = source.parentId || ""
                 copy.position[0] += 0.35
                 copy.position[2] += 0.25
+                copies[source.id] = copy
+                sourceIds.push(source.id)
                 _appendObject(copy)
                 newIds.push(copy.id)
             }
+            for (var c = 0; c < sourceIds.length; ++c) {
+                var original = objectById[sourceIds[c]]
+                if (original && original.parentId && copies[original.parentId])
+                    copies[sourceIds[c]].parentId = copies[original.parentId].id
+            }
+            _rebuildObjectModel()
             selectionMode = "object"
             selectedVertices = []
             selectedEdges = []
@@ -1963,7 +2327,7 @@ Item {
                 object.rotation = patch.rotation.slice()
             if (patch.scale)
                 object.scale = patch.scale.slice()
-            _touchObject(object, "transform")
+            _touchSubtree(object, "transform")
         })
         return true
     }
@@ -1972,7 +2336,7 @@ Item {
         for (var i = 0; i < selectedObjectIds.length; ++i) {
             var object = objectById[selectedObjectIds[i]]
             if (object)
-                _touchObject(object, "transform")
+                _touchSubtree(object, "transform")
         }
     }
 
@@ -2001,8 +2365,14 @@ Item {
             var object = objectById[selectedObjectIds[i]]
             if (!object || object.locked || isSkinned(object))
                 continue
-            object.position = M.add(object.position, delta)
-            _touchObject(object, "transform")
+            var world = objectWorldTransform(object)
+            var target = M.add(world.position, delta)
+            var parentWorld = objectParentWorldTransform(object)
+            object.position = parentWorld
+                    ? M.inverseTransformPoint(parentWorld.position, parentWorld.rotation,
+                                              parentWorld.scale, target)
+                    : target
+            _touchSubtree(object, "transform")
             moved = true
         }
         if (moved)
@@ -2035,11 +2405,19 @@ Item {
             var object = objectById[selectedObjectIds[i]]
             if (!object || object.locked || isSkinned(object))
                 continue
-            var offset = M.sub(object.position, pivot)
-            object.position = M.add(pivot, M.quatRotate(qDelta, offset))
-            var current = M.quatFromEuler(object.rotation)
-            object.rotation = M.eulerFromQuat(M.quatMul(qDelta, current))
-            _touchObject(object, "transform")
+            var world = objectWorldTransform(object)
+            var rotatedPosition = M.add(pivot, M.quatRotate(qDelta,
+                                                            M.sub(world.position, pivot)))
+            var parentWorld = objectParentWorldTransform(object)
+            var localQ = parentWorld ? M.quatMul(M.quatConjugate(parentWorld.quaternion),
+                                                 M.quatMul(qDelta, world.quaternion))
+                                     : M.quatMul(qDelta, world.quaternion)
+            object.rotation = M.eulerFromQuat(localQ)
+            object.position = parentWorld
+                    ? M.inverseTransformPoint(parentWorld.position, parentWorld.rotation,
+                                              parentWorld.scale, rotatedPosition)
+                    : rotatedPosition
+            _touchSubtree(object, "transform")
         }
         _refreshInteraction()
     }
@@ -2060,14 +2438,25 @@ Item {
             var object = objectById[selectedObjectIds[i]]
             if (!object || object.locked || isSkinned(object))
                 continue
-            var offset = M.sub(object.position, pivot)
-            object.position = M.add(pivot, [offset[0] * factors[0],
-                                            offset[1] * factors[1],
-                                            offset[2] * factors[2]])
-            object.scale = [Math.max(0.0001, object.scale[0] * factors[0]),
-                            Math.max(0.0001, object.scale[1] * factors[1]),
-                            Math.max(0.0001, object.scale[2] * factors[2])]
-            _touchObject(object, "transform")
+            var world = objectWorldTransform(object)
+            var offset = M.sub(world.position, pivot)
+            var scaledPosition = M.add(pivot, [offset[0] * factors[0],
+                                                offset[1] * factors[1],
+                                                offset[2] * factors[2]])
+            var parentWorld = objectParentWorldTransform(object)
+            var desiredScale = [world.scale[0] * factors[0],
+                                world.scale[1] * factors[1],
+                                world.scale[2] * factors[2]]
+            object.scale = parentWorld
+                    ? [Math.max(0.0001, desiredScale[0] / parentWorld.scale[0]),
+                       Math.max(0.0001, desiredScale[1] / parentWorld.scale[1]),
+                       Math.max(0.0001, desiredScale[2] / parentWorld.scale[2])]
+                    : desiredScale
+            object.position = parentWorld
+                    ? M.inverseTransformPoint(parentWorld.position, parentWorld.rotation,
+                                              parentWorld.scale, scaledPosition)
+                    : scaledPosition
+            _touchSubtree(object, "transform")
         }
         _refreshInteraction()
     }
@@ -2082,7 +2471,7 @@ Item {
         var object = activeObjectData
         for (var i = 0; i < selectedVertices.length; ++i) {
             var local = Mesh.uniqueVertexPosition(object.mesh, selectedVertices[i])
-            result.push(M.transformPoint(object.position, object.rotation, object.scale, local))
+            result.push(objectWorldPoint(object, local))
         }
         return result
     }
@@ -2130,7 +2519,7 @@ Item {
         var result = []
         for (var i = 0; i < ids.length; ++i) {
             var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
-            result.push(M.transformPoint(object.position, object.rotation, object.scale, local))
+            result.push(objectWorldPoint(object, local))
         }
         return result
     }
@@ -2142,10 +2531,11 @@ Item {
         var ids = selectedComponentVertices()
         if (ids.length === 0)
             return
-        var qInv = M.quatConjugate(M.quatFromEuler(object.rotation))
+        var world = objectWorldTransform(object)
+        var qInv = M.quatConjugate(M.quatFromEuler(world.rotation))
         var local = M.quatRotate(qInv, worldDelta)
-        local = [local[0] / object.scale[0], local[1] / object.scale[1],
-                 local[2] / object.scale[2]]
+        local = [local[0] / world.scale[0], local[1] / world.scale[1],
+                 local[2] / world.scale[2]]
         Mesh.moveUniqueVertices(object.mesh, ids, local)
         _touchObject(object, "mesh")
     }
@@ -2156,12 +2546,11 @@ Item {
         var updates = []
         for (var i = 0; i < ids.length; ++i) {
             var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
-            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+            var world = objectWorldPoint(object, local)
             var offset = M.sub(world, pivot)
             var rotated = M.add(pivot, M.quatRotate(qDelta, offset))
             updates.push({ index: ids[i],
-                           position: M.inverseTransformPoint(object.position, object.rotation,
-                                                            object.scale, rotated) })
+                           position: objectWorldToLocalPoint(object, rotated) })
         }
         _writeUniquePositions(object, updates)
     }
@@ -2171,14 +2560,13 @@ Item {
         var updates = []
         for (var i = 0; i < ids.length; ++i) {
             var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
-            var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+            var world = objectWorldPoint(object, local)
             var offset = M.sub(world, pivot)
             var scaled = M.add(pivot, [offset[0] * factors[0],
                                        offset[1] * factors[1],
                                        offset[2] * factors[2]])
             updates.push({ index: ids[i],
-                           position: M.inverseTransformPoint(object.position, object.rotation,
-                                                            object.scale, scaled) })
+                           position: objectWorldToLocalPoint(object, scaled) })
         }
         _writeUniquePositions(object, updates)
     }
@@ -2227,10 +2615,11 @@ Item {
         var object = activeEditableObject()
         if (!object || selectionMode !== "vertex" || selectedVertices.length === 0)
             return
-        var qInv = M.quatConjugate(M.quatFromEuler(object.rotation))
+        var world = objectWorldTransform(object)
+        var qInv = M.quatConjugate(M.quatFromEuler(world.rotation))
         var local = M.quatRotate(qInv, worldDelta)
-        local = [local[0] / object.scale[0], local[1] / object.scale[1],
-                 local[2] / object.scale[2]]
+        local = [local[0] / world.scale[0], local[1] / world.scale[1],
+                 local[2] / world.scale[2]]
         Mesh.moveUniqueVertices(object.mesh, selectedVertices, local)
         _touchObject(object, "mesh")
     }
@@ -2256,10 +2645,11 @@ Item {
             return false
         }
         performEdit(qsTr("移动顶点"), function() {
-            var qInv = M.quatConjugate(M.quatFromEuler(object.rotation))
+            var world = objectWorldTransform(object)
+            var qInv = M.quatConjugate(M.quatFromEuler(world.rotation))
             var local = M.quatRotate(qInv, worldDelta)
-            local = [local[0] / object.scale[0], local[1] / object.scale[1],
-                     local[2] / object.scale[2]]
+            local = [local[0] / world.scale[0], local[1] / world.scale[1],
+                     local[2] / world.scale[2]]
             Mesh.moveUniqueVertices(object.mesh, indices || [], local)
             _touchObject(object, "mesh")
         })
@@ -2837,10 +3227,8 @@ Item {
             return null
         }
         var localPoint = null
-        if (orientWorld) {
-            localPoint = M.inverseTransformPoint(object.position, object.rotation,
-                                                 object.scale, orientWorld)
-        }
+        if (orientWorld)
+            localPoint = objectWorldToLocalPoint(object, orientWorld)
         if (activeObjectId !== objectId)
             _setSelectedObjectIds([objectId])
         // Preflight on a clone so a duplicate/degenerate face does not push an
@@ -2906,7 +3294,7 @@ Item {
             var count = object.mesh.uniqueToVertices.length
             for (var i = 0; i < count; ++i) {
                 var local = Mesh.uniqueVertexPosition(object.mesh, i)
-                var world = M.transformPoint(object.position, object.rotation, object.scale, local)
+                var world = objectWorldPoint(object, local)
                 points.push({
                     index: i,
                     x: world[0],
@@ -3607,7 +3995,7 @@ Item {
                     notify(qsTr("“%1”具有非均匀缩放，暂不支持蒙皮").arg(object.name), "warning")
                     continue
                 }
-                var skin = Skin.bind(object.mesh, bones, object)
+                var skin = Skin.bind(object.mesh, bones, object, objectWorldTransform(object))
                 if (!skin)
                     continue
                 object.skin = skin
@@ -3672,7 +4060,7 @@ Item {
                 visible = componentPoints.length > 0
             }
         } else if (activeObjectData) {
-            pivot = activeObjectData.position.slice()
+            pivot = objectWorldTransform(activeObjectData).position.slice()
             visible = true
         }
         if (gizmoPivot.x !== pivot[0] || gizmoPivot.y !== pivot[1]
@@ -3772,26 +4160,21 @@ Item {
             var selectedComponentPoints = _selectedComponentWorldPoints()
             if (selectedComponentPoints.length > 0)
                 return selectedComponentPoints
-            for (var a = 0; a < objects.length; ++a) {
-                if (objects[a].id === activeObjectId) {
-                    var corners2 = Mesh.boundsCorners(objects[a].mesh.bounds)
-                    var boundsPoints = []
-                    for (var cc = 0; cc < corners2.length; ++cc)
-                        boundsPoints.push(M.transformPoint(objects[a].position,
-                                                           objects[a].rotation,
-                                                           objects[a].scale, corners2[cc]))
-                    return boundsPoints
-                }
+            var activeMeshes = activeObjectData ? meshObjectsUnder(activeObjectData) : []
+            for (var a = 0; a < activeMeshes.length; ++a) {
+                var corners2 = Mesh.boundsCorners(activeMeshes[a].mesh.bounds)
+                for (var cc = 0; cc < corners2.length; ++cc)
+                    points.push(objectWorldPoint(activeMeshes[a], corners2[cc]))
             }
-            return []
+            return points
         }
         var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
         for (var i = 0; i < source.length; ++i) {
-            var object = source[i]
-            var corners = Mesh.boundsCorners(object.mesh.bounds)
-            for (var c = 0; c < corners.length; ++c) {
-                points.push(M.transformPoint(object.position, object.rotation,
-                                             object.scale, corners[c]))
+            var meshes = meshObjectsUnder(source[i])
+            for (var m = 0; m < meshes.length; ++m) {
+                var corners = Mesh.boundsCorners(meshes[m].mesh.bounds)
+                for (var c = 0; c < corners.length; ++c)
+                    points.push(objectWorldPoint(meshes[m], corners[c]))
             }
         }
         return points
@@ -3873,13 +4256,14 @@ Item {
                 id: object.id,
                 name: object.name,
                 kind: object.kind,
+                parentId: object.parentId || "",
                 visible: object.visible !== false,
                 locked: object.locked === true,
                 position: object.position,
                 rotation: object.rotation,
                 scale: object.scale,
                 materialId: object.materialId || "",
-                mesh: Mesh.toSerialized(object.mesh),
+                mesh: object.mesh ? Mesh.toSerialized(object.mesh) : null,
                 skin: Skin.toSerialized(object.skin)
             })
         }
@@ -3916,7 +4300,7 @@ Item {
         }
         var project = {
             format: "mimic-scene",
-            version: 3,
+            version: 4,
             name: nameOverride || sceneName,
             objects: objectData,
             materials: materialData,
@@ -3967,7 +4351,8 @@ Item {
             return false
         }
         if (!data || data.format !== "mimic-scene"
-                || (data.version !== 1 && data.version !== 2 && data.version !== 3)) {
+                || (data.version !== 1 && data.version !== 2 && data.version !== 3
+                    && data.version !== 4)) {
             lastError = qsTr("这不是有效的 Mimic 场景文件")
             return false
         }
@@ -4011,15 +4396,17 @@ Item {
             var objectList = data.objects || []
             for (var i = 0; i < objectList.length; ++i) {
                 var od = objectList[i]
-                if (!od.id || !od.mesh)
+                if (!od.id)
                     throw new Error(qsTr("对象数据不完整"))
-                var mesh = Mesh.fromSerialized(od.mesh)
-                if (!mesh)
+                var isGroup = od.kind === "group" || od.mesh === null
+                var mesh = isGroup ? null : Mesh.fromSerialized(od.mesh)
+                if (!isGroup && !mesh)
                     throw new Error(qsTr("对象“%1”的网格无效").arg(od.name || od.id))
                 var object = {
                     id: String(od.id),
                     name: String(od.name || qsTr("网格")),
-                    kind: String(od.kind || "custom"),
+                    kind: String(isGroup ? "group" : (od.kind || "custom")),
+                    parentId: od.parentId ? String(od.parentId) : "",
                     visible: od.visible !== false,
                     locked: od.locked === true,
                     position: od.position && od.position.length === 3
@@ -4032,11 +4419,28 @@ Item {
                                 ? String(od.materialId) : "",
                     material: od.materialId && materialMap[od.materialId]
                               ? materialMap[od.materialId]
-                              : cloneMaterial(od.material || {}),
+                              : (od.material ? cloneMaterial(od.material) : null),
                     mesh: mesh,
-                    skin: Skin.fromSerialized(od.skin)
+                    skin: isGroup ? null : Skin.fromSerialized(od.skin)
                 }
                 newObjects.push(object)
+            }
+            var loadedIds = Object.create(null)
+            for (var no = 0; no < newObjects.length; ++no)
+                loadedIds[newObjects[no].id] = newObjects[no]
+            for (var np = 0; np < newObjects.length; ++np) {
+                var parentId = newObjects[np].parentId
+                if (parentId !== "" && (!loadedIds[parentId] || parentId === newObjects[np].id))
+                    newObjects[np].parentId = ""
+                var guard = 0
+                var cursor = newObjects[np]
+                while (cursor && cursor.parentId && guard++ < 128) {
+                    if (cursor.parentId === newObjects[np].id) {
+                        newObjects[np].parentId = ""
+                        break
+                    }
+                    cursor = loadedIds[cursor.parentId]
+                }
             }
         } catch (error) {
             lastError = qsTr("无法加载场景：%1").arg(error)
@@ -4049,6 +4453,7 @@ Item {
         ikTargetActive = false
         ikDragging = false
         objects = newObjects
+        objectCollapsedIds = ({})
         bones = newBones
         materials = loadedMaterials
         materialById = materialMap
@@ -4129,6 +4534,7 @@ Item {
         objects = []
         bones = []
         objectById = ({})
+        objectCollapsedIds = ({})
         boneById = ({})
         selectedObjectIds = []
         selectedVertices = []
@@ -4337,6 +4743,7 @@ Item {
             id: object.id,
             name: object.name,
             kind: object.kind,
+            parentId: object.parentId || "",
             visible: object.visible !== false,
             locked: object.locked === true,
             transform: {
@@ -4346,7 +4753,7 @@ Item {
             },
             materialId: object.materialId || "",
             material: cloneMaterial(object.material),
-            stats: {
+            stats: object.mesh ? {
                 vertices: object.mesh.vertexCount,
                 uniqueVertices: object.mesh.uniqueToVertices.length,
                 faces: object.mesh.faces.length,
@@ -4355,12 +4762,14 @@ Item {
                 }).length,
                 triangles: object.mesh.triangleCount,
                 bones: object.skin && object.skin.enabled ? object.skin.boneIds.length : 0
+            } : {
+                vertices: 0, uniqueVertices: 0, faces: 0, quads: 0, triangles: 0, bones: 0
             },
             skin: object.skin && object.skin.enabled
                   ? { bound: true, bones: object.skin.boneIds.slice() }
                   : { bound: false, bones: [] }
         }
-        if (includeGeometry) {
+        if (includeGeometry && object.mesh) {
             result.geometry = {
                 weldedVertices: Array.prototype.slice.call(object.mesh.uniquePositions),
                 triangles: Array.prototype.slice.call(object.mesh.indices)
