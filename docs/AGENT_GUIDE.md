@@ -217,6 +217,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 49. **网格与骨骼选择是两个独立集合**。`selectBone()` 不要求清空 `selectedObjectIds`；绑定应作用于选中网格（未选时回退 active object），不要要求两者互斥。BonePage 的绑定目标来自 `bindTargets`，绑定前过滤掉空组。
 50. **环切/多切割以选中对象为筛选器**。`topologyCandidateObjects()` 在 `selectedObjectIds` 非空时只返回选中对象（组会展开到子网格），否则返回全部可见可编辑网格；环切悬停要跨候选找最近边并 `activateObjectForTool()`，多切割对每个候选独立预检后一次事务应用。
 51. **多切割是单条连续非自交曲线**。`Mesh.freeformCut()` 当前按屏幕线段与网格边求交，每个面必须恰好有两个边界交点；自交/打结会产生分支或 >2 交点，必须明确拒绝而不是部分修改。`Mesh.polylineSelfIntersects()` 在编辑前检查。
+52. **顶部栏以文本基线对齐**。`TopBar.barBaseline` 是唯一基线；文本菜单/品牌/状态/MCP 的状态文字都从这条基线定位（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。图标按钮中心按同一光学行对齐。
 
 ## 7. 测试基线
 

@@ -9,6 +9,7 @@ Item {
     property var mcp: null
     property int mcpPort: 6712
     property var recentFiles: []
+    readonly property real barBaseline: 30
     signal newSceneRequested()
     signal openRequested()
     signal importRequested()
@@ -40,36 +41,39 @@ Item {
     Row {
         anchors.left: parent.left
         anchors.leftMargin: 14
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        height: parent.height
         spacing: 8
 
         Item {
             id: brandButton
-            width: brandRow.implicitWidth
-            height: 36
-            anchors.verticalCenter: parent.verticalCenter
+            width: brandText.x + brandText.implicitWidth
+            height: 50
 
             Rectangle {
-                anchors.fill: parent
-                anchors.leftMargin: -7
-                anchors.rightMargin: -7
+                x: -7
+                y: 10
+                width: parent.width + 14
+                height: 30
                 radius: 7
                 color: brandMouse.containsMouse ? Ui.surfaceHover : "transparent"
             }
-            Row {
-                id: brandRow
-                anchors.centerIn: parent
-                spacing: 8
-                BrandMark { width: 27; height: 27; anchors.verticalCenter: parent.verticalCenter }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Mimic"
-                    color: Ui.text
-                    font.family: Ui.fontDisplay
-                    font.pixelSize: 16
-                    font.weight: 600
-                    font.letterSpacing: 0.1
-                }
+            BrandMark {
+                x: 0
+                y: brandText.y + (brandText.height - height) / 2
+                width: 27
+                height: 27
+            }
+            Text {
+                id: brandText
+                x: 35
+                y: root.barBaseline - baselineOffset
+                text: "Mimic"
+                color: Ui.text
+                font.family: Ui.fontDisplay
+                font.pixelSize: 16
+                font.weight: 600
+                font.letterSpacing: 0.1
             }
             MouseArea {
                 id: brandMouse
@@ -83,33 +87,30 @@ Item {
             }
         }
 
-        Item { width: 5; height: 20 }
+        Item { width: 5; height: 1 }
 
-        FlatButton {
+        TopMenuButton {
             id: fileButton
             text: qsTr("文件")
-            compact: true
-            baseColor: Ui.textSecondary
+            baselineY: root.barBaseline
             onClicked: {
                 root.closeMenus(fileMenu)
                 fileMenu.open()
             }
         }
-        FlatButton {
+        TopMenuButton {
             id: editButton
             text: qsTr("编辑")
-            compact: true
-            baseColor: Ui.textSecondary
+            baselineY: root.barBaseline
             onClicked: {
                 root.closeMenus(editMenu)
                 editMenu.open()
             }
         }
-        FlatButton {
+        TopMenuButton {
             id: helpButton
             text: qsTr("帮助")
-            compact: true
-            baseColor: Ui.textSecondary
+            baselineY: root.barBaseline
             onClicked: {
                 root.closeMenus(helpMenu)
                 helpMenu.open()
@@ -119,6 +120,7 @@ Item {
         Item { width: 5; height: 1 }
 
         IconButton {
+            y: root.barBaseline - 4 - 14
             icon: "undo"
             tooltip: editor && editor.undoLabel !== ""
                      ? qsTr("撤销 %1").arg(editor.undoLabel) : qsTr("撤销")
@@ -127,6 +129,7 @@ Item {
             onClicked: editor.undo()
         }
         IconButton {
+            y: root.barBaseline - 4 - 14
             icon: "redo"
             tooltip: editor && editor.redoLabel !== ""
                      ? qsTr("重做 %1").arg(editor.redoLabel) : qsTr("重做")
@@ -136,12 +139,16 @@ Item {
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 7
+    Item {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        width: sceneTitle.width + 12
+        height: 50
 
         Text {
-            anchors.verticalCenter: parent.verticalCenter
+            id: sceneTitle
+            x: 0
+            y: root.barBaseline - baselineOffset
             text: root.editor ? root.editor.sceneName : ""
             color: Ui.textSecondary
             font.family: Ui.fontFamily
@@ -150,10 +157,11 @@ Item {
             width: Math.min(implicitWidth, 280)
         }
         Rectangle {
+            x: sceneTitle.width + 7
+            y: sceneTitle.y + sceneTitle.height / 2 - 2.5
             width: 5
             height: 5
             radius: 2.5
-            anchors.verticalCenter: parent.verticalCenter
             color: Ui.accent
             opacity: root.editor && root.editor.dirty ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -163,36 +171,45 @@ Item {
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 14
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        height: parent.height
         spacing: 10
 
-        Rectangle {
-            height: 27
-            width: mcpRow.implicitWidth + 18
-            radius: 7
-            color: mcpMouse.containsMouse ? Ui.surfaceHover : Ui.bgSoft
-            border.width: 1
-            border.color: root.mcp && root.mcp.errorString !== "" ? Ui.alpha(Ui.danger, 0.45)
-                          : root.mcp && root.mcp.running ? Ui.alpha(Ui.success, 0.32)
-                          : Ui.borderSoft
-            Row {
-                id: mcpRow
-                anchors.centerIn: parent
-                spacing: 6
-                Rectangle {
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: root.mcp && root.mcp.errorString !== "" ? Ui.danger
-                           : root.mcp && root.mcp.running ? Ui.success : Ui.textFaint
-                }
-                Text {
-                    text: root.mcp && root.mcp.running
-                          ? "MCP :" + root.mcp.port : "MCP " + qsTr("关闭")
-                    color: Ui.textSecondary
-                    font.family: Ui.monoFamily
-                    font.pixelSize: 10
-                }
+        Item {
+            id: mcpButton
+            width: mcpText.implicitWidth + 30
+            height: 50
+
+            Rectangle {
+                x: 0
+                y: 10
+                width: parent.width
+                height: 30
+                radius: 7
+                color: mcpMouse.containsMouse ? Ui.surfaceHover : Ui.bgSoft
+                border.width: 1
+                border.color: root.mcp && root.mcp.errorString !== "" ? Ui.alpha(Ui.danger, 0.45)
+                              : root.mcp && root.mcp.running ? Ui.alpha(Ui.success, 0.32)
+                              : Ui.borderSoft
+            }
+            Rectangle {
+                x: 9
+                y: mcpText.y + mcpText.height / 2 - 3
+                width: 6
+                height: 6
+                radius: 3
+                color: root.mcp && root.mcp.errorString !== "" ? Ui.danger
+                       : root.mcp && root.mcp.running ? Ui.success : Ui.textFaint
+            }
+            Text {
+                id: mcpText
+                x: 21
+                y: root.barBaseline - baselineOffset
+                text: root.mcp && root.mcp.running
+                      ? "MCP :" + root.mcp.port : "MCP " + qsTr("关闭")
+                color: Ui.textSecondary
+                font.family: Ui.monoFamily
+                font.pixelSize: 10
             }
             MouseArea {
                 id: mcpMouse
@@ -204,37 +221,48 @@ Item {
         }
 
         Rectangle {
+            y: 16
             width: 1
             height: 18
             color: Ui.borderSoft
         }
 
-        Rectangle {
-            height: 26
-            width: languageRow.implicitWidth + 14
-            radius: 6
-            color: Ui.bgSoft
-            Row {
-                id: languageRow
-                anchors.centerIn: parent
-                spacing: 5
-                Text {
-                    text: "文"
-                    color: Ui.accent
-                    font.family: Ui.fontFamily
-                    font.pixelSize: 10
-                    font.weight: 600
-                }
-                Text {
-                    text: qsTr("简体中文")
-                    color: Ui.textMuted
-                    font.family: Ui.fontFamily
-                    font.pixelSize: 10
-                }
+        Item {
+            id: languageButton
+            width: languageText.x + languageText.implicitWidth + 9
+            height: 50
+
+            Rectangle {
+                x: 0
+                y: 11
+                width: parent.width
+                height: 28
+                radius: 6
+                color: Ui.bgSoft
+            }
+            Text {
+                id: languageGlyph
+                x: 7
+                y: root.barBaseline - baselineOffset
+                text: "文"
+                color: Ui.accent
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
+                font.weight: 600
+            }
+            Text {
+                id: languageText
+                x: languageGlyph.x + languageGlyph.implicitWidth + 5
+                y: root.barBaseline - baselineOffset
+                text: qsTr("简体中文")
+                color: Ui.textMuted
+                font.family: Ui.fontFamily
+                font.pixelSize: 10
             }
         }
 
         IconButton {
+            y: root.barBaseline - 4 - 14
             icon: "help"
             tooltip: qsTr("快捷键")
             buttonSize: 28

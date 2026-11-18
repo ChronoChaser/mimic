@@ -431,7 +431,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 11.1 顶部菜单与设置
 
-`TopBar.qml` 的左上角品牌区是程序菜单入口（打开 `programMenu`），包含系统设置、用户偏好设置和关于 Mimic；帮助菜单只保留快捷键与 MCP 接入信息。文件菜单固定为四组：新建/打开/最近打开的文件/示例场景，保存/另存为，导入/导出子菜单，退出。`MenuPopup` 支持 `children` 子菜单，通过 Loader 递归打开右侧菜单；最近文件子菜单由 `Main.recentFiles` 动态生成。
+`TopBar.qml` 用统一的 `barBaseline`（30 px）定位品牌文字、文件/编辑/帮助文本菜单、状态文字、MCP 文本和场景标题；图标按钮的光学中心与该基线对齐。不要让不同字号控件各自 `verticalCenter`，否则会回到基线不齐的回归。左上角品牌区是程序菜单入口（打开 `programMenu`），包含系统设置、用户偏好设置和关于 Mimic；帮助菜单只保留快捷键与 MCP 接入信息。文件菜单固定为四组：新建/打开/最近打开的文件/示例场景，保存/另存为，导入/导出子菜单，退出。`MenuPopup` 支持 `children` 子菜单，通过 Loader 递归打开右侧菜单；最近文件子菜单由 `Main.recentFiles` 动态生成。
 
 最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
 
