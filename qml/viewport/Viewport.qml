@@ -20,6 +20,14 @@ Item {
     signal welcomeExampleRequested()
     signal welcomeOpenRequested()
     property string dragMode: ""
+    property string boneDragMode: ""
+    property string boneDragBoneId: ""
+    property bool boneDragTransaction: false
+    property real boneDragStartAngle: 0
+    property vector3d boneDragPlanePoint: Qt.vector3d(0, 0, 0)
+    property vector3d boneDragPlaneNormal: Qt.vector3d(0, 0, 1)
+    property real boneDragHeadX: 0
+    property real boneDragHeadY: 0
     property real pressX: 0
     property real pressY: 0
     property real lastX: 0
@@ -672,6 +680,121 @@ Item {
         return best
     }
 
+    function _boneControlScreenData() {
+        if (!editor || !editor.activeBoneData || editor.selectionMode !== "bone"
+                || !editor.showSkeleton)
+            return null
+        var bone = editor.activeBoneData
+        var head = bone.head.slice()
+        var tail = editor.boneTailWorld(bone.id)
+        var hs = overlayView.mapFrom3DScene(Qt.vector3d(head[0], head[1], head[2]))
+        var ts = overlayView.mapFrom3DScene(Qt.vector3d(tail[0], tail[1], tail[2]))
+        var ringRadius = 22
+        var ringAngle = -Math.PI / 4
+        return {
+            boneId: bone.id,
+            head: head,
+            tail: tail,
+            headX: hs.x,
+            headY: hs.y,
+            tailX: ts.x,
+            tailY: ts.y,
+            ringRadius: ringRadius,
+            ringX: hs.x + Math.cos(ringAngle) * ringRadius,
+            ringY: hs.y + Math.sin(ringAngle) * ringRadius
+        }
+    }
+
+    function _boneControlAt(mx, my) {
+        var data = _boneControlScreenData()
+        if (!data)
+            return ""
+        function near(x, y, radius) {
+            var dx = x - mx
+            var dy = y - my
+            return dx * dx + dy * dy <= radius * radius
+        }
+        if (near(data.headX, data.headY, 10))
+            return "head"
+        if (near(data.tailX, data.tailY, 10))
+            return "tail"
+        if (near(data.ringX, data.ringY, 9))
+            return "rotate"
+        var rhx = mx - data.headX
+        var rhy = my - data.headY
+        var radius = Math.sqrt(rhx * rhx + rhy * rhy)
+        if (Math.abs(radius - data.ringRadius) <= 3.5)
+            return "rotate"
+        return ""
+    }
+
+    function _beginBoneControlDrag(control, mx, my) {
+        if (!editor || !editor.activeBoneData || control === "")
+            return false
+        boneDragMode = control
+        boneDragBoneId = editor.activeBoneData.id
+        boneDragTransaction = false
+        boneDragStartAngle = Math.atan2(my - _boneControlScreenData().headY,
+                                        mx - _boneControlScreenData().headX)
+        boneDragHeadX = _boneControlScreenData().headX
+        boneDragHeadY = _boneControlScreenData().headY
+        var head = editor.activeBoneData.head
+        boneDragPlanePoint = Qt.vector3d(head[0], head[1], head[2])
+        var basis = M.cameraBasis(editor.cameraYaw, editor.cameraPitch)
+        boneDragPlaneNormal = Qt.vector3d(-basis.forward[0], -basis.forward[1],
+                                         -basis.forward[2])
+        dragMode = "bone" + control.substring(0, 1).toUpperCase() + control.substring(1)
+        gizmo.hoverAxis = ""
+        boneHandleCanvas.requestPaint()
+        return true
+    }
+
+    function _updateBoneControlDrag(mx, my) {
+        if (!editor || boneDragBoneId === "")
+            return
+        if (!boneDragTransaction && !editor.bonePreviewActive) {
+            boneDragTransaction = editor.beginUserEdit(qsTr("编辑骨骼控制点"))
+        }
+        if (boneDragMode === "rotate") {
+            var angle = Math.atan2(my - boneDragHeadY, mx - boneDragHeadX)
+            var delta = (angle - boneDragStartAngle) * 180 / Math.PI
+            while (delta > 180) delta -= 360
+            while (delta < -180) delta += 360
+            var axis = M.cameraBasis(editor.cameraYaw, editor.cameraPitch).forward
+            // The camera-forward axis points away from the viewer, so a
+            // positive screen angle (Y-down) is a positive right-hand turn.
+            editor.rotateBoneFromControl(boneDragBoneId, axis, delta)
+            boneDragStartAngle = angle
+            boneDragHeadX = _boneControlScreenData().headX
+            boneDragHeadY = _boneControlScreenData().headY
+        } else {
+            var ray = _viewRay(mx, my)
+            if (!ray)
+                return
+            var point = _rayPlanePoint(ray, [boneDragPlanePoint.x, boneDragPlanePoint.y,
+                                             boneDragPlanePoint.z],
+                                       [boneDragPlaneNormal.x, boneDragPlaneNormal.y,
+                                        boneDragPlaneNormal.z])
+            if (!point)
+                return
+            if (boneDragMode === "head")
+                editor.moveBoneHeadFromControl(boneDragBoneId, point)
+            else if (boneDragMode === "tail")
+                editor.rotateBoneTailFromControl(boneDragBoneId, point)
+        }
+        boneHandleCanvas.requestPaint()
+    }
+
+    function _endBoneControlDrag() {
+        if (boneDragTransaction) {
+            editor.endUserEdit()
+            boneDragTransaction = false
+        }
+        boneDragMode = ""
+        boneDragBoneId = ""
+        boneHandleCanvas.requestPaint()
+    }
+
     function handleClick(mx, my, modifiers) {
         if (editor.loopCutActive) {
             editor.applyLoopCut()
@@ -1046,6 +1169,84 @@ Item {
         }
     }
 
+    Canvas {
+        id: boneHandleCanvas
+        anchors.fill: parent
+        z: 31
+        visible: viewport.editor && viewport.editor.selectionMode === "bone"
+                 && viewport.editor.activeBoneData !== null
+                 && viewport.editor.showSkeleton
+        antialiasing: true
+        renderStrategy: Canvas.Immediate
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onVisibleChanged: if (visible) requestPaint()
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            var data = viewport._boneControlScreenData()
+            if (!data)
+                return
+            ctx.save()
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+            // Subtle guide from pivot to controlled tip.
+            ctx.strokeStyle = Ui.alpha(Ui.info, 0.38)
+            ctx.lineWidth = 1
+            ctx.beginPath()
+            ctx.moveTo(data.headX, data.headY)
+            ctx.lineTo(data.tailX, data.tailY)
+            ctx.stroke()
+            // Rotation ring around the joint head.
+            ctx.strokeStyle = Ui.alpha(Ui.textMuted, 0.55)
+            ctx.lineWidth = 1
+            ctx.beginPath()
+            ctx.arc(data.headX, data.headY, data.ringRadius, 0, Math.PI * 2)
+            ctx.stroke()
+            // Head handle.
+            ctx.fillStyle = Ui.info
+            ctx.strokeStyle = Ui.alpha("#0B1118", 0.85)
+            ctx.lineWidth = 1.5
+            ctx.beginPath()
+            ctx.arc(data.headX, data.headY, 5.2, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.stroke()
+            // Tail / rotation handle at the bone tip.
+            ctx.fillStyle = Ui.accent
+            ctx.strokeStyle = Ui.alpha("#0B1118", 0.85)
+            ctx.beginPath()
+            ctx.arc(data.tailX, data.tailY, 4.8, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.stroke()
+            // Dedicated screen-plane rotation handle.
+            ctx.fillStyle = Ui.textSecondary
+            ctx.strokeStyle = Ui.alpha("#0B1118", 0.9)
+            ctx.beginPath()
+            ctx.arc(data.ringX, data.ringY, 3.6, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.stroke()
+            ctx.restore()
+        }
+    }
+
+    Connections {
+        target: viewport
+        function onProjectionModeChanged() { boneHandleCanvas.requestPaint() }
+    }
+
+    Connections {
+        target: viewport.editor
+        enabled: viewport.editor !== null
+        function onSkeletonChanged() { boneHandleCanvas.requestPaint() }
+        function onActiveBoneIdChanged() { boneHandleCanvas.requestPaint() }
+        function onSelectionModeChanged() { boneHandleCanvas.requestPaint() }
+        function onShowSkeletonChanged() { boneHandleCanvas.requestPaint() }
+        function onCameraYawChanged() { boneHandleCanvas.requestPaint() }
+        function onCameraPitchChanged() { boneHandleCanvas.requestPaint() }
+        function onCameraDistanceChanged() { boneHandleCanvas.requestPaint() }
+        function onCameraTargetChanged() { boneHandleCanvas.requestPaint() }
+    }
+
     onMultiCutPointsChanged: multiCutCanvas.requestPaint()
 
     Connections {
@@ -1066,6 +1267,8 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         hoverEnabled: true
+        property real hoverX: 0
+        property real hoverY: 0
         cursorShape: {
             if (dragMode === "orbit")
                 return Qt.ClosedHandCursor
@@ -1076,8 +1279,11 @@ Item {
             if (dragMode === "marquee")
                 return Qt.CrossCursor
             if (editor && editor.bonePreviewActive
-                    && _nearIKHandle(mouse.x, mouse.y))
+                    && _nearIKHandle(hoverX, hoverY))
                 return Qt.SizeAllCursor
+            if (editor && editor.selectionMode === "bone"
+                    && _boneControlAt(hoverX, hoverY) !== "")
+                return Qt.CrossCursor
             if (editor && (editor.loopCutActive || editor.activeTopologyTool !== ""))
                 return Qt.CrossCursor
             if (gizmo.hoverAxis === "screen")
@@ -1118,6 +1324,12 @@ Item {
                     gizmo.hoverAxis = ""
                     return
                 }
+            }
+            if (editor && editor.selectionMode === "bone"
+                    && !alt && mouse.button === Qt.LeftButton) {
+                var boneControl = _boneControlAt(mouse.x, mouse.y)
+                if (boneControl !== "" && _beginBoneControlDrag(boneControl, mouse.x, mouse.y))
+                    return
             }
             if (editor && editor.loopCutActive && !alt
                     && mouse.button === Qt.RightButton) {
@@ -1177,8 +1389,16 @@ Item {
         }
 
         onPositionChanged: function(mouse) {
+            hoverX = mouse.x
+            hoverY = mouse.y
             var dx = mouse.x - lastX
             var dy = mouse.y - lastY
+            if (boneDragMode !== "") {
+                _updateBoneControlDrag(mouse.x, mouse.y)
+                lastX = mouse.x
+                lastY = mouse.y
+                return
+            }
             if (dragMode === "multicut") {
                 var trail = multiCutPoints
                 var lastPoint = trail.length > 0 ? trail[trail.length - 1] : null
@@ -1261,6 +1481,11 @@ Item {
         }
 
         onReleased: function(mouse) {
+            if (boneDragMode !== "") {
+                _endBoneControlDrag()
+                dragMode = ""
+                return
+            }
             if (dragMode === "multicut") {
                 var stroke = multiCutPoints
                 multiCutPoints = []

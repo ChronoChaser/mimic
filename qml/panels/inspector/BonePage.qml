@@ -90,8 +90,8 @@ Column {
             Text {
                 width: parent.width
                 text: root.previewActive
-                      ? qsTr("预览中：旋转受约束角度限制；拖动视口青色 IK 控制点测试蒙皮。退出会恢复进入前的姿态。")
-                      : qsTr("进入临时姿态测试：旋转关节或拖动 IK 控制点，退出时完整恢复原姿态且不写入文档历史。")
+                      ? qsTr("预览中：拖动关节头/尾端/旋转环摆姿势，旋转受约束角度限制；也可拖动青色 IK 控制点测试蒙皮。退出会恢复进入前的姿态。")
+                      : qsTr("进入临时姿态测试：拖动关节头/尾端/旋转环，或用 IK 控制点；退出时完整恢复原姿态且不写入文档历史。")
                 color: root.previewActive ? Ui.textSecondary : Ui.textMuted
                 font.family: Ui.fontFamily
                 font.pixelSize: 9

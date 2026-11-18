@@ -3709,6 +3709,68 @@ Item {
         }
     }
 
+    function boneTailWorld(id) {
+        var bone = boneById[id || activeBoneId]
+        if (!bone)
+            return [0, 0, 0]
+        var children = _boneChildren(bone.id)
+        if (children.length > 0)
+            return children[0].head.slice()
+        return _boneEndWorld(bone)
+    }
+
+    function moveBoneHeadFromControl(id, point) {
+        var bone = boneById[id]
+        if (!bone || !point)
+            return false
+        var delta = M.sub([Number(point[0]), Number(point[1]), Number(point[2])], bone.head)
+        if (!isFinite(delta[0]) || !isFinite(delta[1]) || !isFinite(delta[2]))
+            return false
+        _moveBoneSubtree(bone, delta)
+        _afterBoneTransform()
+        return true
+    }
+
+    function rotateBoneTailFromControl(id, point) {
+        var bone = boneById[id]
+        if (!bone || !point)
+            return false
+        var target = [Number(point[0]), Number(point[1]), Number(point[2])]
+        if (!isFinite(target[0]) || !isFinite(target[1]) || !isFinite(target[2]))
+            return false
+        var tail = boneTailWorld(bone.id)
+        var oldDir = M.normalize(M.sub(tail, bone.head))
+        var newDir = M.normalize(M.sub(target, bone.head))
+        if (M.lengthSquared(oldDir) < 1e-10 || M.lengthSquared(newDir) < 1e-10)
+            return false
+        var dot = M.clamp(M.dot(oldDir, newDir), -1, 1)
+        var axis = M.cross(oldDir, newDir)
+        if (M.lengthSquared(axis) < 1e-10) {
+            if (dot > 0)
+                return false
+            axis = [0, 1, 0]
+        }
+        var qDelta = M.quatFromAxisAngle(axis, Math.acos(dot) * M.RAD)
+        _rotateBoneSubtree(bone, qDelta)
+        if (_boneChildren(bone.id).length === 0)
+            bone.length = Math.max(0.02, M.distance(bone.head, target))
+        if (bonePreviewActive)
+            _clampPreviewBone(bone)
+        _afterBoneTransform()
+        return true
+    }
+
+    function rotateBoneFromControl(id, axis, degrees) {
+        var bone = boneById[id]
+        if (!bone || !axis || Math.abs(degrees) < 1e-7)
+            return false
+        _rotateBoneSubtree(bone, M.quatFromAxisAngle(axis, degrees))
+        if (bonePreviewActive)
+            _clampPreviewBone(bone)
+        _afterBoneTransform()
+        return true
+    }
+
     function _afterBoneTransform() {
         // Fast path for live gizmo drags: no bone-model rebuild, but the
         // overlay line and joint spheres must be refreshed immediately.

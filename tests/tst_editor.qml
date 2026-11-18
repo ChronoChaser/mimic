@@ -923,5 +923,22 @@ Item {
             verify(locked.skin === null)
         }
 
+
+        function test_boneControlPoints() {
+            editor.newScene()
+            var bone = editor.addBone({ head: [0, 0, 0], length: 1 })
+            verify(editor.moveBoneHeadFromControl(bone.id, [0, 0.5, 0]))
+            compare(bone.head[1], 0.5)
+            var tail = editor.boneTailWorld(bone.id)
+            compare(tail[1].toFixed(3), "1.500")
+            verify(editor.rotateBoneTailFromControl(bone.id, [1, 0.5, 0]))
+            var direction = M.quatRotate(bone.quat, [0, 1, 0])
+            verify(direction[0] > 0.9)
+            compare(bone.length.toFixed(3), "1.000")
+            var before = bone.quat.slice()
+            verify(editor.rotateBoneFromControl(bone.id, [0, 1, 0], 30))
+            verify(M.quatMul(bone.quat, M.quatConjugate(before))[0] < 0.999)
+        }
+
     }
 }
