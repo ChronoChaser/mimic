@@ -19,7 +19,7 @@
 - [x] GLB (glTF 2.0) 导入/导出：节点层级、三角网格、UV、PBR 材质、嵌入贴图；C++ 读写与往返测试
 - [x] 场景对象树：parentId、空组、展开/折叠、父级下拉、整棵子树删除、局部/世界变换
 - [x] 场景格式 v4（parentId + 空组），兼容 v1/v2/v3
-- [x] FBX 二进制/ASCII 导入 Model 节点层级与 LimbNode 骨架
+- [x] FBX 二进制/ASCII 导入 Model 节点层级、LimbNode 骨架与 Skin/Cluster 蒙皮权重
 - [x] 文件菜单分组、最近打开的文件子菜单、导出格式子菜单
 - [x] 左上角品牌程序菜单：系统设置、用户偏好设置、关于 Mimic（从帮助菜单移出）
 

@@ -51,7 +51,7 @@
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
 | `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
-| `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点、UV/材质连接、Model 层级、LimbNode 骨骼） | 不导出二进制、不导入蒙皮权重/动画/复杂材质节点图 |
+| `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点、UV/材质连接、Model 层级、LimbNode 骨骼、Deformer/Cluster 权重） | 不导出二进制、不导入 morph/动画/复杂材质节点图 |
 | `qml/viewport/TopologyOverlay.qml` | 选中/悬停边面、生成面与环切预览 | 世界坐标；悬停为蓝色、选中为金色；监听 tool/hover/selection/dataRevision |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
@@ -212,7 +212,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 
 45. **对象层级以 parentId 为唯一事实**。对象 position/rotation/scale 是相对父级的局部变换；渲染、拾取、框选、拓扑 overlay、导出统一走 `objectWorldTransform()` / `objectWorldPoint()` / `objectWorldToLocalPoint()`。不要直接再用 `M.transformPoint(object.position, ...)`，否则父级移动/缩放不会带动子对象。空组是 `kind:"group"` 且 `mesh:null`，`MeshLayer` 不创建 MeshNode，但大纲/变换/删除/序列化必须支持。
 46. **父级变换要保持世界位置**。`setObjectParent(..., true)` 先缓存世界 TRS，改 parentId 后反算局部 TRS；gizmo 作用于父级时通过 `_touchSubtree()` 递归刷新子节点。禁止把对象设为自己或后代，防止环。
-47. **FBX 导入的节点/骨骼**。Model 层级转为组对象，Geometry/primitive 网格作为节点子对象；LimbNode/Limb 进入 `bones`（世界 head/quat），网格保持节点局部坐标。FBX 蒙皮权重尚未导入，不要声称自动绑定；ASCII 和二进制都要保留 `nodeId`/`parentId`。
+47. **FBX 导入的节点/骨骼/蒙皮**。Model 层级转为组对象，Geometry/primitive 网格作为节点子对象；LimbNode/Limb 进入 `bones`（世界 head/quat），网格保持节点局部坐标。Deformer/Cluster 的每控制点权重必须映射到渲染顶点，并用导入骨骼当前静止姿态构造 `bindPose`；ASCII 和二进制都要保留 `nodeId`/`parentId`/`skin`。不要再用 `Skin.bind()` 覆盖导入权重。
 
 ## 7. 测试基线
 
@@ -224,11 +224,11 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼导入/GLB 导出部件/骨骼预览约束与 IK/蒙皮/序列化等 39 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼预览约束与 IK/蒙皮/序列化等 40 个测试函数）。
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点等 10 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
-- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级与骨骼、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。
+- `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级/骨骼/蒙皮、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
 - `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返 2 个测试函数）。
 - `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。

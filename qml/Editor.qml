@@ -1823,6 +1823,78 @@ Item {
         return object
     }
 
+    function _importedSkinFor(object, source, boneMap) {
+        if (!object || !source || !source.boneNodeIds || !boneMap)
+            return null
+        var boneIds = []
+        var sourceSlotToBone = []
+        for (var i = 0; i < source.boneNodeIds.length; ++i) {
+            var bone = boneMap[source.boneNodeIds[i]]
+            if (bone) {
+                sourceSlotToBone.push(boneIds.length)
+                boneIds.push(bone.id)
+            } else {
+                sourceSlotToBone.push(-1)
+            }
+        }
+        if (boneIds.length === 0)
+            return null
+
+        var maxInfluences = source.maxInfluences || 4
+        var sourceIndices = source.indices || []
+        var sourceWeights = source.weights || []
+        // FBX cluster indexes address control points. Mimic skin arrays are
+        // indexed by render vertex, so expand through vertexToUnique to keep
+        // UV/normal seam duplicates weighted identically.
+        var controlCount = Math.floor(sourceIndices.length / maxInfluences)
+        var renderCount = object.mesh ? object.mesh.vertexCount : 0
+        var indices = new Uint16Array(renderCount * maxInfluences)
+        var weights = new Float32Array(renderCount * maxInfluences)
+        for (var rv = 0; rv < renderCount; ++rv) {
+            var control = object.mesh.vertexToUnique[rv]
+            for (var k = 0; k < maxInfluences; ++k) {
+                var target = rv * maxInfluences + k
+                if (control < 0 || control >= controlCount) {
+                    indices[target] = 0
+                    weights[target] = 0
+                    continue
+                }
+                var sourceAt = control * maxInfluences + k
+                var originalSlot = Math.round(Number(sourceIndices[sourceAt]))
+                var mapped = originalSlot >= 0 && originalSlot < sourceSlotToBone.length
+                             ? sourceSlotToBone[originalSlot] : -1
+                if (mapped >= 0) {
+                    indices[target] = mapped
+                    weights[target] = Number(sourceWeights[sourceAt]) || 0
+                } else {
+                    indices[target] = 0
+                    weights[target] = 0
+                }
+            }
+        }
+
+        var world = objectWorldTransform(object)
+        var bindPose = Object.create(null)
+        for (var b = 0; b < boneIds.length; ++b) {
+            var bone = boneById[boneIds[b]]
+            bindPose[bone.id] = {
+                head: M.inverseTransformPoint(world.position, world.rotation, world.scale,
+                                              bone.head),
+                quat: M.quatNormalize(M.quatMul(M.quatConjugate(world.quaternion), bone.quat))
+            }
+        }
+        return {
+            enabled: true,
+            maxInfluences: maxInfluences,
+            boneIds: boneIds,
+            indices: indices,
+            weights: weights,
+            bindPose: bindPose,
+            coordinateSpace: "object",
+            revision: 1
+        }
+    }
+
     function importMeshParts(parts, formatName, options) {
         options = options || {}
         var importNodes = options.nodes || (parts && parts.nodes) || []
@@ -1835,18 +1907,24 @@ Item {
             deactivateTopologyTool()
         var created = []
         var createdBones = []
+        var pendingSkins = []
         performEdit(qsTr("导入 %1").arg(formatName || "Mesh"), function() {
             var nodeObjects = Object.create(null)
             var nodeById = Object.create(null)
             for (var n = 0; n < importNodes.length; ++n)
                 nodeById[importNodes[n].id] = importNodes[n]
+            var boneNodeIds = Object.create(null)
+            for (var ib = 0; ib < importBones.length; ++ib) {
+                if (importBones[ib] && importBones[ib].nodeId)
+                    boneNodeIds[importBones[ib].nodeId] = true
+            }
             var creatingNodes = Object.create(null)
 
             function nearestObjectNode(node) {
                 var current = node
                 var guard = 0
                 while (current && guard++ < 128) {
-                    if (current.type !== "LimbNode" && current.type !== "Limb")
+                    if (!boneNodeIds[current.id])
                         return current
                     current = current.parentId ? nodeById[current.parentId] : null
                 }
@@ -1876,7 +1954,7 @@ Item {
             }
 
             function ensureNodeObject(node) {
-                if (!node || node.type === "LimbNode" || node.type === "Limb")
+                if (!node || boneNodeIds[node.id])
                     return null
                 if (nodeObjects[node.id])
                     return nodeObjects[node.id]
@@ -1953,6 +2031,8 @@ Item {
                 })
                 _appendObject(object)
                 created.push(object.id)
+                if (part.skin)
+                    pendingSkins.push({ object: object, skin: part.skin })
             }
 
             var boneMap = Object.create(null)
@@ -1970,6 +2050,8 @@ Item {
                     limit: sourceBone.limit === undefined ? 75 : Number(sourceBone.limit)
                 }
                 boneMap[sourceBone.id] = bone
+                if (sourceBone.nodeId)
+                    boneMap[sourceBone.nodeId] = bone
             }
             for (var bb = 0; bb < importBones.length; ++bb) {
                 var src = importBones[bb]
@@ -1991,6 +2073,14 @@ Item {
                 _rebuildBoneModel()
                 _rebuildBoneVisuals()
                 skeletonChanged()
+            }
+            for (var ps = 0; ps < pendingSkins.length; ++ps) {
+                var importedSkin = _importedSkinFor(pendingSkins[ps].object,
+                                                    pendingSkins[ps].skin, boneMap)
+                if (!importedSkin)
+                    continue
+                pendingSkins[ps].object.skin = importedSkin
+                _touchObject(pendingSkins[ps].object, "skin")
             }
             if (created.length > 0) {
                 selectionMode = "object"

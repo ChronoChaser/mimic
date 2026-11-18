@@ -202,7 +202,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ## 4.2.4 文件交换
 
-`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX；二进制 FBX 由 `src/fbxbinary.cpp` 读取，`FileIo.readBinaryFbx()` 交给 QML。OBJ 解析 `v/vt/vn`、`o/g`、`usemtl`、`mtllib` 和负索引；MTL 解析 `Kd/Ns/d/Tr/map_Kd`。FBX 导入解析 `LayerElementUV`、`LayerElementMaterial`、`Material`、`Texture`/`Video` 与连接，按材质分组后用 `Mesh.fromFaces(positions, faces, faceUVs)` 构造网格。Model/Connections 会转成 `nodes`：每个非骨骼 Model 成为空组对象，网格作为其子对象；`LimbNode`/`Limb` 转成世界空间骨骼（head/quat/parent/length），网格保留节点局部坐标。`Main.importMeshFile()` 读取 OBJ 的 MTL 文本，并在模型目录下查找贴图；FBX 的纹理路径同样按模型目录解析，只有 `QImageReader` 验证成功才写入材质。ASCII 与二进制都支持 FBX 6.x/7.x 常见结构；二进制解析器支持 32/64 位节点头、zlib 压缩数组、独立 Geometry + Model 连接和旧式 Model 内嵌几何，字符串会清理 NUL/非法 UTF-8，尾部填充/损坏数据不会破坏已解析节点。OBJ/FBX 导出仍为移动/烘焙变换的几何子集，暂不写 UV/材质。GLB 读写见下节。
+`qml/js/fileformats.js` 负责 OBJ 与 ASCII FBX；二进制 FBX 由 `src/fbxbinary.cpp` 读取，`FileIo.readBinaryFbx()` 交给 QML。OBJ 解析 `v/vt/vn`、`o/g`、`usemtl`、`mtllib` 和负索引；MTL 解析 `Kd/Ns/d/Tr/map_Kd`。FBX 导入解析 `LayerElementUV`、`LayerElementMaterial`、`Material`、`Texture`/`Video` 与连接，按材质分组后用 `Mesh.fromFaces(positions, faces, faceUVs)` 构造网格。Model/Connections 会转成 `nodes`：每个非骨骼 Model 成为空组对象，网格作为其子对象；`LimbNode`/`Limb` 转成世界空间骨骼（head/quat/parent/length），网格保留节点局部坐标。Deformer/Cluster 连接会生成每控制点的 Skin 权重；QML 通过 `vertexToUnique` 将权重映射到渲染顶点（UV/法线接缝复制同样权重），使用导入骨骼当前静止姿态构造 `bindPose`，因此网格会保留原有骨骼绑定而不是自动重新分配权重。`Main.importMeshFile()` 读取 OBJ 的 MTL 文本，并在模型目录下查找贴图；FBX 的纹理路径同样按模型目录解析，只有 `QImageReader` 验证成功才写入材质。ASCII 与二进制都支持 FBX 6.x/7.x 常见结构；二进制解析器支持 32/64 位节点头、zlib 压缩数组、独立 Geometry + Model 连接和旧式 Model 内嵌几何，字符串会清理 NUL/非法 UTF-8，尾部填充/损坏数据不会破坏已解析节点。OBJ/FBX 导出仍为移动/烘焙变换的几何子集，暂不写 UV/材质。GLB 读写见下节。
 
 **GLB（glTF 2.0）**：`GlbBinary::readFile()` 解析 12 字节 GLB 头、JSON/BIN chunk、buffers/views/accessors、node matrix/TRS、mesh primitive、PBR 材质、纹理和嵌入图像；节点变换烘焙到顶点，三角 primitive 转成 `positions/indices/faceUVs/material` 导入部件。嵌入图像用 SHA1 缓存到应用纹理目录（沙箱下回退到临时目录），转成 file URL 供普通材质管线使用；读取 UV 时按 glTF 约定做 `v = 1 - v`。`writeFile()` 从 `Editor.exportBinaryParts()` 接收已烘焙变换的渲染顶点、法线、索引、UV 和简单材质，构建 accessor/bufferView、PBR material、PNG 嵌入纹理和自包含 GLB；UV 再翻回 glTF 约定。仅支持三角网格和基础 PBR，不支持动画、蒙皮、morph、相机或扩展节点。
 
@@ -401,13 +401,13 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | 类 | 行数量级 | 职责 | 明确不做 |
 | --- | --- | --- | --- |
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
-| `FbxBinary` | ~1070 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级与 LimbNode 骨骼 | 不导出二进制 FBX，不导入蒙皮权重/动画/复杂材质节点图 |
+| `FbxBinary` | ~1210 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级、LimbNode 骨骼、Deformer/Cluster 蒙皮权重 | 不导出二进制 FBX，不导入 morph/动画/复杂材质节点图 |
 | `FileIo` | ~140 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 
-总计约 2950 行（含头文件），其中二进制 FBX 解析器约 1070 行、GLB 约 980 行。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
+总计约 3090 行（含头文件），其中二进制 FBX 解析器约 1210 行、GLB 约 980 行。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
 
 ## 10. I18N
 

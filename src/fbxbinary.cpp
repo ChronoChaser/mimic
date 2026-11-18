@@ -4,12 +4,14 @@
 #include <QHash>
 #include <QMatrix4x4>
 #include <QQuaternion>
+#include <QSet>
 #include <QtEndian>
 #include <QVector3D>
 
 #include <zlib.h>
 
 #include <cstring>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -104,6 +106,12 @@ struct ModelInfo {
     qint64 parent = 0;
 };
 
+struct DeformerInfo {
+    QString type;
+    QVariantList indexes;
+    QVariantList weights;
+};
+
 struct MaterialInfo {
     QString name;
     QString color = QStringLiteral("#C48D68");
@@ -123,6 +131,10 @@ struct ParseContext {
     QHash<qint64, QMatrix4x4> modelMatrices;
     QHash<qint64, bool> geometryIds;
     QHash<qint64, MaterialInfo> materials;
+    QHash<qint64, DeformerInfo> deformers;
+    QHash<qint64, qint64> skinToGeometry;
+    QHash<qint64, qint64> clusterToSkin;
+    QHash<qint64, qint64> boneToCluster;
     QHash<QString, MaterialInfo> oldMaterials;
     QHash<QString, QStringList> oldNodeMaterials;
     QHash<qint64, QString> texturePaths;
@@ -542,6 +554,17 @@ void parseObjects(const QVector<Node> &roots, ParseContext &context)
                        && object.properties.size() >= 1
                        && object.properties[0].typeId() != QMetaType::QString) {
                 context.geometryIds.insert(object.properties[0].toLongLong(), true);
+            } else if (object.name == QStringLiteral("Deformer")
+                       && object.properties.size() >= 2
+                       && object.properties[0].typeId() != QMetaType::QString) {
+                DeformerInfo info;
+                info.type = object.properties.size() >= 3
+                            ? object.properties[2].toString() : QString();
+                if (const Node *indexes = childNamed(object, QStringLiteral("Indexes")))
+                    numericArrayProperty(*indexes, info.indexes);
+                if (const Node *weights = childNamed(object, QStringLiteral("Weights")))
+                    numericArrayProperty(*weights, info.weights);
+                context.deformers.insert(object.properties[0].toLongLong(), info);
             } else if (object.name == QStringLiteral("Material")) {
                 if (object.properties.size() >= 2
                         && object.properties[0].typeId() != QMetaType::QString) {
@@ -591,6 +614,15 @@ void parseObjects(const QVector<Node> &roots, ParseContext &context)
             } else if (context.geometryIds.contains(child)
                        && context.models.contains(parent)) {
                 context.geometryToModel.insert(child, parent);
+            } else if (context.deformers.contains(child)
+                       && context.geometryIds.contains(parent)) {
+                context.skinToGeometry.insert(parent, child);
+            } else if (context.deformers.contains(child)
+                       && context.deformers.contains(parent)) {
+                context.clusterToSkin.insert(child, parent);
+            } else if (context.models.contains(child)
+                       && context.deformers.contains(parent)) {
+                context.boneToCluster.insert(child, parent);
             } else if (context.materials.contains(child)
                        && (context.models.contains(parent)
                            || context.geometryIds.contains(parent))) {
@@ -740,6 +772,89 @@ void applyMaterials(const MaterialLayer &layer, QVector<FbxFace> &faces)
     }
 }
 
+QVariantMap skinForGeometry(ParseContext &context, qint64 geometryId, int vertexCount)
+{
+    QVariantMap result;
+    const qint64 skinId = context.skinToGeometry.value(geometryId, 0);
+    if (skinId == 0 || vertexCount <= 0)
+        return result;
+
+    QHash<qint64, qint64> clusterBone;
+    for (auto it = context.boneToCluster.constBegin();
+         it != context.boneToCluster.constEnd(); ++it) {
+        clusterBone.insert(it.value(), it.key());
+    }
+
+    constexpr int MaxInfluences = 4;
+    QVector<QHash<qint64, double>> influences(vertexCount);
+    for (auto it = context.clusterToSkin.constBegin();
+         it != context.clusterToSkin.constEnd(); ++it) {
+        if (it.value() != skinId)
+            continue;
+        const qint64 boneId = clusterBone.value(it.key(), 0);
+        if (boneId == 0 || !context.deformers.contains(it.key()))
+            continue;
+        const DeformerInfo &cluster = context.deformers.value(it.key());
+        const int count = qMin(cluster.indexes.size(), cluster.weights.size());
+        for (int i = 0; i < count; ++i) {
+            const int vertex = cluster.indexes[i].toInt();
+            const double weight = cluster.weights[i].toDouble();
+            if (vertex < 0 || vertex >= vertexCount || weight <= 0.0)
+                continue;
+            influences[vertex][boneId] += weight;
+        }
+    }
+
+    QVector<qint64> boneOrder;
+    QHash<qint64, int> boneSlot;
+    for (int v = 0; v < vertexCount; ++v) {
+        for (auto it = influences[v].constBegin(); it != influences[v].constEnd(); ++it) {
+            if (!boneSlot.contains(it.key())) {
+                boneSlot.insert(it.key(), boneOrder.size());
+                boneOrder.push_back(it.key());
+            }
+        }
+    }
+    if (boneOrder.isEmpty())
+        return result;
+
+    QVariantList boneNodeIds;
+    for (qint64 boneId : boneOrder)
+        boneNodeIds.push_back(QStringLiteral("fbx-bone-%1").arg(boneId));
+
+    QVariantList indices;
+    QVariantList weights;
+    indices.reserve(vertexCount * MaxInfluences);
+    weights.reserve(vertexCount * MaxInfluences);
+    for (int v = 0; v < vertexCount; ++v) {
+        QVector<QPair<double, qint64>> sorted;
+        double total = 0.0;
+        for (auto it = influences[v].constBegin(); it != influences[v].constEnd(); ++it) {
+            if (it.value() <= 0.0)
+                continue;
+            sorted.push_back({it.value(), it.key()});
+            total += it.value();
+        }
+        std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) {
+            return a.first > b.first;
+        });
+        for (int k = 0; k < MaxInfluences; ++k) {
+            if (k < sorted.size() && total > 1e-9) {
+                indices.push_back(boneSlot.value(sorted[k].second));
+                weights.push_back(sorted[k].first / total);
+            } else {
+                indices.push_back(0);
+                weights.push_back(0.0);
+            }
+        }
+    }
+    result.insert(QStringLiteral("boneNodeIds"), boneNodeIds);
+    result.insert(QStringLiteral("indices"), indices);
+    result.insert(QStringLiteral("weights"), weights);
+    result.insert(QStringLiteral("maxInfluences"), MaxInfluences);
+    return result;
+}
+
 QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QString &error)
 {
     QVariantList parts;
@@ -800,6 +915,12 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
         if (readMaterialLayer(geometry, materialLayer))
             applyMaterials(materialLayer, faces);
 
+        const qint64 sourceGeometryId = geometry.properties.size() >= 1
+                && geometry.properties[0].typeId() != QMetaType::QString
+                ? geometry.properties[0].toLongLong() : 0;
+        const QVariantMap geometrySkin = skinForGeometry(context, sourceGeometryId,
+                                                         vertices.size() / 3);
+
         QMap<int, QVector<int>> groups;
         for (int f = 0; f < faces.size(); ++f)
             groups[faces[f].materialIndex].push_back(f);
@@ -846,6 +967,8 @@ QVariantList geometryParts(const QVector<Node> &roots, ParseContext &context, QS
             part.insert(QStringLiteral("indices"), outIndices);
             if (hasUVs && !faces.isEmpty())
                 part.insert(QStringLiteral("faceUVs"), outFaceUVs);
+            if (!geometrySkin.isEmpty())
+                part.insert(QStringLiteral("skin"), geometrySkin);
             if (hasMaterial) {
                 QVariantMap payload;
                 payload.insert(QStringLiteral("color"), material.color);
@@ -957,8 +1080,12 @@ QVariantList modelNodes(const ParseContext &context)
 QVariantList modelBones(ParseContext &context)
 {
     QVariantList bones;
+    QSet<qint64> skinBones;
+    for (auto it = context.boneToCluster.constBegin();
+         it != context.boneToCluster.constEnd(); ++it)
+        skinBones.insert(it.key());
     for (auto it = context.models.constBegin(); it != context.models.constEnd(); ++it) {
-        if (!isBoneType(it.value().type))
+        if (!isBoneType(it.value().type) && !skinBones.contains(it.key()))
             continue;
         const qint64 id = it.key();
         const QMatrix4x4 matrix = modelMatrix(context, id);
@@ -975,7 +1102,7 @@ QVariantList modelBones(ParseContext &context)
             auto parentIt = context.models.constFind(parent);
             if (parentIt == context.models.constEnd())
                 break;
-            if (isBoneType(parentIt.value().type)) {
+            if (isBoneType(parentIt.value().type) || skinBones.contains(parent)) {
                 parentBone = parent;
                 break;
             }
@@ -985,7 +1112,8 @@ QVariantList modelBones(ParseContext &context)
         double length = 0.0;
         for (auto childIt = context.models.constBegin();
              childIt != context.models.constEnd(); ++childIt) {
-            if (!isBoneType(childIt.value().type) || childIt.value().parent != id)
+            if ((!isBoneType(childIt.value().type) && !skinBones.contains(childIt.key()))
+                    || childIt.value().parent != id)
                 continue;
             const QVector3D childHead = modelMatrix(context, childIt.key()).column(3).toVector3D();
             length = double((childHead - head).length());
@@ -996,6 +1124,7 @@ QVariantList modelBones(ParseContext &context)
 
         QVariantMap bone;
         bone.insert(QStringLiteral("id"), fbxBoneId(id));
+        bone.insert(QStringLiteral("nodeId"), fbxNodeId(id));
         bone.insert(QStringLiteral("name"), it.value().name);
         bone.insert(QStringLiteral("parentId"), parentBone != 0 ? fbxBoneId(parentBone) : QString());
         bone.insert(QStringLiteral("head"), QVariantList{

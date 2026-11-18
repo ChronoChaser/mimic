@@ -577,10 +577,14 @@ function _fbxNodeWorld(model, models, depth) {
     }
 }
 
-function _fbxHierarchy(parsed) {
+function _fbxHierarchy(parsed, skinBoneIds) {
     var nodes = []
     var bones = []
     var models = parsed.models
+    var skinBones = skinBoneIds || Object.create(null)
+    function isBone(model) {
+        return !!model && (_isFbxBone(model) || skinBones[model.id] === true)
+    }
     for (var i = 0; i < parsed.order.length; ++i) {
         var model = models[parsed.order[i]]
         nodes.push({
@@ -595,7 +599,7 @@ function _fbxHierarchy(parsed) {
     }
     for (var b = 0; b < parsed.order.length; ++b) {
         var boneModel = models[parsed.order[b]]
-        if (!_isFbxBone(boneModel))
+        if (!isBone(boneModel))
             continue
         var world = _fbxNodeWorld(boneModel, models, 0)
         var parentBone = null
@@ -605,7 +609,7 @@ function _fbxHierarchy(parsed) {
             var candidate = models[parentId]
             if (!candidate)
                 break
-            if (_isFbxBone(candidate)) {
+            if (isBone(candidate)) {
                 parentBone = candidate
                 break
             }
@@ -614,7 +618,7 @@ function _fbxHierarchy(parsed) {
         var length = 0
         for (var c = 0; c < parsed.order.length; ++c) {
             var child = models[parsed.order[c]]
-            if (child.parentId === boneModel.id && _isFbxBone(child)) {
+            if (child.parentId === boneModel.id && isBone(child)) {
                 var childWorld = _fbxNodeWorld(child, models, 0)
                 length = M.distance(childWorld.position, world.position)
                 break
@@ -622,6 +626,7 @@ function _fbxHierarchy(parsed) {
         }
         bones.push({
             id: "fbx-bone-" + boneModel.id,
+            nodeId: "fbx-node-" + boneModel.id,
             name: boneModel.name,
             parentId: parentBone ? "fbx-bone-" + parentBone.id : "",
             head: world.position.slice(),
@@ -633,6 +638,87 @@ function _fbxHierarchy(parsed) {
     return { nodes: nodes, bones: bones }
 }
 
+function _fbxDeformers(text) {
+    var deformers = Object.create(null)
+    var re = /Deformer:\s*(\d+)\s*,\s*"[^"]*"\s*,\s*"([^"]*)"/g
+    var match
+    while ((match = re.exec(text)) !== null) {
+        var block = _blockFor(text, match.index)
+        deformers[match[1]] = {
+            type: match[2],
+            indexes: _fbxArray(block, "Indexes") || [],
+            weights: _fbxArray(block, "Weights") || []
+        }
+    }
+    return deformers
+}
+
+function _fbxSkinPayload(deformers, skinToGeometry, clusterToSkin,
+                         boneToCluster, geometryId, vertexCount) {
+    var skinId = skinToGeometry[geometryId]
+    if (!skinId || vertexCount <= 0)
+        return null
+    var clusterBone = Object.create(null)
+    for (var boneId in boneToCluster)
+        clusterBone[boneToCluster[boneId]] = boneId
+    var influences = []
+    for (var v = 0; v < vertexCount; ++v)
+        influences.push(Object.create(null))
+    for (var clusterId in clusterToSkin) {
+        if (clusterToSkin[clusterId] !== skinId)
+            continue
+        var modelId = clusterBone[clusterId]
+        var cluster = deformers[clusterId]
+        if (!modelId || !cluster)
+            continue
+        var count = Math.min(cluster.indexes.length, cluster.weights.length)
+        for (var i = 0; i < count; ++i) {
+            var index = Math.round(cluster.indexes[i])
+            var weight = Number(cluster.weights[i])
+            if (index < 0 || index >= vertexCount || !(weight > 0))
+                continue
+            influences[index][modelId] = (influences[index][modelId] || 0) + weight
+        }
+    }
+    var boneOrder = []
+    for (var vi = 0; vi < vertexCount; ++vi) {
+        for (var bid in influences[vi]) {
+            if (boneOrder.indexOf(bid) < 0)
+                boneOrder.push(bid)
+        }
+    }
+    if (boneOrder.length === 0)
+        return null
+    var slots = Object.create(null)
+    var boneNodeIds = []
+    for (var bo = 0; bo < boneOrder.length; ++bo) {
+        slots[boneOrder[bo]] = bo
+        boneNodeIds.push("fbx-bone-" + boneOrder[bo])
+    }
+    var indices = []
+    var weights = []
+    for (var cp = 0; cp < vertexCount; ++cp) {
+        var entries = []
+        var total = 0
+        for (var bmid in influences[cp]) {
+            entries.push([Number(influences[cp][bmid]), bmid])
+            total += influences[cp][bmid]
+        }
+        entries.sort(function(a, b) { return b[0] - a[0] })
+        for (var k = 0; k < 4; ++k) {
+            if (k < entries.length && total > 1e-9) {
+                indices.push(slots[entries[k][1]])
+                weights.push(entries[k][0] / total)
+            } else {
+                indices.push(0)
+                weights.push(0)
+            }
+        }
+    }
+    return { boneNodeIds: boneNodeIds, indices: indices, weights: weights,
+             maxInfluences: 4 }
+}
+
 function parseFBX(text, fallbackName) {
     if (!text || typeof text !== "string")
         throw new Error("FBX 文件为空")
@@ -641,6 +727,10 @@ function parseFBX(text, fallbackName) {
     var tables = _fbxMaterialTables(text)
     var parsedHierarchy = _fbxModels(text)
     var fbxModels = parsedHierarchy.models
+    var deformers = _fbxDeformers(text)
+    var skinToGeometry = Object.create(null)
+    var clusterToSkin = Object.create(null)
+    var boneToCluster = Object.create(null)
     var geometryToModel = Object.create(null)
     var geometryIds = Object.create(null)
     var geometryAt = 0
@@ -664,6 +754,12 @@ function parseFBX(text, fallbackName) {
                 fbxModels[child].parentId = parent === "0" ? "" : parent
             if (geometryIds[child])
                 geometryToModel[child] = parent
+            if (deformers[child] && geometryIds[parent])
+                skinToGeometry[parent] = child
+            else if (deformers[child] && deformers[parent])
+                clusterToSkin[child] = parent
+            else if (fbxModels[child] && deformers[parent])
+                boneToCluster[child] = parent
         }
     }
 
@@ -708,6 +804,8 @@ function parseFBX(text, fallbackName) {
         var faceUVs = _fbxUVLayer(block, faces)
         var faceMaterials = _fbxMaterialLayer(block, faces)
         var modelId = geometryToModel[geometryId] || ""
+        var geometrySkin = _fbxSkinPayload(deformers, skinToGeometry, clusterToSkin,
+                                           boneToCluster, geometryId, positions.length / 3)
         var materialIds = tables.materialToNode[modelId] || []
         var groups = Object.create(null)
         var groupOrder = []
@@ -741,11 +839,16 @@ function parseFBX(text, fallbackName) {
                                   material ? material.name : "", material)
             if (part) {
                 part.nodeId = modelId ? "fbx-node-" + modelId : ""
+                if (geometrySkin)
+                    part.skin = geometrySkin
                 parts.push(part)
             }
         }
     }
-    var hierarchy = _fbxHierarchy(parsedHierarchy)
+    var skinBoneIds = Object.create(null)
+    for (var skinBoneId in boneToCluster)
+        skinBoneIds[skinBoneId] = true
+    var hierarchy = _fbxHierarchy(parsedHierarchy, skinBoneIds)
     parts.nodes = hierarchy.nodes
     parts.bones = hierarchy.bones
     if (parts.length === 0 && parts.bones.length === 0)
@@ -802,7 +905,8 @@ function _partsFromBinaryMesh(result, label) {
                      mesh: mesh,
                      materialName: source.materialName || "",
                      material: source.material || null,
-                     nodeId: source.nodeId || "" })
+                     nodeId: source.nodeId || "",
+                     skin: source.skin || null })
     }
     if (parts.length === 0 && (!result.bones || result.bones.length === 0))
         throw new Error(label + " 中没有可导入的网格")

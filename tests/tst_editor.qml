@@ -780,5 +780,64 @@ Item {
             verify(editor.objectWorldTransform(mesh) !== null)
         }
 
+
+        function test_fbxSkinWeightsImport() {
+            editor.newScene()
+            var text = "Objects: {\n" +
+                "  Model: 100, \"Model::Root\", \"Null\" {}\n" +
+                "  Model: 101, \"Model::BoneA\", \"LimbNode\" {}\n" +
+                "  Model: 102, \"Model::BoneB\", \"LimbNode\" {}\n" +
+                "  Geometry: 200, \"Geometry::Quad\", \"Mesh\" {\n" +
+                "    Vertices: *12 { a: 0,0,0,1,0,0,1,1,0,0,1,0 }\n" +
+                "    PolygonVertexIndex: *4 { a: 0,1,2,-4 }\n" +
+                "  }\n" +
+                "  Deformer: 300, \"Deformer::Skin\", \"Skin\" {}\n" +
+                "  Deformer: 301, \"SubDeformer::ClusterA\", \"Cluster\" {\n" +
+                "    Indexes: *4 { a: 0,1,2,3 }\n" +
+                "    Weights: *4 { a: 1,1,0.5,0.5 }\n" +
+                "  }\n" +
+                "  Deformer: 302, \"SubDeformer::ClusterB\", \"Cluster\" {\n" +
+                "    Indexes: *4 { a: 0,1,2,3 }\n" +
+                "    Weights: *4 { a: 0,0,0.5,0.5 }\n" +
+                "  }\n" +
+                "}\n" +
+                "Connections: {\n" +
+                "  C: \"OO\", 101, 100\n" +
+                "  C: \"OO\", 102, 100\n" +
+                "  C: \"OO\", 200, 100\n" +
+                "  C: \"OO\", 300, 200\n" +
+                "  C: \"OO\", 301, 300\n" +
+                "  C: \"OO\", 302, 300\n" +
+                "  C: \"OO\", 101, 301\n" +
+                "  C: \"OO\", 102, 302\n" +
+                "}\n"
+            var parts = FileFormats.parseFBX(text, "Skin")
+            compare(parts.length, 1)
+            verify(parts[0].skin !== null)
+            compare(parts[0].skin.boneNodeIds.length, 2)
+            compare(parts[0].skin.indices.length, 16)
+            compare(editor.importMeshParts(parts, "FBX",
+                                           { nodes: parts.nodes, bones: parts.bones }), 1)
+            compare(editor.boneCount, 2)
+            var meshObject = null
+            for (var i = 0; i < editor.objects.length; ++i) {
+                if (editor.objects[i].mesh)
+                    meshObject = editor.objects[i]
+            }
+            verify(meshObject !== null)
+            verify(meshObject.skin !== null)
+            compare(meshObject.skin.enabled, true)
+            compare(meshObject.skin.boneIds.length, 2)
+            compare(meshObject.skin.indices.length, 16)
+            compare(Math.round(meshObject.skin.weights[0] * 100), 100)
+            compare(Math.round((meshObject.skin.weights[8] + meshObject.skin.weights[9]) * 100), 100)
+            var meshId = meshObject.id
+            var saved = editor.serializeScene("Skin")
+            verify(editor.loadScene(saved, "skin.mimic"))
+            verify(editor.objectById[meshId].skin !== null)
+            compare(editor.objectById[meshId].skin.boneIds.length, 2)
+            compare(editor.objectById[meshId].skin.indices.length, 16)
+        }
+
     }
 }
