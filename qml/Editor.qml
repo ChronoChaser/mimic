@@ -4160,39 +4160,56 @@ Item {
             notify(qsTr("请先在“骨骼”标签中添加关节"), "warning")
             return false
         }
-        var targets = selectedObjects()
-        if (targets.length === 0 && activeObjectData)
+        var selected = selectedObjects()
+        var targets = selected.filter(function(object) { return object && object.mesh })
+        if (targets.length === 0 && activeObjectData && activeObjectData.mesh)
             targets = [activeObjectData]
-        targets = targets.filter(function(object) { return object && object.mesh })
         if (targets.length === 0) {
             notify(qsTr("请先选择要绑定的网格对象"), "warning")
             return false
         }
-        var bound = []
+        var jobs = []
+        var reasons = []
+        for (var i = 0; i < targets.length; ++i) {
+            var object = targets[i]
+            if (object.locked) {
+                reasons.push(qsTr("“%1”已锁定").arg(object.name))
+                continue
+            }
+            // Local scale is intentionally not restricted: Skin.bind converts
+            // world-space bones through the object's full world transform.
+            var skin = null
+            try {
+                skin = Skin.bind(object.mesh, bones, object,
+                                 objectWorldTransform(object))
+            } catch (error) {
+                reasons.push(qsTr("“%1”绑定失败：%2").arg(object.name)
+                             .arg(String(error.message || error)))
+                continue
+            }
+            if (!skin) {
+                reasons.push(qsTr("“%1”无法生成蒙皮数据").arg(object.name))
+                continue
+            }
+            jobs.push({ object: object, skin: skin })
+        }
+        if (jobs.length === 0) {
+            notify(reasons.length > 0 ? reasons.join("；")
+                                      : qsTr("没有对象被绑定"), "error")
+            return false
+        }
         performEdit(qsTr("绑定蒙皮"), function() {
-            for (var i = 0; i < targets.length; ++i) {
-                var object = targets[i]
-                if (object.locked)
-                    continue
-                var sx = object.scale[0], sy = object.scale[1], sz = object.scale[2]
-                if (Math.abs(sx - sy) > 1e-4 || Math.abs(sy - sz) > 1e-4) {
-                    notify(qsTr("“%1”具有非均匀缩放，暂不支持蒙皮").arg(object.name), "warning")
-                    continue
-                }
-                var skin = Skin.bind(object.mesh, bones, object, objectWorldTransform(object))
-                if (!skin)
-                    continue
-                object.skin = skin
-                _touchObject(object, "skin")
-                bound.push(object.name)
+            for (var j = 0; j < jobs.length; ++j) {
+                jobs[j].object.skin = jobs[j].skin
+                _touchObject(jobs[j].object, "skin")
             }
             showSkeleton = true
         })
-        if (bound.length === 0) {
-            notify(qsTr("没有对象被绑定"), "error")
-            return false
-        }
-        notify(qsTr("已绑定 %1 个对象到骨架").arg(bound.length), "success")
+        if (reasons.length > 0)
+            notify(qsTr("已绑定 %1 个对象；%2").arg(jobs.length).arg(reasons.join("；")),
+                   "warning")
+        else
+            notify(qsTr("已绑定 %1 个对象到骨架").arg(jobs.length), "success")
         return true
     }
 

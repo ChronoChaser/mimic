@@ -217,7 +217,8 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 49. **网格与骨骼选择是两个独立集合**。`selectBone()` 不要求清空 `selectedObjectIds`；绑定应作用于选中网格（未选时回退 active object），不要要求两者互斥。BonePage 的绑定目标来自 `bindTargets`，绑定前过滤掉空组。
 50. **环切/多切割以选中对象为筛选器**。`topologyCandidateObjects()` 在 `selectedObjectIds` 非空时只返回选中对象（组会展开到子网格），否则返回全部可见可编辑网格；环切悬停要跨候选找最近边并 `activateObjectForTool()`，多切割对每个候选独立预检后一次事务应用。
 51. **多切割是单条连续非自交曲线**。`Mesh.freeformCut()` 当前按屏幕线段与网格边求交，每个面必须恰好有两个边界交点；自交/打结会产生分支或 >2 交点，必须明确拒绝而不是部分修改。`Mesh.polylineSelfIntersects()` 在编辑前检查。
-52. **顶部栏以文本基线对齐**。`TopBar.barBaseline` 是唯一基线；文本菜单/品牌/状态/MCP 的状态文字都从这条基线定位（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。图标按钮中心按同一光学行对齐。
+52. **绑定目标要有 active 兜底**。`bindSkin()` 不能只依赖 `selectedObjectIds`：先过滤选中网格，若为空再用 active mesh；非均匀局部缩放现在由世界变换蒙皮支持，不要恢复旧的 uniform-scale 拒绝。所有目标应在 `performEdit` 前进 preflight，失败要报告具体原因，避免空撤销。
+53. **顶部栏以文本基线对齐**。`TopBar.barBaseline` 是唯一基线；文本菜单/品牌/状态/MCP 的状态文字都从这条基线定位（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。图标按钮中心按同一光学行对齐。
 
 ## 7. 测试基线
 
@@ -229,7 +230,7 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 44 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 45 个测试函数）。
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测等 11 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。

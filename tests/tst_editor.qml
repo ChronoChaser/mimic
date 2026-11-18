@@ -905,5 +905,23 @@ Item {
             verify(second.mesh.faces.length > secondBefore)
         }
 
+
+        function test_bindSkinNonUniformAndLocked() {
+            editor.newScene()
+            var mesh = editor.addPrimitive("box")
+            editor.addBone({})
+            verify(editor.setObjectTransform(mesh.id, { scale: [2, 1, 1] }))
+            verify(editor.bindSkin())
+            verify(mesh.skin !== null)
+            compare(mesh.skin.enabled, true)
+
+            editor.newScene()
+            var locked = editor.addPrimitive("box")
+            editor.addBone({})
+            editor.setObjectLocked(locked.id, true)
+            compare(editor.bindSkin(), false)
+            verify(locked.skin === null)
+        }
+
     }
 }

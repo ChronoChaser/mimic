@@ -20,10 +20,12 @@ Column {
         rev
         if (!editor)
             return []
-        var targets = editor.selectedObjects()
+        var targets = editor.selectedObjects().filter(function(object) {
+            return object && object.mesh
+        })
         if (targets.length === 0 && root.obj && root.obj.mesh)
             targets = [root.obj]
-        return targets.filter(function(object) { return object && object.mesh })
+        return targets
     }
     readonly property real boneLimit: {
         rev
@@ -314,6 +316,8 @@ Column {
                     return qsTr("已选 %1 个网格；绑定会作用于全部选中网格并记录当前骨架姿态。")
                            .arg(root.bindTargets.length)
                 var target = root.bindTargets[0]
+                if (target.locked)
+                    return qsTr("“%1”已锁定，解锁后才能绑定蒙皮。").arg(target.name)
                 if (target.skin && target.skin.enabled)
                     return qsTr("“%1”已绑定到 %2 个关节。").arg(target.name)
                            .arg(target.skin.boneIds.length)

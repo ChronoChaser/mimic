@@ -4,7 +4,7 @@
 <context>
     <name>BonePage</name>
     <message>
-        <location filename="../qml/panels/inspector/BonePage.qml" line="+80"/>
+        <location filename="../qml/panels/inspector/BonePage.qml" line="+82"/>
         <source>骨骼预览 / 测试</source>
         <translation type="unfinished"></translation>
     </message>
@@ -79,7 +79,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+4"/>
+        <source>“%1”已锁定，解锁后才能绑定蒙皮。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
         <source>绑定选中网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -89,7 +94,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-136"/>
+        <location line="-138"/>
         <source>关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -134,7 +139,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+25"/>
         <source>“%1”已绑定到 %2 个关节。</source>
         <translation type="unfinished"></translation>
     </message>
@@ -189,14 +194,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+70"/>
-        <location line="+4633"/>
+        <location line="+4650"/>
         <location line="+52"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4650"/>
+        <location line="-4667"/>
         <location line="+128"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -252,12 +257,12 @@
         <location line="+2"/>
         <location line="+20"/>
         <location line="+1636"/>
-        <location line="+2381"/>
+        <location line="+2398"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4017"/>
+        <location line="-4034"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -478,11 +483,12 @@
     <message>
         <location line="+25"/>
         <location line="+45"/>
+        <location line="+1710"/>
         <source>“%1”已锁定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-1751"/>
         <source>“%1”已蒙皮，请先解除绑定再移动对象，或直接编辑骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -889,12 +895,12 @@
     <message>
         <location line="-1851"/>
         <location line="+1854"/>
-        <location line="+595"/>
+        <location line="+612"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-577"/>
+        <location line="-594"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -940,22 +946,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+33"/>
         <source>绑定蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>“%1”具有非均匀缩放，暂不支持蒙皮</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="-3"/>
         <source>没有对象被绑定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+14"/>
         <source>已绑定 %1 个对象到骨架</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1000,13 +1001,28 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2502"/>
-        <location line="+2505"/>
+        <location line="-2519"/>
+        <location line="+2522"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="-423"/>
+        <source>“%1”绑定失败：%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>“%1”无法生成蒙皮数据</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>已绑定 %1 个对象；%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+439"/>
         <source>无法加载场景：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2471,54 +2487,54 @@
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../qml/panels/TopBar.qml" line="+90"/>
-        <location line="+170"/>
+        <location filename="../qml/panels/TopBar.qml" line="+94"/>
+        <location line="+194"/>
         <source>文件</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-160"/>
-        <location line="+221"/>
+        <location line="-185"/>
+        <location line="+246"/>
         <source>编辑</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-211"/>
-        <location line="+255"/>
+        <location line="-237"/>
+        <location line="+281"/>
         <source>帮助</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+201"/>
+        <location line="-267"/>
+        <location line="+227"/>
         <source>撤销 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+201"/>
+        <location line="-227"/>
+        <location line="+227"/>
         <source>撤销</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-193"/>
-        <location line="+196"/>
+        <location line="-218"/>
+        <location line="+221"/>
         <source>重做 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-196"/>
-        <location line="+196"/>
+        <location line="-221"/>
+        <location line="+221"/>
         <source>重做</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-147"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+48"/>
         <source>简体中文</source>
         <translation type="unfinished"></translation>
     </message>
