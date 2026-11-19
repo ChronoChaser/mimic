@@ -217,10 +217,12 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 49. **网格与骨骼选择是两个独立集合**。`selectBone()` 不要求清空 `selectedObjectIds`；绑定应作用于选中网格（未选时回退 active object），不要要求两者互斥。BonePage 的绑定目标来自 `bindTargets`，绑定前过滤掉空组。
 50. **环切/多切割以选中对象为筛选器**。`topologyCandidateObjects()` 在 `selectedObjectIds` 非空时只返回选中对象（组会展开到子网格），否则返回全部可见可编辑网格；环切悬停要跨候选找最近边并 `activateObjectForTool()`，多切割对每个候选独立预检后一次事务应用。
 51. **多切割是单条连续非自交曲线**。`Mesh.freeformCut()` 当前按屏幕线段与网格边求交，每个面必须恰好有两个边界交点；自交/打结会产生分支或 >2 交点，必须明确拒绝而不是部分修改。`Mesh.polylineSelfIntersects()` 在编辑前检查。
-52. **绑定目标要有 active 兜底**。`bindSkin()` 不能只依赖 `selectedObjectIds`：先过滤选中网格，若为空再用 active mesh；非均匀局部缩放现在由世界变换蒙皮支持，不要恢复旧的 uniform-scale 拒绝。所有目标应在 `performEdit` 前进 preflight，失败要报告具体原因，避免空撤销。
+52. **绑定目标要有 active 兜底**。`bindSkin()` 不能只依赖 `selectedObjectIds`：先过滤选中网格，若为空再用 active mesh；对象局部非均匀缩放在绑定时必须用 `Mesh.applyScale()` 烘焙进网格并把 `object.scale` 置 1，不能直接在世界非均匀缩放下做局部 LBS，否则旋转会产生剪切/扭曲。所有目标应在 `performEdit` 前进 preflight，失败要报告具体原因，避免空撤销。
 53. **顶部栏以文本基线对齐**。`TopBar.barBaseline` 是唯一基线；文本菜单/品牌/状态/MCP 的状态文字都从这条基线定位（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。图标按钮中心按同一光学行对齐。
 54. **骨骼控制点是逆变换后的世界点驱动**。选中关节时 Canvas 绘制头/尾/屏幕旋转环；头拖动调用 `_moveBoneSubtree()`，尾端用屏幕平面目标点旋转，旋转环用相机 forward 轴施加屏幕角增量。正常模式由 Viewport 包一次 `beginUserEdit/endUserEdit`，预览模式不写历史；不要在每次 mousemove 里 `performEdit`。
 55. **每根骨骼拥有出射段，不是入射线**。`Skin.boneSegments()` 必须用 `bone.head -> 第一个子关节 head`（叶关节用 `head + quat*length`），不能用 `parent.head -> bone.head`；否则多段链会把每根骨骼的权重挂到上一段，控制整体错位。骨骼线、尾端控制和 IK 目标也要使用同一出射段。
+56. **非均匀对象缩放在蒙皮前必须烘焙**。`Skin.deform` 在对象局部空间做 LBS；若再用非均匀 object scale 包住，世界旋转无法由局部四元数表示，会剪切/扭曲。`bindSkin` 对非均匀目标先用 `Mesh.applyScale()` 烘焙并重置 scale，再计算 `bindPose`；已绑定对象缩放后需要重新绑定。
+57. **自动权重不是硬分段**。`Skin.bind` 按到骨骼出射段的距离取最近 2 个权重，关节附近的环切密集区会出现平滑混合/夹持，这是 LBS 的预期行为，不是单纯旋转。要严格分段需导入权重或后续权重绘制；尾端改 length 也不会自动重算既有权重。
 
 ## 7. 测试基线
 

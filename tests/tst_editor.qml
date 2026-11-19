@@ -914,6 +914,11 @@ Item {
             verify(editor.bindSkin())
             verify(mesh.skin !== null)
             compare(mesh.skin.enabled, true)
+            compare(mesh.scale[0], 1)
+            compare(mesh.scale[1], 1)
+            compare(mesh.scale[2], 1)
+            verify(mesh.mesh.bounds.max[0] > 0.9)
+            verify(mesh.mesh.bounds.max[1] < 0.6)
 
             editor.newScene()
             var locked = editor.addPrimitive("box")

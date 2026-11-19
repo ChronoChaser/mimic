@@ -4229,18 +4229,34 @@ Item {
         }
         var jobs = []
         var reasons = []
+        var bakedScale = false
         for (var i = 0; i < targets.length; ++i) {
             var object = targets[i]
             if (object.locked) {
                 reasons.push(qsTr("“%1”已锁定").arg(object.name))
                 continue
             }
-            // Local scale is intentionally not restricted: Skin.bind converts
-            // world-space bones through the object's full world transform.
+            var sx = Number(object.scale[0])
+            var sy = Number(object.scale[1])
+            var sz = Number(object.scale[2])
+            var uniform = Math.abs(sx - sy) < 1e-5 && Math.abs(sy - sz) < 1e-5
+            var probeMesh = object.mesh
+            var probeWorld = objectWorldTransform(object)
+            var bake = !uniform
+            if (bake) {
+                probeMesh = Mesh.clone(object.mesh)
+                if (!Mesh.applyScale(probeMesh, sx, sy, sz)) {
+                    reasons.push(qsTr("“%1”无法烘焙缩放").arg(object.name))
+                    continue
+                }
+                var parentWorld = objectParentWorldTransform(object)
+                // Scaling the mesh to unit object scale preserves world
+                // geometry but leaves only the parent's scale in world space.
+                probeWorld.scale = parentWorld ? parentWorld.scale.slice() : [1, 1, 1]
+            }
             var skin = null
             try {
-                skin = Skin.bind(object.mesh, bones, object,
-                                 objectWorldTransform(object))
+                skin = Skin.bind(probeMesh, bones, object, probeWorld)
             } catch (error) {
                 reasons.push(qsTr("“%1”绑定失败：%2").arg(object.name)
                              .arg(String(error.message || error)))
@@ -4250,7 +4266,8 @@ Item {
                 reasons.push(qsTr("“%1”无法生成蒙皮数据").arg(object.name))
                 continue
             }
-            jobs.push({ object: object, skin: skin })
+            jobs.push({ object: object, skin: skin, bakeScale: bake,
+                        scale: [sx, sy, sz] })
         }
         if (jobs.length === 0) {
             notify(reasons.length > 0 ? reasons.join("；")
@@ -4259,16 +4276,24 @@ Item {
         }
         performEdit(qsTr("绑定蒙皮"), function() {
             for (var j = 0; j < jobs.length; ++j) {
-                jobs[j].object.skin = jobs[j].skin
-                _touchObject(jobs[j].object, "skin")
+                var job = jobs[j]
+                if (job.bakeScale) {
+                    Mesh.applyScale(job.object.mesh, job.scale[0], job.scale[1], job.scale[2])
+                    job.object.scale = [1, 1, 1]
+                    bakedScale = true
+                    _touchObject(job.object, "transform")
+                }
+                job.object.skin = job.skin
+                _touchObject(job.object, "skin")
             }
             showSkeleton = true
         })
+        var suffix = bakedScale ? qsTr("；已烘焙非均匀缩放") : ""
         if (reasons.length > 0)
-            notify(qsTr("已绑定 %1 个对象；%2").arg(jobs.length).arg(reasons.join("；")),
-                   "warning")
+            notify(qsTr("已绑定 %1 个对象；%2%3")
+                   .arg(jobs.length).arg(reasons.join("；")).arg(suffix), "warning")
         else
-            notify(qsTr("已绑定 %1 个对象到骨架").arg(jobs.length), "success")
+            notify(qsTr("已绑定 %1 个对象到骨架%2").arg(jobs.length).arg(suffix), "success")
         return true
     }
 

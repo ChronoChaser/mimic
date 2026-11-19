@@ -86,6 +86,23 @@ function fromFaces(positions, faces, faceUVs) {
     }
 }
 
+// Bake a local non-uniform scale into the logical positions. Used before
+// skin binding so world-space bone rotations are not applied through a
+// non-uniform object transform (which would shear/twist the mesh).
+function applyScale(mesh, sx, sy, sz) {
+    if (!mesh || !mesh.uniquePositions || mesh.uniquePositions.length < 3)
+        return false
+    var positions = new Float32Array(mesh.uniquePositions)
+    for (var i = 0; i + 2 < positions.length; i += 3) {
+        positions[i] *= sx
+        positions[i + 1] *= sy
+        positions[i + 2] *= sz
+    }
+    mesh.uniquePositions = positions
+    rebuildRenderFromFaces(mesh)
+    return true
+}
+
 function clone(mesh) {
     var copy = {
         vertices: new Float32Array(mesh.vertices),
