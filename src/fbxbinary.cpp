@@ -516,9 +516,13 @@ QMatrix4x4 localMatrix(const ModelInfo &model)
 {
     QMatrix4x4 matrix;
     matrix.translate(model.translation);
-    matrix.rotate(model.rotation.x(), 1, 0, 0);
-    matrix.rotate(model.rotation.y(), 0, 1, 0);
+    // Mimic and its QML node hierarchy use R = Rz * Ry * Rx. FBX's
+    // eEulerXYZ for this asset must use the same composition; building
+    // Rx * Ry * Rz here made binary FBX bones diverge from the mesh/node
+    // transforms (visible as A-pose arms on a T-pose mesh).
     matrix.rotate(model.rotation.z(), 0, 0, 1);
+    matrix.rotate(model.rotation.y(), 0, 1, 0);
+    matrix.rotate(model.rotation.x(), 1, 0, 0);
     matrix.scale(model.scale);
     return matrix;
 }

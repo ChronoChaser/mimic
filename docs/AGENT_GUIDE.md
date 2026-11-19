@@ -223,6 +223,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 55. **每根骨骼拥有出射段，不是入射线**。`Skin.boneSegments()` 必须用 `bone.head -> 第一个子关节 head`（叶关节用 `head + quat*length`），不能用 `parent.head -> bone.head`；否则多段链会把每根骨骼的权重挂到上一段，控制整体错位。骨骼线、尾端控制和 IK 目标也要使用同一出射段。
 56. **非均匀对象缩放在蒙皮前必须烘焙**。`Skin.deform` 在对象局部空间做 LBS；若再用非均匀 object scale 包住，世界旋转无法由局部四元数表示，会剪切/扭曲。`bindSkin` 对非均匀目标先用 `Mesh.applyScale()` 烘焙并重置 scale，再计算 `bindPose`；已绑定对象缩放后需要重新绑定。
 57. **自动权重不是硬分段**。`Skin.bind` 按到骨骼出射段的距离取最近 2 个权重，关节附近的环切密集区会出现平滑混合/夹持，这是 LBS 的预期行为，不是单纯旋转。要严格分段需导入权重或后续权重绘制；尾端改 length 也不会自动重算既有权重。
+58. **FBX 二进制与 QML 的欧拉角复合顺序必须一致**。Mimic 的 `M.quatFromEuler` 和对象层级使用 `Rz * Ry * Rx`；`FbxBinary::localMatrix()` 必须按 Z→Y→X 乘，不能按 X→Y→Z。后者会让二进制 FBX 骨骼与 T-pose 网格错位（手臂偏向前方）。ASCII 路径已走 QML 顺序。当前未按 Model 的 RotationOrder 分支处理，默认 XYZ。
 
 ## 7. 测试基线
 
