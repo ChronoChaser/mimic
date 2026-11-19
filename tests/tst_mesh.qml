@@ -180,5 +180,55 @@ Item {
                                                  {x: 5, y: 5}, {x: 0, y: 5}]))
         }
 
+
+        function test_skinChainSegments() {
+            var positions = []
+            var faces = []
+            for (var level = 0; level <= 6; ++level) {
+                var y = level * 0.5
+                positions.push(0, y, 0, 0.4, y, 0)
+                if (level > 0) {
+                    var a0 = (level - 1) * 2
+                    faces.push([a0, a0 + 1, a0 + 3, a0 + 2])
+                }
+            }
+            var mesh = Mesh.fromFaces(positions, faces)
+            verify(mesh !== null)
+            var bones = [
+                { id: "a", parentId: "", head: [0,0,0], quat: M.quatIdentity(), length: 1 },
+                { id: "b", parentId: "a", head: [0,1,0], quat: M.quatIdentity(), length: 1 },
+                { id: "c", parentId: "b", head: [0,2,0], quat: M.quatIdentity(), length: 1 }
+            ]
+            var skin = Skin.bind(mesh, bones, {
+                position: [0,0,0], rotation: [0,0,0], scale: [1,1,1]
+            })
+            verify(skin !== null)
+            function dominantAt(y) {
+                var best = -1
+                var bestDistance = 1e9
+                for (var u = 0; u < mesh.uniquePositions.length / 3; ++u) {
+                    var d = Math.abs(mesh.uniquePositions[u * 3 + 1] - y)
+                    if (d < bestDistance) {
+                        bestDistance = d
+                        best = u
+                    }
+                }
+                var rv = mesh.uniqueToVertices[best][0]
+                var maxWeight = -1
+                var slot = -1
+                for (var k = 0; k < skin.maxInfluences; ++k) {
+                    var w = skin.weights[rv * skin.maxInfluences + k]
+                    if (w > maxWeight) {
+                        maxWeight = w
+                        slot = skin.indices[rv * skin.maxInfluences + k]
+                    }
+                }
+                return skin.boneIds[slot]
+            }
+            compare(dominantAt(0.5), "a")
+            compare(dominantAt(1.5), "b")
+            compare(dominantAt(2.5), "c")
+        }
+
     }
 }

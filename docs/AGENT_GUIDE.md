@@ -220,6 +220,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 52. **绑定目标要有 active 兜底**。`bindSkin()` 不能只依赖 `selectedObjectIds`：先过滤选中网格，若为空再用 active mesh；非均匀局部缩放现在由世界变换蒙皮支持，不要恢复旧的 uniform-scale 拒绝。所有目标应在 `performEdit` 前进 preflight，失败要报告具体原因，避免空撤销。
 53. **顶部栏以文本基线对齐**。`TopBar.barBaseline` 是唯一基线；文本菜单/品牌/状态/MCP 的状态文字都从这条基线定位（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。图标按钮中心按同一光学行对齐。
 54. **骨骼控制点是逆变换后的世界点驱动**。选中关节时 Canvas 绘制头/尾/屏幕旋转环；头拖动调用 `_moveBoneSubtree()`，尾端用屏幕平面目标点旋转，旋转环用相机 forward 轴施加屏幕角增量。正常模式由 Viewport 包一次 `beginUserEdit/endUserEdit`，预览模式不写历史；不要在每次 mousemove 里 `performEdit`。
+55. **每根骨骼拥有出射段，不是入射线**。`Skin.boneSegments()` 必须用 `bone.head -> 第一个子关节 head`（叶关节用 `head + quat*length`），不能用 `parent.head -> bone.head`；否则多段链会把每根骨骼的权重挂到上一段，控制整体错位。骨骼线、尾端控制和 IK 目标也要使用同一出射段。
 
 ## 7. 测试基线
 
@@ -232,7 +233,7 @@ ctest --test-dir build --output-on-failure
 期望：
 
 - `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼控制点/本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 46 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测等 11 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测、连续骨链分段权重等 12 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
 - `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级/骨骼/蒙皮、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。

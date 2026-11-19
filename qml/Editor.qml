@@ -3799,6 +3799,9 @@ Item {
     function _boneEndWorld(bone) {
         if (!bone)
             return [0, 0, 0]
+        var children = _boneChildren(bone.id)
+        if (children.length > 0)
+            return children[0].head.slice()
         return M.add(bone.head, M.quatRotate(bone.quat, [0, bone.length || 0.5, 0]))
     }
 
@@ -4191,14 +4194,8 @@ Item {
         for (var i = 0; i < bones.length; ++i) {
             var bone = bones[i]
             var parent = bone.parentId ? boneById[bone.parentId] : null
-            var start = parent ? parent.head : bone.head
-            var end
-            if (parent) {
-                end = bone.head
-            } else {
-                var dir = M.quatRotate(bone.quat, [0, 1, 0])
-                end = M.add(bone.head, M.mul(dir, Math.max(0.25, bone.length || 0.5)))
-            }
+            var start = bone.head
+            var end = boneTailWorld(bone.id)
             visuals.push({
                 id: bone.id,
                 name: bone.name,

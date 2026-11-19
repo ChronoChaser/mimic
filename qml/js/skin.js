@@ -41,21 +41,27 @@ function boneSegments(bones, object, objectWorld) {
         converted.push(local)
         map[local.id] = local
     }
+    var firstChild = Object.create(null)
+    for (var bi = 0; bi < bones.length; ++bi) {
+        var parentId = bones[bi].parentId
+        if (parentId && map[parentId] && !firstChild[parentId])
+            firstChild[parentId] = converted[bi]
+    }
     var segments = Object.create(null)
     for (var b = 0; b < converted.length; ++b) {
         var bone = converted[b]
-        var parentId = bones[b].parentId
-        var parent = parentId ? map[parentId] : null
-        var a, c
-        if (parent) {
-            a = parent.head
-            c = bone.head
+        // A bone owns its OUTGOING segment (head -> child head, or its length
+        // for a leaf). Using parent.head -> bone.head here would shift every
+        // joint's weights onto the previous segment.
+        var child = firstChild[bone.id]
+        var c
+        if (child) {
+            c = child.head
         } else {
             var dir = M.quatRotate(bone.quat, [0, 1, 0])
-            a = bone.head
             c = M.add(bone.head, M.mul(dir, Math.max(0.15, bones[b].length || 0.5)))
         }
-        segments[bone.id] = [a, c]
+        segments[bone.id] = [bone.head.slice(), c.slice()]
     }
     return segments
 }
