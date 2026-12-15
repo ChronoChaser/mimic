@@ -31,6 +31,8 @@ public:
     Q_INVOKABLE QStringList recentFiles() const;
     Q_INVOKABLE void addRecentFile(const QString &path) const;
     Q_INVOKABLE void clearRecentFiles() const;
+    Q_INVOKABLE QVariantMap loadPanelLayout() const;
+    Q_INVOKABLE void savePanelLayout(const QVariantMap &layout) const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     QString lastError() const { return m_lastError; }

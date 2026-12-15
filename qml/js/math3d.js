@@ -65,16 +65,6 @@ function normalize(a) {
     return [a[0] / l, a[1] / l, a[2] / l]
 }
 
-function lerp(a, b, t) {
-    return [a[0] + (b[0] - a[0]) * t,
-            a[1] + (b[1] - a[1]) * t,
-            a[2] + (b[2] - a[2]) * t]
-}
-
-function almostEqual(a, b, eps) {
-    return Math.abs(a - b) <= (eps === undefined ? 1e-6 : eps)
-}
-
 function v3(x, y, z) {
     return [x || 0, y || 0, z || 0]
 }
@@ -111,13 +101,6 @@ function quatNormalize(q) {
 
 function quatConjugate(q) {
     return [q[0], -q[1], -q[2], -q[3]]
-}
-
-function quatInverse(q) {
-    var n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]
-    if (n < EPSILON)
-        return quatIdentity()
-    return [q[0] / n, -q[1] / n, -q[2] / n, -q[3] / n]
 }
 
 function quatMul(a, b) {
@@ -192,22 +175,6 @@ function quatRotate(q, v) {
     ]
 }
 
-function quatFromYTo(direction) {
-    var d = normalize(direction)
-    var dotv = clamp(d[1], -1, 1)
-    if (dotv > 0.999999)
-        return quatIdentity()
-    if (dotv < -0.999999)
-        return [0, 1, 0, 0]
-    var axis = cross([0, 1, 0], d)
-    var angle = Math.acos(dotv) * RAD
-    return quatFromAxisAngle(axis, angle)
-}
-
-// Compose an incremental world-space rotation around `axis` onto `quat`.
-function rotateQuatWorld(quat, axis, degrees) {
-    return quatNormalize(quatMul(quatFromAxisAngle(axis, degrees), quat))
-}
 
 function qtQuaternion(q) {
     return Qt.quaternion(q[0], q[1], q[2], q[3])
@@ -220,11 +187,6 @@ function transformPoint(position, rotation, scale, p) {
     var sp = [p[0] * scale[0], p[1] * scale[1], p[2] * scale[2]]
     var rp = quatRotate(quatFromEuler(rotation), sp)
     return add(position, rp)
-}
-
-function transformDirection(rotation, scale, v) {
-    var sv = [v[0] * scale[0], v[1] * scale[1], v[2] * scale[2]]
-    return quatRotate(quatFromEuler(rotation), sv)
 }
 
 function inverseTransformPoint(position, rotation, scale, world) {
@@ -263,10 +225,6 @@ function cameraBasis(yaw, pitch) {
 function project(view, scenePos) {
     var p = view.mapFrom3DScene(Qt.vector3d(scenePos[0], scenePos[1], scenePos[2]))
     return { x: p.x, y: p.y, z: p.z }
-}
-
-function projectVec(view, v) {
-    return project(view, [v.x, v.y, v.z])
 }
 
 function screenDistance(a, b) {
@@ -317,13 +275,4 @@ function fitDistanceForBounds(points, fovDegrees, aspect, padding) {
 function round(value, decimals) {
     var p = Math.pow(10, decimals === undefined ? 3 : decimals)
     return Math.round(value * p) / p
-}
-
-function formatNumber(value, decimals) {
-    if (value === undefined || value === null || isNaN(value))
-        return "0"
-    var d = decimals === undefined ? 2 : decimals
-    var s = Number(value).toFixed(d)
-    s = s.replace(/\.?0+$/, "")
-    return s === "-0" ? "0" : s
 }

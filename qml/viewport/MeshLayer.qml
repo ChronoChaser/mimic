@@ -5,7 +5,6 @@ Node {
     id: layer
     property var editor: null
     property var nodes: ({})
-    property int nodeCount: 0
 
     Component {
         id: meshNodeComponent
@@ -45,10 +44,6 @@ Node {
             return
         for (var i = 0; i < editor.objects.length; ++i)
             addNode(editor.objects[i].id)
-    }
-
-    function nodeFor(id) {
-        return nodes[id] || null
     }
 
     Component.onCompleted: syncAll()

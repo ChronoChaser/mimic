@@ -5,7 +5,7 @@ import "../../js/theme.js" as Ui
 Item {
     id: root
     property var editor: null
-    width: 278
+    width: parent ? parent.width : 278
     implicitHeight: content.implicitHeight
 
     property int rev: editor ? editor.dataRevision + editor.selectionRevision : 0

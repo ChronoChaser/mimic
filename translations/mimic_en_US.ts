@@ -4,7 +4,7 @@
 <context>
     <name>BonePage</name>
     <message>
-        <location filename="../qml/panels/inspector/BonePage.qml" line="+82"/>
+        <location filename="../qml/panels/inspector/BonePage.qml" line="+81"/>
         <source>骨骼预览 / 测试</source>
         <translation type="unfinished"></translation>
     </message>
@@ -194,14 +194,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+70"/>
-        <location line="+4734"/>
+        <location line="+4646"/>
         <location line="+52"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4751"/>
+        <location line="-4664"/>
         <location line="+128"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -256,13 +256,13 @@
         <location line="+89"/>
         <location line="+2"/>
         <location line="+20"/>
-        <location line="+1636"/>
-        <location line="+2482"/>
+        <location line="+1614"/>
+        <location line="+2417"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4118"/>
+        <location line="-4031"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -272,7 +272,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+82"/>
         <source>导入网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -298,12 +298,12 @@
     </message>
     <message>
         <location line="+257"/>
-        <location line="+1340"/>
+        <location line="+1325"/>
         <source>请先选择一个网格对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1336"/>
+        <location line="-1321"/>
         <source>该对象已绑定蒙皮，请先解除绑定后再编辑网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -318,7 +318,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+194"/>
         <source>请先退出骨骼预览，再撤销文档操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -369,7 +369,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2138"/>
+        <location line="-2116"/>
         <source>悬停最近边预览；选中对象时仅作用于选中对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -399,7 +399,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+258"/>
+        <location line="+243"/>
         <source>组 / 空节点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -409,7 +409,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1012"/>
+        <location line="+1005"/>
         <source>没有可导入的网格或骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -483,12 +483,12 @@
     <message>
         <location line="+25"/>
         <location line="+45"/>
-        <location line="+1770"/>
+        <location line="+1705"/>
         <source>“%1”已锁定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1811"/>
+        <location line="-1746"/>
         <source>“%1”已蒙皮，请先解除绑定再移动对象，或直接编辑骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -528,7 +528,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+15"/>
         <source>预览模式只支持旋转和 IK 控制点；退出预览后可移动关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -562,12 +562,11 @@
         <location line="+117"/>
         <location line="+28"/>
         <location line="+68"/>
-        <location line="+49"/>
         <source>边</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-207"/>
         <source>拆分边并添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -584,12 +583,11 @@
     <message>
         <location line="+6"/>
         <location line="+34"/>
-        <location line="+197"/>
         <source>请先完成或取消生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-228"/>
+        <location line="-31"/>
         <location line="+34"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
@@ -687,7 +685,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+175"/>
         <source>点击 3–4 个顶点，选满 4 个自动生成；空白处点击可创建新顶点，Esc 取消</source>
         <translation type="unfinished"></translation>
     </message>
@@ -727,7 +725,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+724"/>
+        <location line="+711"/>
         <source>；已烘焙非均匀缩放</source>
         <translation type="unfinished"></translation>
     </message>
@@ -742,13 +740,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4177"/>
-        <location line="+3210"/>
+        <location line="-4090"/>
+        <location line="+3136"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-284"/>
+        <location line="-240"/>
         <source>挤出面</source>
         <translation type="unfinished"></translation>
     </message>
@@ -763,34 +761,24 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2948"/>
-        <location line="+2965"/>
-        <location line="+141"/>
+        <location line="-2918"/>
+        <location line="+2935"/>
+        <location line="+103"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-125"/>
+        <location line="-87"/>
         <source>已添加环切边 %1 条</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>选中边太短，无法环切</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>移动鼠标选择切入位置，点击添加切面；可连续切多刀，Esc 结束</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+94"/>
+        <location line="+108"/>
         <source>已添加环切边 %1 条，可继续移动并点击；Esc 结束</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+49"/>
         <source>请先选择一个未锁定、未蒙皮的网格对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -815,18 +803,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3270"/>
-        <location line="+3274"/>
+        <location line="-3196"/>
+        <location line="+3200"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3267"/>
+        <location line="-3193"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3287"/>
+        <location line="+3213"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -877,7 +865,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+177"/>
+        <location line="+176"/>
         <source>请先创建骨架</source>
         <translation type="unfinished"></translation>
     </message>
@@ -898,29 +886,29 @@
     </message>
     <message>
         <location line="+92"/>
-        <location line="+57"/>
+        <location line="+53"/>
         <source>预览模式不能修改骨架结构</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="-27"/>
         <source>添加骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1916"/>
-        <location line="+1919"/>
-        <location line="+631"/>
+        <location line="-1863"/>
+        <location line="+1866"/>
+        <location line="+619"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-613"/>
+        <location line="-601"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+18"/>
         <source>删除骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -951,7 +939,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+32"/>
         <source>请先在“骨骼”标签中添加关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1016,8 +1004,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2603"/>
-        <location line="+2606"/>
+        <location line="-2538"/>
+        <location line="+2541"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1109,7 +1097,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+96"/>
         <source>无法打开文件：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1143,12 +1131,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+197"/>
+        <location line="+198"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-161"/>
+        <location line="-162"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1284,6 +1272,11 @@
     </message>
     <message>
         <location line="+1"/>
+        <source>拖大纲/属性标题左侧点阵到左/右侧停靠或中央浮动；双击或按钮切换浮动/停靠；偏好设置可重置布局</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>先选网格，再选关节；对象选择会保留，点击骨骼页「绑定选中网格」</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1328,7 +1321,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-35"/>
         <source>进入/退出边环循环切割；悬停最近边预览，点击执行</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1348,7 +1341,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>拖动关节头、尾端或旋转环摆姿势，或拖青色 IK 点；退出恢复原姿态</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1393,23 +1386,23 @@
     <name>InspectorPanel</name>
     <message>
         <location filename="../qml/panels/InspectorPanel.qml" line="+10"/>
-        <location line="+56"/>
+        <location line="+84"/>
         <source>对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="-84"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+52"/>
+        <location line="+80"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-80"/>
         <source>渲染</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1419,12 +1412,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+40"/>
         <source>属性</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+11"/>
+        <source>停靠面板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>浮动面板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1442,7 +1445,7 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+57"/>
+        <location filename="../qml/Main.qml" line="+92"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1469,12 +1472,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+508"/>
+        <location line="+698"/>
         <source>已打开 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-571"/>
+        <location line="-761"/>
         <source>保存 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1522,32 +1525,42 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+170"/>
-        <location line="+234"/>
+        <location line="+229"/>
+        <source>Mimic — 大纲</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Mimic — 属性</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+74"/>
+        <location line="+244"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+234"/>
+        <location line="-243"/>
+        <location line="+244"/>
         <source>“%1”有尚未保存的更改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+234"/>
+        <location line="-243"/>
+        <location line="+244"/>
         <source>保存并继续</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+234"/>
+        <location line="-243"/>
+        <location line="+244"/>
         <source>取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+234"/>
+        <location line="-243"/>
+        <location line="+244"/>
         <source>不保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1562,7 +1575,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+365"/>
         <source>请先选择网格对象再编辑 UV</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1602,7 +1615,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+19"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1882,7 +1895,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+51"/>
         <source>没有选中的对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2000,12 +2013,22 @@
 <context>
     <name>OutlinerPanel</name>
     <message>
-        <location filename="../qml/panels/OutlinerPanel.qml" line="+44"/>
+        <location filename="../qml/panels/OutlinerPanel.qml" line="+62"/>
         <source>大纲</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+21"/>
+        <source>停靠面板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>浮动面板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <location line="+472"/>
         <location line="+42"/>
         <location line="+15"/>
@@ -2046,12 +2069,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-482"/>
+        <location line="-502"/>
         <source>空组</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+470"/>
+        <location line="+490"/>
         <source>绑定蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2072,9 +2095,40 @@
     </message>
 </context>
 <context>
+    <name>PanelDockHandle</name>
+    <message>
+        <location filename="../qml/panels/PanelDockHandle.qml" line="+104"/>
+        <source>拖动停靠 · 双击停靠面板</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>拖动停靠 · 双击浮动面板</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PanelDropOverlay</name>
+    <message>
+        <location filename="../qml/panels/PanelDropOverlay.qml" line="+28"/>
+        <source>停靠到左侧</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>浮动窗口</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>停靠到右侧</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>RenderPage</name>
     <message>
-        <location filename="../qml/panels/inspector/RenderPage.qml" line="+17"/>
+        <location filename="../qml/panels/inspector/RenderPage.qml" line="+16"/>
         <source>着色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2282,7 +2336,7 @@
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../qml/ui/SettingsDialog.qml" line="+41"/>
+        <location filename="../qml/ui/SettingsDialog.qml" line="+42"/>
         <source>系统设置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2385,6 +2439,11 @@
     <message>
         <location line="+7"/>
         <source>恢复视口默认值</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>重置面板布局</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

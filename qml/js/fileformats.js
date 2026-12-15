@@ -8,12 +8,6 @@
 // SDK is required. Object transforms are baked into exported vertices, and
 // imported parts are placed at the scene origin to preserve relative layout.
 
-function _baseName(path) {
-    var base = String(path || "").replace(/\\/g, "/").split("/").pop()
-    var dot = base.lastIndexOf(".")
-    return dot > 0 ? base.substring(0, dot) : base
-}
-
 function _safeName(name, fallback) {
     var value = String(name || "").replace(/[\r\n]/g, " ").trim()
     return value !== "" ? value : fallback

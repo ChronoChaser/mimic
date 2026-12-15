@@ -64,24 +64,6 @@ function alpha(hex, a) {
     return "#" + s + h
 }
 
-function lighten(hex, amount) {
-    return mix(hex, "#FFFFFF", amount)
-}
-
-function darken(hex, amount) {
-    return mix(hex, "#000000", amount)
-}
-
-function mix(a, b, t) {
-    var ca = parseHex(a)
-    var cb = parseHex(b)
-    function m(x, y) {
-        return Math.round(x + (y - x) * Math.max(0, Math.min(1, t)))
-    }
-    return "#" + component(m(ca[0], cb[0])) + component(m(ca[1], cb[1]))
-                + component(m(ca[2], cb[2]))
-}
-
 function parseHex(hex) {
     var h = hex.replace("#", "")
     if (h.length === 8)

@@ -37,8 +37,7 @@ Column {
         return result
     }
 
-    // The inspector is a fixed 306 px side panel; content column is 278 px.
-    width: 278
+    width: parent ? parent.width : 278
     x: 0
     spacing: 10
 

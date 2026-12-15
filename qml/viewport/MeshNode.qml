@@ -12,7 +12,6 @@ Node {
     property string objectId: ""
     property var objectData: null
     property bool selected: false
-    property bool syncing: false
 
     onObjectIdChanged: syncAll()
 

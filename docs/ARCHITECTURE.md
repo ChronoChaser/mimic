@@ -295,13 +295,32 @@ position = target + distance * [cos(pitch)sin(yaw), sin(pitch), cos(pitch)cos(ya
 
 `Main.openUVEditor()` 是唯一入口：检查活动对象、记录 `layoutBeforeUV`、切换 `viewportLayout="uv"`；`closeUVEditor()` 恢复之前的单/双/四布局。布局状态是 UI 状态，不写入 `.mimic`，也不进入撤销栈。
 
+## 4.6 可停靠面板
+
+大纲与属性面板由 `Main.qml` 管理停靠状态：`outlinerDock` / `inspectorDock` 为 `left`、`right` 或 `float`，每侧最多一个面板；拖到已被占用的侧面时，原面板交换到另一侧（若拖拽面板来自浮动窗口，则原面板转为浮动）。两个面板对象始终只创建一次，停靠与浮动之间通过重设 `parent` 在 `leftDock`/`rightDock` 与独立 `Window.contentItem` 之间移动，因此标签、滚动位置、选择和编辑状态不会丢失。
+
+- `PanelDockHandle.qml` 在面板标题左侧显示拖动点阵；拖动超过阈值后发出全局坐标，`Main` 用 `workspace.mapFromGlobal()` 判定左/右/浮动落点，`PanelDropOverlay.qml` 负责三区预览。双击手柄或点击标题上的浮动按钮调用 `togglePanelDock()`。
+- 面板根节点只绑定 `width: parent.width` / `height: parent.height`，所以既能填满停靠栏，也能填满浮动窗口内容区。不要使用固定宽度。
+- `PanelResizeHandle.qml` 贴在左右停靠栏内侧；拖动更新 `outlinerPanelWidth` / `inspectorPanelWidth`，布局自动重新排布。
+- 浮动窗口有独立标题栏，关闭窗口会调用 `setPanelDock()` 回到上次停靠侧，而不是隐藏面板。主窗口接受关闭时先令 `panelLayoutReady = false` 隐藏浮动窗口、设置 `forceClose = true` 并调用 `Qt.quit()`；`Qt.quit` 关闭辅助 Window 时会触发它们的 `onClosing`，若 `forceClose` 未置位会被“重新停靠”逻辑拒绝，进程将不退出。主窗口无浮动窗口时也走同一路径。
+- 状态由 `FileIo.loadPanelLayout()` / `savePanelLayout()` 写入 `QSettings("Mimic","Mimic")` 的 `panelLayout`；启动时 `restorePanelLayout()` 校验侧别/宽度/浮动几何并恢复，偏好设置的「重置面板布局」调用 `resetPanelLayout()`。
+- 工具轨、顶栏和状态栏不参与停靠；UV 编辑器仍是视口布局，不是侧边面板。
+
 ## 5. 渲染结构
 
 ```text
-Main GridLayout
-├── Viewport.qml（主窗格：拾取/Gizmo/HUD）
-├── ScenePane.qml × 0–3（顶/前/左只读同步窗格）
-└── UVEditorPane.qml（可选 UV 窗格）
+Main workspace RowLayout
+├── ToolRail.qml（固定工具轨）
+├── leftDock（可停靠大纲/属性 + PanelResizeHandle）
+├── GridLayout（视口）
+│   ├── Viewport.qml（主窗格：拾取/Gizmo/HUD）
+│   ├── ScenePane.qml × 0–3（顶/前/左只读同步窗格）
+│   └── UVEditorPane.qml（可选 UV 窗格）
+├── rightDock（可停靠大纲/属性 + PanelResizeHandle）
+└── PanelDropOverlay.qml（拖动面板时的落点预览）
+
+Floating Window × 0–2（outlinerWindow / inspectorWindow）
+└── 同一个面板对象（重设 parent，不重新创建）
 
 Viewport.qml
 ├── 背景渐变（随 backgroundColor 改变）
@@ -457,4 +476,4 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 - 新 MCP 工具：`mcptools.js` 的 `definitions()`/`call()` + `docs/MCP.md` + smoke test。
 - 新面板：`qml/panels/`；**不要**把场景状态复制到面板本地，应该直接操作 `Editor` API。
 
-当前 UI 固定宽度（工具轨 52、大纲 246、属性 306）；Inspector 的内容列宽度硬编码为 278。若加入面板缩放，需要同时改 Loader 尺寸策略和页面宽度绑定。
+工具轨宽 52 固定；大纲/属性默认宽 246/306，可通过停靠栏内侧手柄调整并持久化。Inspector 的 Loader 宽度已改为 `flick.width - 28`，属性页应继续使用父级宽度，不要恢复固定 278 宽。

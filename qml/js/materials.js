@@ -67,7 +67,3 @@ function fromPreset(id) {
 function defaultMaterial() {
     return fromPreset("clay")
 }
-
-function toQmlColor(value) {
-    return value || "#C48D68"
-}

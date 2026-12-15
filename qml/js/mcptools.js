@@ -479,10 +479,6 @@ function requireNumber(value, label, minimum, maximum) {
     return n
 }
 
-function arraysEqual(a, b) {
-    return a && b && a.length === b.length && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
-}
-
 // ---------------------------------------------------------------------------
 // Reads
 

@@ -8,7 +8,15 @@ Item {
     property var fileIo: null
     property int tab: 0
     property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
+    property string panelId: "inspector"
+    property bool floating: false
     signal uvEditRequested()
+    signal panelDragStarted(string panelId, real globalX, real globalY)
+    signal panelDragMoved(string panelId, real globalX, real globalY)
+    signal panelDragFinished(string panelId, real globalX, real globalY)
+    signal panelToggleRequested(string panelId)
+    width: parent ? parent.width : 0
+    height: parent ? parent.height : 0
 
     Rectangle {
         anchors.fill: parent
@@ -23,11 +31,21 @@ Item {
     }
 
     Item {
+        id: header
         width: parent.width
         height: 43
+        PanelDockHandle {
+            x: 2
+            y: 0
+            floating: root.floating
+            onDragStarted: function(gx, gy) { root.panelDragStarted(root.panelId, gx, gy) }
+            onDragMoved: function(gx, gy) { root.panelDragMoved(root.panelId, gx, gy) }
+            onDragFinished: function(gx, gy) { root.panelDragFinished(root.panelId, gx, gy) }
+            onDoubleClicked: root.panelToggleRequested(root.panelId)
+        }
         Text {
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: 24
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("属性")
             color: Ui.text
@@ -35,9 +53,19 @@ Item {
             font.pixelSize: 12
             font.weight: 500
         }
+        IconButton {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            icon: root.floating ? "minimize" : "maximize"
+            tooltip: root.floating ? qsTr("停靠面板") : qsTr("浮动面板")
+            buttonSize: 24
+            iconSize: 12
+            onClicked: root.panelToggleRequested(root.panelId)
+        }
         Rectangle {
             anchors.right: parent.right
-            anchors.rightMargin: 12
+            anchors.rightMargin: 40
             anchors.verticalCenter: parent.verticalCenter
             height: 20
             width: modeChip.implicitWidth + 14

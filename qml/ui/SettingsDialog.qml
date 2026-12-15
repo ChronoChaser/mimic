@@ -8,6 +8,7 @@ Popup {
     property var mcp: null
     property string mode: "system" // system | preferences
     signal closeRequested()
+    signal resetPanelLayoutRequested()
 
     parent: Overlay.overlay
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -195,6 +196,12 @@ Popup {
                     root.editor.shadows = true
                     root.editor.ambientOcclusion = true
                 }
+            }
+            FlatButton {
+                text: qsTr("重置面板布局")
+                compact: true
+                baseColor: Ui.textSecondary
+                onClicked: root.resetPanelLayoutRequested()
             }
         }
     }

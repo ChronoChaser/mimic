@@ -78,7 +78,6 @@ Item {
     property string selectionMode: "object" // object | vertex | edge | face | bone
     property string lastComponentMode: "vertex"
     property string transformTool: "move"   // select | move | rotate | scale
-    property string transformSpace: "world"
     property string shadingMode: "material" // material | solid | wireframe
 
     property bool showGrid: true
@@ -615,14 +614,6 @@ Item {
         return _addMaterialEntry(Materials.defaultMaterial(), qsTr("默认材质"))
     }
 
-    function materialForObject(object) {
-        if (!object)
-            return null
-        if (object.materialId && materialById[object.materialId])
-            return materialById[object.materialId]
-        return object.material || null
-    }
-
     function cloneObject(object) {
         return {
             id: object.id,
@@ -679,13 +670,6 @@ Item {
         if (!activeObjectData || !activeObjectData.mesh)
             return null
         return isEditable(activeObjectData) ? activeObjectData : null
-    }
-
-    function materialPresetName(object) {
-        if (!object || !object.material)
-            return ""
-        var preset = Materials.byId(object.material.preset)
-        return preset ? preset.name : ""
     }
 
     function kindIcon(kind) {
@@ -1554,13 +1538,6 @@ Item {
         }
         transformTool = tool
         _refreshInteraction()
-        toolChanged()
-    }
-
-    function setTransformSpace(space) {
-        if (space !== "world" && space !== "local")
-            return
-        transformSpace = space
         toolChanged()
     }
 
@@ -2486,14 +2463,6 @@ Item {
         return true
     }
 
-    function _notifySelectedTransforms() {
-        for (var i = 0; i < selectedObjectIds.length; ++i) {
-            var object = objectById[selectedObjectIds[i]]
-            if (object)
-                _touchSubtree(object, "transform")
-        }
-    }
-
     function translateSelection(delta) {
         if (selectionMode === "bone") {
             if (bonePreviewActive) {
@@ -3117,44 +3086,6 @@ Item {
         loopCutPreviewSegments = result ? result.segments : []
     }
 
-    function beginLoopCut() {
-        if (faceCreateActive) {
-            notify(qsTr("请先完成或取消生成面"), "info")
-            return false
-        }
-        if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
-            return false
-        var object = activeEditableObject()
-        var pairs = _selectedEdgePairs()
-        if (!object || pairs.length === 0)
-            return false
-        var mesh = object.mesh
-        var e = selectedEdges[0] * 2
-        if (e + 1 >= mesh.edges.length)
-            return false
-        loopCutSeedA = mesh.edges[e]
-        loopCutSeedB = mesh.edges[e + 1]
-        var a = Mesh.uniqueVertexPosition(mesh, loopCutSeedA)
-        var b = Mesh.uniqueVertexPosition(mesh, loopCutSeedB)
-        var dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
-        var dl = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2])
-        if (dl < 1e-8) {
-            notify(qsTr("选中边太短，无法环切"), "warning")
-            return false
-        }
-        loopCutStart = a
-        loopCutEnd = b
-        loopCutNormal = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
-        loopCutOffset = 0.5
-        loopCutApplied = 0
-        loopCutActive = true
-        _refreshLoopCutPreview()
-        _refreshInteraction()
-        selectionChanged()
-        notify(qsTr("移动鼠标选择切入位置，点击添加切面；可连续切多刀，Esc 结束"), "info")
-        return true
-    }
-
     function setLoopCutOffset(value) {
         if (!loopCutActive)
             return
@@ -3263,12 +3194,6 @@ Item {
         _refreshInteraction()
         selectionChanged()
         return true
-    }
-
-    function toggleLoopCut() {
-        if (loopCutActive)
-            return endLoopCut()
-        return beginLoopCut()
     }
 
     function toggleLoopCutTool() {
@@ -3665,7 +3590,6 @@ Item {
         return count
     }
 
-
     // -----------------------------------------------------------------
     // Skeleton
 
@@ -4047,10 +3971,6 @@ Item {
         return result
     }
 
-    function addBoneFromSelection() {
-        return addBone({})
-    }
-
     function deleteBone(id) {
         if (bonePreviewActive) {
             notify(qsTr("预览模式不能修改骨架结构"), "info")
@@ -4182,18 +4102,10 @@ Item {
         })
     }
 
-    function _moveBoneWorld(delta) {
-        if (!activeBoneData || bonePreviewActive)
-            return
-        _moveBoneSubtree(activeBoneData, delta)
-        _afterBoneTransform()
-    }
-
     function _rebuildBoneVisuals() {
         var visuals = []
         for (var i = 0; i < bones.length; ++i) {
             var bone = bones[i]
-            var parent = bone.parentId ? boneById[bone.parentId] : null
             var start = bone.head
             var end = boneTailWorld(bone.id)
             visuals.push({

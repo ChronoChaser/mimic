@@ -83,6 +83,18 @@ bool FileIo::writeBinaryGlb(const QUrl &url, const QVariantList &parts) const
     return true;
 }
 
+QVariantMap FileIo::loadPanelLayout() const
+{
+    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
+    return settings.value(QStringLiteral("panelLayout")).toMap();
+}
+
+void FileIo::savePanelLayout(const QVariantMap &layout) const
+{
+    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
+    settings.setValue(QStringLiteral("panelLayout"), layout);
+}
+
 QStringList FileIo::recentFiles() const
 {
     QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));

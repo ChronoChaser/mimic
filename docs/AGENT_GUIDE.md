@@ -40,14 +40,15 @@
 | `qml/viewport/MeshNode.qml` | 单个对象的材质与几何同步 | 几何重算在 `syncGeometry`；材质在 `syncAppearance` |
 | `qml/viewport/TransformGizmo.qml` | 屏幕空间 Gizmo | 命中检测不能依赖 3D pick；开始/结束必须闭合撤销事务 |
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
-| `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 固定宽 306；内容列宽 278；通过 Editor API 修改；ObjectPage 的父级下拉设置层级 |
+| `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 宽度可调（默认 306）；内容宽度跟随 Loader；通过 Editor API 修改；ObjectPage 的父级下拉设置层级 |
 | `qml/panels/OutlinerPanel.qml` | 树状对象大纲 / 骨架列表 / 空组添加 | 行 `depth/expanded` 来自 Editor；不要按 `objects[]` 平铺 |
 | `qml/viewport/UVEditorPane.qml` | 停靠式实时 UV 编辑器（UV 点、贴图/棋盘格、重置/翻转） | 仅编辑 UV0；拖拽必须包在一个撤销事务中；蒙皮/锁定对象只读 |
 | `qml/viewport/ScenePane.qml` | 双/四视图里的只读同步窗格 | 共享 Editor；每个窗格独立视角/投影/自由轨道；不接收拾取/Gizmo |
 | `qml/ui/MenuPopup.qml` | 顶部/视口菜单弹出框，支持 `children` 子菜单 | 子菜单用递归 Loader；顶层切换调用 `TopBar.closeMenus()` |
-| `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；偏好仅当前会话 |
+| `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；偏好切换仅当前会话；可重置持久化的面板布局 |
 | `qml/panels/TopBar.qml` | 品牌程序菜单、文件/编辑/帮助菜单、最近文件 | 文件菜单分组是产品约定；品牌左侧打开程序菜单 |
-| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件 QSettings | 最近文件最多 10 条；保存/打开后更新 |
+| `qml/panels/PanelDockHandle.qml` / `PanelResizeHandle.qml` / `PanelDropOverlay.qml` | 面板拖动、缩放与落点预览 | 面板通过重设 parent 复用同一对象；落点用 Main 的 workspace 坐标判定 |
+| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件与面板布局 QSettings | 最近文件最多 10 条；面板布局用 `panelLayout` 保存 |
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
 | `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
@@ -148,7 +149,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 - 拓扑变化会改变索引；任何拓扑操作后必须清空并重建选择，不能沿用旧索引。
 - 拓扑工具的悬停索引是临时数据；操作前应清空悬停，操作后由鼠标移动重新计算。
 - 新增拓扑工具时，在 `TopologyToolBar.qml` 加入口、在 `Editor.setTopologyTool()` 注册、在 `Viewport.updateTopologyHover()` 给出支持类型和优先级，并在 `TopologyOverlay`/`VertexOverlay` 验证蓝色悬停。
-- 环切预览由 `Mesh.previewSlice()` 提供；实际写入只走 `Mesh.sliceByPlane()`，预览不能改网格或撤销栈。
+- 环切预览由 `Mesh.previewEdgeLoopCut()` 提供；实际写入只走 `Mesh.loopCutEdgeLoop()`，预览不能改网格或撤销栈。
 - 生成面空白点击的构造平面/表面逻辑在 `Viewport.faceConstructionPoint()`；新顶点通过 `Editor.addFaceVertex()` 进入撤销栈。
 - 面点击用 `Mesh.faceAtPoint()` 找多边形面并只选择该面；框选按面中心选择。
 - 框选在 `Viewport.applyMarqueeSelection()` 中完成；对象按屏幕包围盒相交，组件按投影点/边中点/面中心。
@@ -160,7 +161,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 
 - 文案用 `qsTr()`；不要直接写中文到 Text 的硬编码值（品牌名、MCP 等专有名词除外）。
 - 控件文字颜色使用 `Ui.*`，不要引入新的硬编码色值，除非是特定材质强调色。
-- Inspector 页是 Loader + 固定宽度 278 的 Column；新页需要在 `InspectorPanel.qml` 的 source 三元表达式中注册，并在 `onLoaded` 设置 editor。
+- Inspector 页是 Loader，宽度跟随 `flick.width - 28`；新页需要在 `InspectorPanel.qml` 的 source 三元表达式中注册，并在 `onLoaded` 设置 editor。
 - 面板应通过 `editor.objectChanged`、`editor.skeletonChanged` 等信号刷新，不要依赖 QML 中 JS 对象内部属性的自动通知（属性对象原地修改不会触发绑定）。
 
 ## 6. QML / Quick3D 常见坑（重要）
@@ -169,7 +170,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 2. **显示模式必须即时生效**。`MeshNode.syncGeometry()` 负责几何/线缓冲，`syncAppearance()` 负责材质/颜色；`shadingMode`、`wireframeOverlay` 等变化需要两者都刷新。不要在未定义局部变量的作用域中引用 `mode`（v0.2 曾因此导致菜单切换要等一次点击才生效）。
 3. **拓扑面与渲染三角形不是同一索引域**。`faces` 使用焊接顶点；`indices`/`triangles` 使用渲染顶点。跨层操作必须显式映射，或重建。三角化对角线不能进入 `mesh.edges`。
 4. **不能覆盖 QML Item 的 FINAL 属性**。不要定义自己的 `visible`、`opacity`、`rotation`、`scale`。对象列表里用 `isVisible` role，属性页用 `objectScale`/`materialOpacity`/`eulerRotation`。
-5. **Loader 会控制加载项尺寸**。本项目的 Inspector 是把 Loader 设为 `x:14, width:306-28`，页面内容用固定 278 宽；不要依赖 `parent.width`，否则会被 Loader 意外覆盖。
+5. **Loader 会控制加载项尺寸**。Inspector 的 Loader 使用 `x:14, width: flick.width - 28`，面板可缩放；页面按 Loader 提供的宽度布局，不要假设固定 278。
 6. **QML 属性通知不会递归进入 JS 对象**。旋转/位置数组 `object.position[0] = x` 不会让任何绑定刷新；要通过 `objectChanged`、`dataRevision` 或赋值新数组。
 7. **快照必须深拷贝网格并单独克隆材质库**。`Mesh.clone`、`Skin.clone` 会复制 typed array；材质库在快照中单独克隆，对象只保留 `materialId`，恢复时重新绑定，不能共享网格或材质对象。
 8. **gizmo/骨架/顶点必须在叠加 View3D**。主场景深度测试会遮挡它们；两个 View3D 的 Camera 参数必须一致。
@@ -191,7 +192,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 24. **删除键不能吞掉操作**。`Main.deleteSelection()` 不应在 `loopCutActive` 时只结束工具并 return；`deleteSelectedComponents()` 自己会结束工具后继续删除。面生成工具激活时 Del/Backspace 仍用于撤回顶点，这是工具内语义。
 25. **材质面板是库 + 共享编辑**。`MaterialPage` 顶部列表来自 `Editor.materials`；创建材质走预设菜单，编辑走 `Editor.setMaterial()`，指定走 `assignMaterialToSelected()`。字段绑定必须显式读取 `rev`，否则滑杆/颜色只更新渲染，面板停留在旧值。
 26. **保存格式升级**：当前场景 v4。v4 在 v3 的顶层 `materials`、对象 `materialId`、`logicalPositions`、`faces`、UV 基础上增加 `parentId` 和空组（`mesh: null`）；加载器必须兼容 v1/v2/v3。不要只保存渲染三角形，否则 quad 会丢失；不要丢弃 `parentId`，否则树/父级变换会断。
-27. **边环切割不是平面切**。`loopCutEdgeLoop()` 只沿种子边两侧的四边面对边遍历，所有 rung 边按传播的同一比例切；非四边面环直接返回 null。不要退回用 `sliceByPlane` 实现环切工具。
+27. **边环切割不是平面切**。`loopCutEdgeLoop()` 只沿种子边两侧的四边面对边遍历，所有 rung 边按传播的同一比例切；非四边面环直接返回 null。不要退回平面切割实现环切工具。
 28. **自由多切割依赖屏幕投影**。`Mesh.freeformCut()` 需要 `projectLocal(local)->{x,y}`；每个被切面必须恰有两个边界交点；端点会自动延长 24 px。修改投影或相机时保持 MouseArea、overlayView 坐标空间一致。
 29. **贴图变更必须同时刷新几何和外观**。`MeshNode.handleChange("material")` 需要 `syncGeometry()` 才能切换到带 UV 的 `MeshGeometry.setTexturedTriangleData()`；否则 `baseColorMap` 会贴在无 UV 的旧几何上。有导入 UV 时必须使用 `mesh.uvs`，只有缺失时才回退盒式投影；UV 使用绑定姿态顶点，避免蒙皮时游动。
 30. **FBX/OBJ 导入要保留 UV、材质与贴图**。OBJ 读 `vt/usemtl/mtllib` 与 MTL `Kd/Ns/map_Kd`；FBX 读 `LayerElementUV`、`LayerElementMaterial`、`Material`/`Texture`/`Video`/Connections。贴图路径相对模型目录解析，必须经 `QImageReader` 验证后再设置；按材质拆分对象，导入后共享同名/同参数材质。二进制 C++ 解析器要容忍尾部填充/损坏字符串，但不能静默返回空模型。
@@ -224,6 +225,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 56. **非均匀对象缩放在蒙皮前必须烘焙**。`Skin.deform` 在对象局部空间做 LBS；若再用非均匀 object scale 包住，世界旋转无法由局部四元数表示，会剪切/扭曲。`bindSkin` 对非均匀目标先用 `Mesh.applyScale()` 烘焙并重置 scale，再计算 `bindPose`；已绑定对象缩放后需要重新绑定。
 57. **自动权重不是硬分段**。`Skin.bind` 按到骨骼出射段的距离取最近 2 个权重，关节附近的环切密集区会出现平滑混合/夹持，这是 LBS 的预期行为，不是单纯旋转。要严格分段需导入权重或后续权重绘制；尾端改 length 也不会自动重算既有权重。
 58. **FBX 二进制与 QML 的欧拉角复合顺序必须一致**。Mimic 的 `M.quatFromEuler` 和对象层级使用 `Rz * Ry * Rx`；`FbxBinary::localMatrix()` 必须按 Z→Y→X 乘，不能按 X→Y→Z。后者会让二进制 FBX 骨骼与 T-pose 网格错位（手臂偏向前方）。ASCII 路径已走 QML 顺序。当前未按 Model 的 RotationOrder 分支处理，默认 XYZ。
+59. **可停靠面板复用同一对象，不重建**。`Main` 只创建一次 Outliner/Inspector，通过 `parent` 在 `leftDock`/`rightDock` 与 `Window.contentItem` 之间移动；宽高只绑定 parent，不要加固定宽度或 Layout 尺寸。停靠状态/宽度/浮动几何由 `FileIo` 的 `panelLayout` 持久化；修改面板区域时保持 `panelDropTargetAt()`、左右 Dock key 与浮动窗口关闭逻辑一致。主窗口退出前必须 `forceClose = true` 再 `Qt.quit()`，否则浮动窗口的 `onClosing` 会拒绝辅助窗口关闭并重停靠，导致应用无法退出。
 
 ## 7. 测试基线
 
