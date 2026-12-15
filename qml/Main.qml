@@ -38,6 +38,8 @@ ApplicationWindow {
     property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
                                       && !settingsDialog.opened && !unsavedDialog.opened
                                       && !fileDialogOpen
+                                      && !(outlinerWindow.textEntryActive
+                                           || inspectorWindow.textEntryActive)
 
     // Panel docking state. A side can host at most one panel; the other panel
     // either takes the opposite side or floats in its own window.
@@ -552,87 +554,104 @@ ApplicationWindow {
     }
 
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+N"
         enabled: window.shortcutsEnabled
         onActivated: window.requestAction("new")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+O"
         enabled: window.shortcutsEnabled
         onActivated: window.requestAction("open")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+S"
         enabled: window.shortcutsEnabled
         onActivated: window.saveCurrent()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+Shift+S"
         enabled: window.shortcutsEnabled
         onActivated: window.openSaveDialog()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+Q"
         enabled: window.shortcutsEnabled
         onActivated: window.requestAction("quit")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+Z"
         enabled: window.shortcutsEnabled
         onActivated: editor.undo()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+Shift+Z"
         enabled: window.shortcutsEnabled
         onActivated: editor.redo()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+Y"
         enabled: window.shortcutsEnabled
         onActivated: editor.redo()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+D"
         enabled: window.shortcutsEnabled
         onActivated: window.duplicateSelection()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+A"
         enabled: window.shortcutsEnabled
         onActivated: window.selectAllAction()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Delete"
         enabled: window.shortcutsEnabled
         onActivated: window.deleteSelection()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Backspace"
         enabled: window.shortcutsEnabled
         onActivated: window.deleteSelection()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Q"
         enabled: window.shortcutsEnabled
         onActivated: editor.setTransformTool("select")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "W"
         enabled: window.shortcutsEnabled
         onActivated: editor.setTransformTool("move")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "E"
         enabled: window.shortcutsEnabled
         onActivated: editor.setTransformTool("rotate")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "R"
         enabled: window.shortcutsEnabled
         onActivated: editor.setTransformTool("scale")
     }
     // Maya component editing and display shortcuts.
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Return"
         enabled: window.shortcutsEnabled
                  && (editor.faceCreateActive || editor.loopCutActive)
@@ -644,71 +663,85 @@ ApplicationWindow {
         }
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "F1"
         enabled: window.shortcutsEnabled
         onActivated: window.showHelp("shortcuts")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "F8"
         enabled: window.shortcutsEnabled
         onActivated: editor.toggleObjectComponentMode()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "F9"
         enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("vertex")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "F10"
         enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("edge")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "F11"
         enabled: window.shortcutsEnabled
         onActivated: editor.setSelectionMode("face")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "4"
         enabled: window.shortcutsEnabled
         onActivated: window.setShadingMode("wireframe")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "5"
         enabled: window.shortcutsEnabled
         onActivated: window.setShadingMode("solid")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "6"
         enabled: window.shortcutsEnabled
         onActivated: window.setShadingMode("material")
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "M"
         enabled: window.shortcutsEnabled
         onActivated: editor.mergeSelectedVertices()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+E"
         enabled: window.shortcutsEnabled
         onActivated: editor.extrudeSelectedComponents()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Ctrl+R"
         enabled: window.shortcutsEnabled
         onActivated: editor.toggleLoopCutTool()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "F"
         enabled: window.shortcutsEnabled
         onActivated: editor.frameSelection()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "A"
         enabled: window.shortcutsEnabled
         onActivated: editor.frameAll()
     }
     Shortcut {
+        context: Qt.ApplicationShortcut
         sequence: "Escape"
         enabled: window.shortcutsEnabled
         onActivated: window.escapeAction()

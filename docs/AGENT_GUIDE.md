@@ -225,7 +225,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 56. **非均匀对象缩放在蒙皮前必须烘焙**。`Skin.deform` 在对象局部空间做 LBS；若再用非均匀 object scale 包住，世界旋转无法由局部四元数表示，会剪切/扭曲。`bindSkin` 对非均匀目标先用 `Mesh.applyScale()` 烘焙并重置 scale，再计算 `bindPose`；已绑定对象缩放后需要重新绑定。
 57. **自动权重不是硬分段**。`Skin.bind` 按到骨骼出射段的距离取最近 2 个权重，关节附近的环切密集区会出现平滑混合/夹持，这是 LBS 的预期行为，不是单纯旋转。要严格分段需导入权重或后续权重绘制；尾端改 length 也不会自动重算既有权重。
 58. **FBX 二进制与 QML 的欧拉角复合顺序必须一致**。Mimic 的 `M.quatFromEuler` 和对象层级使用 `Rz * Ry * Rx`；`FbxBinary::localMatrix()` 必须按 Z→Y→X 乘，不能按 X→Y→Z。后者会让二进制 FBX 骨骼与 T-pose 网格错位（手臂偏向前方）。ASCII 路径已走 QML 顺序。当前未按 Model 的 RotationOrder 分支处理，默认 XYZ。
-59. **可停靠面板复用同一对象，不重建**。`Main` 只创建一次 Outliner/Inspector，通过 `parent` 在 `leftDock`/`rightDock` 与 `Window.contentItem` 之间移动；宽高只绑定 parent，不要加固定宽度或 Layout 尺寸。停靠状态/宽度/浮动几何由 `FileIo` 的 `panelLayout` 持久化；修改面板区域时保持 `panelDropTargetAt()`、左右 Dock key 与浮动窗口关闭逻辑一致。主窗口退出前必须 `forceClose = true` 再 `Qt.quit()`，否则浮动窗口的 `onClosing` 会拒绝辅助窗口关闭并重停靠，导致应用无法退出。
+59. **可停靠面板复用同一对象，不重建**。`Main` 只创建一次 Outliner/Inspector，通过 `parent` 在 `leftDock`/`rightDock` 与 `Window.contentItem` 之间移动；宽高只绑定 parent，不要加固定宽度或 Layout 尺寸。停靠状态/宽度/浮动几何由 `FileIo` 的 `panelLayout` 持久化；修改面板区域时保持 `panelDropTargetAt()`、左右 Dock key 与浮动窗口关闭逻辑一致。主窗口退出前必须 `forceClose = true` 再 `Qt.quit()`，否则浮动窗口的 `onClosing` 会拒绝辅助窗口关闭并重停靠，导致应用无法退出。主窗口快捷键使用 `Qt.ApplicationShortcut`；两个浮动 Window 声明 `textEntryActive`，`shortcutsEnabled` 同时纳入它们，避免在浮窗文本框中输入时触发工具键。
 
 ## 7. 测试基线
 

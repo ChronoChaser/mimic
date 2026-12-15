@@ -304,6 +304,7 @@ position = target + distance * [cos(pitch)sin(yaw), sin(pitch), cos(pitch)cos(ya
 - `PanelResizeHandle.qml` 贴在左右停靠栏内侧；拖动更新 `outlinerPanelWidth` / `inspectorPanelWidth`，布局自动重新排布。
 - 浮动窗口有独立标题栏，关闭窗口会调用 `setPanelDock()` 回到上次停靠侧，而不是隐藏面板。主窗口接受关闭时先令 `panelLayoutReady = false` 隐藏浮动窗口、设置 `forceClose = true` 并调用 `Qt.quit()`；`Qt.quit` 关闭辅助 Window 时会触发它们的 `onClosing`，若 `forceClose` 未置位会被“重新停靠”逻辑拒绝，进程将不退出。主窗口无浮动窗口时也走同一路径。
 - 状态由 `FileIo.loadPanelLayout()` / `savePanelLayout()` 写入 `QSettings("Mimic","Mimic")` 的 `panelLayout`；启动时 `restorePanelLayout()` 校验侧别/宽度/浮动几何并恢复，偏好设置的「重置面板布局」调用 `resetPanelLayout()`。
+- 主窗口快捷键使用 `Qt.ApplicationShortcut`，因此焦点在浮动面板时仍可操作；浮动 `Window` 声明 `textEntryActive`，文本输入焦点会进入 `shortcutsEnabled`，避免工具键和输入冲突。
 - 工具轨、顶栏和状态栏不参与停靠；UV 编辑器仍是视口布局，不是侧边面板。
 
 ## 5. 渲染结构
