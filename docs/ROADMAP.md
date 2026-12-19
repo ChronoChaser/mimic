@@ -4,6 +4,14 @@
 
 ## 已完成
 
+### MCP 工具增强（未发布）
+
+- [x] `move_vertices_batch`：一次事务批量移动焊接顶点，失败前先完成全部校验
+- [x] `get_mesh` 返回实际渲染 UV 与已保存面角 UV，并补充 `includeUVs` 开关和 UV 约定文档
+- [x] `render_viewport`：返回主视口 PNG image 内容块；默认隐藏 HUD/Toast，保留选项
+- [x] Windows 构建预设、构建文档与 `windows-latest` CI 工作流
+- [ ] 文件打开/保存或导出类 MCP 工具（需要沙箱目录与安全设计）
+
 ### v0.10 新增
 
 - [x] 实时 UV 编辑器：2D UV 点/面、贴图背景、重合角点成组拖动、实时视口刷新、盒式重置、U/V 翻转与单次撤销
@@ -16,7 +24,7 @@
 - [x] 每个窗格独立切换前/后/左/右/顶/底/自由视角，以及透视/平行投影
 - [x] 辅助窗格本地轨道/平移/缩放；四视图默认平行三视图
 - [x] UV 编辑从模态对话框迁移为停靠的 UV 窗格，关闭恢复原布局
-- [x] GLB (glTF 2.0) 导入/导出：节点层级、三角网格、UV、PBR 材质、嵌入贴图；C++ 读写与往返测试
+- [x] GLB (glTF 2.0) 导入/导出：节点变换烘焙、三角网格、UV、PBR 材质、嵌入贴图；C++ 读写与往返测试
 - [x] 场景对象树：parentId、空组、展开/折叠、父级下拉、整棵子树删除、局部/世界变换
 - [x] 场景格式 v4（parentId + 空组），兼容 v1/v2/v3
 - [x] FBX 二进制/ASCII 导入 Model 节点层级、LimbNode 骨架与 Skin/Cluster 蒙皮权重
@@ -92,7 +100,7 @@
 - [x] 视口左键拖拽框选（对象/顶点/边/面）
 - [x] 默认开启线框叠加，非活动对象降低透明度
 - [x] 场景格式 v2：保存 logicalPositions/faces，兼容旧 v1
-- [x] MCP `create_face`，共 25 个工具
+- [x] MCP `create_face`（当时共 25 个工具）
 
 ### v0.2 新增
 
@@ -173,7 +181,7 @@
 - [ ] `select_bone` / `select_edges` / `select_faces` 等精确定位工具
 - [ ] 面法线/共面组、环切偏移等拓扑辅助数据
 - [ ] MCP resources（当前场景快照、网格数据）
-- [ ] 截图/渲染 tool，返回图片 base64 或文件路径
+- [x] 截图/渲染 tool，返回图片 base64 或文件路径（`render_viewport`）
 - [ ] 文件打开/保存 tool（需显式安全开关）
 - [ ] 异步长任务与会话（如需）
 - [ ] 可选本地 bearer token 与连接管理
@@ -182,7 +190,7 @@
 
 - [ ] 英文翻译填充、运行时语言切换
 - [ ] 安装包/AppImage/桌面文件与图标
-- [ ] 跨平台测试（Windows/macOS/Linux）
+- [ ] 跨平台测试（Windows/macOS/Linux；Windows CI 已接入，等待实际 runner 验证）
 - [ ] 用户手册与示例项目库
 
 ## 明确不做（当前阶段）

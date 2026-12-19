@@ -1,16 +1,17 @@
 # Agent / 后续开发者协作指南
 
-> 这是给后续 AI Agent 与人类开发者的「上车指南」。Mimic 会持续迭代；每次修改都要同步更新本文件及 [ARCHITECTURE.md](ARCHITECTURE.md)、[MCP.md](MCP.md)、[ROADMAP.md](ROADMAP.md) 中受影响的部分。
+> 这是给后续 AI Agent 与人类开发者的「上车指南」。Mimic 会持续迭代；每次修改都要同步更新本文件及 [README.md](../README.md)、使用/格式/构建手册和 [ARCHITECTURE.md](ARCHITECTURE.md)、[MCP.md](MCP.md)、[ROADMAP.md](ROADMAP.md) 中受影响的部分。
 
 ## 1. 先建立上下文
 
 按这个顺序阅读：
 
-1. [README.md](../README.md) —— 产品目标、功能、操作。
-2. [ARCHITECTURE.md](ARCHITECTURE.md) —— 数据模型、渲染结构、C++ 边界。
-3. [MCP.md](MCP.md) —— Agent 能做什么、工具契约。
-4. `qml/Editor.qml` —— 所有场景修改的唯一入口。
-5. `qml/js/mesh.js`、`skin.js`、`math3d.js` —— 纯逻辑。
+1. [README.md](../README.md) —— 产品概览、快速开始与文档导航。
+2. [MANUAL.md](MANUAL.md) / [FILES.md](FILES.md) —— 用户行为、操作约定与文件格式。
+3. [ARCHITECTURE.md](ARCHITECTURE.md) —— 数据模型、渲染结构、C++ 边界。
+4. [MCP.md](MCP.md) —— Agent 能做什么、工具契约。
+5. `qml/Editor.qml` —— 所有场景修改的唯一入口。
+6. `qml/js/mesh.js`、`skin.js`、`math3d.js` —— 纯逻辑。
 
 ## 2. 不可破坏的产品约束
 
@@ -19,7 +20,7 @@
 - **无动画**。当前阶段不实现时间线、关键帧、播放；骨骼只用于静态绑定姿态。
 - **空白启动**。启动不得自动加载示例；示例只能从欢迎页/文件菜单/MCP/测试显式加载。
 - **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
-- **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步 README/帮助。后续新功能默认沿用这一原则。
+- **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步使用手册/帮助。后续新功能默认沿用这一原则。
 - **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
 - **材质是场景级共享库**。对象只保存 `materialId`，`object.material` 是运行时缓存引用；快照/加载/撤销后必须重新绑定。修改材质必须走 `Editor.setMaterial()`，不能只改一个对象的副本。
 - **导入 UV 归网格所有**。`mesh.faceUVs` 与 `faces` 对齐，`mesh.uvs` 与渲染顶点对齐；拓扑编辑会丢弃 UV。渲染优先导入 UV，缺失时才使用盒式 UV。
@@ -49,6 +50,7 @@
 | `qml/panels/TopBar.qml` | 品牌程序菜单、文件/编辑/帮助菜单、最近文件 | 文件菜单分组是产品约定；品牌左侧打开程序菜单 |
 | `qml/panels/PanelDockHandle.qml` / `PanelResizeHandle.qml` / `PanelDropOverlay.qml` | 面板拖动、缩放与落点预览 | 面板通过重设 parent 复用同一对象；落点用 Main 的 workspace 坐标判定 |
 | `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件与面板布局 QSettings | 最近文件最多 10 条；面板布局用 `panelLayout` 保存 |
+| `src/viewportcapture.*` | MCP 主视口 PNG 捕获的薄桥接 | 只裁剪窗口渲染并编码 PNG；隐藏 HUD/Toast 由 QML 负责 |
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
 | `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
@@ -57,16 +59,28 @@
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
 | `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
+| `docs/MANUAL.md` / `docs/FILES.md` / `docs/BUILDING.md` | 用户手册、文件格式与构建测试 | README 只保留概览；具体行为与限制写入手册并保持链接 |
+| `CMakePresets.json` / `docs/WINDOWS.md` / `.github/workflows/windows.yml` | 跨平台构建入口 | `dev` 用于本地 Ninja；`windows-msvc` 需要 MSVC 开发环境（Developer PowerShell）、`QT_ROOT_DIR` 与 `VCPKG_ROOT` |
 | `tests/` | QML 测试（editor/mesh/topology） | 改数据模型/撤销/蒙皮/拓扑时加断言 |
 | `scripts/mcp_smoke.py` | 黑盒 MCP 回归 | 新工具应加入覆盖 |
 
 ## 4. 构建与验证
 
 ```bash
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev --output-on-failure
+```
+
+等价的手动命令：
+
+```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
+
+完整的依赖、启动参数与测试说明见 [BUILDING.md](BUILDING.md)。Windows 构建使用 `windows-msvc` 预设，需在 MSVC 开发环境（如 VS Developer PowerShell）中运行；依赖、验证和 `windeployqt` 部署步骤见 [WINDOWS.md](WINDOWS.md)。CI 工作流为 `.github/workflows/windows.yml`，会自动定位 runner 上当前的 Visual Studio 并加载开发环境。
 
 如果新增了 QML 文件或修改了 CMake glob：
 
@@ -100,7 +114,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 2. 加入 `PRIMITIVES`（这会让添加菜单和 MCP enum 自动看到）。
 3. 若需要新 icon，在 `qml/ui/Icon.qml` 画线稿；同时实现 `kindIcon()` 的映射（通常在 `primitiveDef.icon` 已覆盖）。
 4. 添加至少一个 mesh/UI 测试。
-5. 更新 README「内置基元」与架构文档。
+5. 更新 [MANUAL.md](MANUAL.md) 的「创建对象」、[ARCHITECTURE.md](ARCHITECTURE.md) 的网格/基元说明与测试。
 
 ### 新增一个可撤销的编辑操作
 
@@ -138,10 +152,11 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 1. 在 `mcptools.js` 增加 `definitions()` 条目（完整 JSON Schema、annotations）。
 2. 在 `call()` 分派中接入 Editor API。工具必须同步返回。
 3. 优先重用 Editor 公开方法，不要复制场景逻辑。
-4. HTTP 层只接受三字段内容（`content`, `structuredContent`, `isError`）；错误用 `isError: true`。
-5. 更新 `docs/MCP.md` 的工具表和示例。
-6. 更新 `scripts/mcp_smoke.py` 的期望工具集合并添加行为测试。
-7. README 中的工具数量。
+4. 工具结果形状为 `{content, structuredContent, isError}`；`content` 可以包含 `text` 或 `image` 块（`render_viewport` 使用 PNG image 块）。错误用 `isError: true`。
+5. 需要窗口级上下文（如视口截图）的工具，接收 `McpTools.call` 的第四个参数 `{ window, viewport, capture }`；`Main.qml` 负责提供，工具层不要直接依赖 C++ 对象。
+6. 更新 `docs/MCP.md` 的工具表和示例。
+7. 更新 `scripts/mcp_smoke.py` 的期望工具集合并添加行为测试。
+8. README 中的工具数量。
 
 ### 新增组件选择/叠加
 
@@ -238,13 +253,13 @@ ctest --test-dir build --output-on-failure
 期望：
 
 - `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼控制点/本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 46 个测试函数）。
-- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测、连续骨链分段权重等 12 个测试函数）。
+- `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测、批量顶点移动、连续骨链分段权重等 14 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
 - `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级/骨骼/蒙皮、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
 - `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返 2 个测试函数）。
-- `mimic_mcp_smoke` 通过（25 个工具，含拓扑与生成面）。
+- `mimic_mcp_smoke` 通过（27 个工具，含批量顶点、UV、视口截图、拓扑与生成面）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
 
 做视觉/交互变更时额外检查：
@@ -269,7 +284,7 @@ ctest --test-dir build --output-on-failure
 18. 新建/关闭的未保存提示。
 19. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v4 材质库/拓扑/UV/孤立顶点/贴图/对象父子层级保存加载，旧 v2/v3 场景可迁移。
 20. 导入/导出 OBJ 与 ASCII FBX；导入 FBX 6.x/7.x 二进制与 ASCII 文件，确认 UV、材质分组和相对贴图自动导入，导入后网格可继续编辑。
-21. MCP smoke（25 个工具，含 loop_cut offset）。
+21. MCP smoke（27 个工具，含批量顶点、UV、PNG 截图、loop_cut offset）。
 22. 顶部撤销/重做/旋转工具的箭头沿圆弧切线方向（`arcArrow`），没有反向或脱离曲线。
 23. 视图布局单/双/四/UV 切换；四视图顶/前/侧与主视图同步，主视口仍可操作，辅助窗格只读；UV 窗格关闭后恢复原布局。
 
@@ -285,7 +300,8 @@ ctest --test-dir build --output-on-failure
 
 任何 PR/提交批次结束前检查：
 
-- [ ] README 功能/快捷键/工具数是否仍准确？
+- [ ] README 概览与文档导航是否仍准确？
+- [ ] MANUAL/FILES/BUILDING 中的操作、格式和构建信息是否与实现一致？
 - [ ] ARCHITECTURE 的数据结构、C++ 行数边界、渲染拓扑是否仍准确？
 - [ ] MCP.md 的工具列表/参数/示例是否同步？
 - [ ] ROADMAP 的完成/未完成状态是否同步？

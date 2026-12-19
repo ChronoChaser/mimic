@@ -38,7 +38,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
         │                               │
 ┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
 │ McpTools.js             │   │ MeshGeometry (C++)            │
-│ 25 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+│ 27 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
 └───────┬─────────────────┘   └───────────────────────────────┘
         │ QML signal bridge
 ┌───────▼─────────────────────────────────────────────────────┐
@@ -49,7 +49,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 
 快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、边环循环切割）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
 
-**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。
+**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
 
 ## 3. 坐标与单位
 
@@ -432,6 +432,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | `FileIo` | ~140 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
+| `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 
 总计约 3090 行（含头文件），其中二进制 FBX 解析器约 1210 行、GLB 约 980 行。新增领域 API 时优先扩展 `Editor.qml` / JS；只有必须访问 QML 无法覆盖的系统 API 时才加 C++。
