@@ -1,6 +1,7 @@
 #include "fileio.h"
 #include "mcpserver.h"
 #include "meshgeometry.h"
+#include "viewportcapture.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -73,6 +74,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<MeshGeometry>("Mimic.Core", 1, 0, "MeshGeometry");
     qmlRegisterType<FileIo>("Mimic.Core", 1, 0, "FileIo");
     qmlRegisterType<McpServer>("Mimic.Core", 1, 0, "McpServer");
+    qmlRegisterType<ViewportCapture>("Mimic.Core", 1, 0, "ViewportCapture");
 
     QUrl qmlUrl(QStringLiteral("qrc:/qml/Main.qml"));
     bool usingSource = false;

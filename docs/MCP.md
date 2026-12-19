@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 26 |
+| 工具数量 | 27 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -100,6 +100,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `unbind_skin` | 写 | `objectIds?` |
 | `set_camera` | 写 | `preset?`, `target?`, `yaw?`, `pitch?`, `distance?`, `fov?` |
 | `focus_view` | 选择 | `all?` |
+| `render_viewport` | 读 | `includeHud?`（默认 `false`） |
 | `undo` | 写 | 无 |
 | `redo` | 写 | 无 |
 
@@ -108,6 +109,10 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 ### 批量顶点编辑
 
 `move_vertices_batch` 在一个撤销事务中移动多个焊接顶点，适合对球体、尾巴和衣物做自动化的有机塑形。`moves` 的每一项为 `[index, dx, dy, dz]`：索引是 `get_mesh.vertices` 的焊接顶点下标，`dx/dy/dz` 是世界空间中的米制平移量。重复索引的增量会累加。所有索引和数值都会在应用任何修改前校验，因此输入错误时不会留下部分变形。
+
+### 视口截图
+
+`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`）。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。
 
 ### 拓扑工具约定
 

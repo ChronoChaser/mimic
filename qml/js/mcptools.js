@@ -385,6 +385,19 @@ function definitions() {
             }
         },
         {
+            name: "render_viewport",
+            title: "Render the main viewport",
+            description: "Capture the main 3D viewport and return a PNG image content block plus image metadata. The capture reflects the current scene, camera, shading and selection; it does not change the document or undo history. By default HUD overlays are hidden for a clean image; pass includeHud=true to include the editor HUD.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    includeHud: { type: "boolean", description: "Include the viewport HUD overlays. Defaults to false for a clean image." }
+                },
+                additionalProperties: false
+            },
+            annotations: { readOnlyHint: true, idempotentHint: true }
+        },
+        {
             name: "undo",
             title: "Undo last edit",
             description: "Undo the most recent scene edit in Mimic's global history.",
@@ -402,7 +415,7 @@ function definitions() {
 // ---------------------------------------------------------------------------
 // Tool dispatch
 
-function call(editor, name, args) {
+function call(editor, name, args, context) {
     if (!editor)
         return errorResult("Mimic editor is not ready.")
     args = args || {}
@@ -432,6 +445,7 @@ function call(editor, name, args) {
         case "unbind_skin": return unbindSkin(editor, args)
         case "set_camera": return setCamera(editor, args)
         case "focus_view": return focusView(editor, args)
+        case "render_viewport": return renderViewport(editor, args, context)
         case "undo": return undoEdit(editor)
         case "redo": return redoEdit(editor)
         default:
@@ -455,6 +469,46 @@ function errorResult(message) {
         content: [{ type: "text", text: message }],
         structuredContent: { error: message },
         isError: true
+    }
+}
+
+function renderViewport(editor, args, context) {
+    if (!context || !context.viewport || !context.capture)
+        throw new Error("Viewport capture is unavailable in this Mimic build.")
+    var viewport = context.viewport
+    var includeHud = args.includeHud === true
+    var previousHud = viewport.showHud
+    var previousOverlays = context.window.captureHidingOverlays
+    var captured = null
+    if (!includeHud) {
+        viewport.showHud = false
+        context.window.captureHidingOverlays = true
+    }
+    try {
+        captured = context.capture.grabPng(context.window, viewport)
+    } finally {
+        if (!includeHud) {
+            viewport.showHud = previousHud
+            context.window.captureHidingOverlays = previousOverlays
+        }
+    }
+    if (!captured || !captured.base64)
+        throw new Error(captured && captured.error ? captured.error
+                       : "Could not capture the viewport.")
+    var meta = {
+        width: captured.width,
+        height: captured.height,
+        format: "png",
+        mimeType: "image/png",
+        includeHud: includeHud
+    }
+    return {
+        content: [
+            { type: "text", text: JSON.stringify(meta) },
+            { type: "image", data: captured.base64, mimeType: "image/png" }
+        ],
+        structuredContent: meta,
+        isError: false
     }
 }
 

@@ -14,9 +14,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -123,7 +125,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     expected = {
         "get_scene", "get_mesh", "create_primitive", "delete_objects",
         "set_transform", "set_material", "select_objects", "move_vertices",
-        "move_vertices_batch", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
+        "move_vertices_batch", "render_viewport", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
         "loop_cut", "extrude_faces", "extrude_edges", "create_face",
@@ -184,6 +186,25 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     no_uvs = call_tool(url, "get_mesh", {"objectId": cube_id, "includeUVs": False})
     require("uvs" not in no_uvs and "uvSource" not in no_uvs,
             "includeUVs=false should omit UV data")
+
+    # Viewport capture returns a PNG content block plus image metadata. The
+    # clean capture hides the editor HUD; includeHud=true must visibly differ.
+    shot = rpc(url, "tools/call", {"name": "render_viewport", "arguments": {}})
+    require(shot.get("isError") is not True, "render_viewport failed")
+    shot_images = [item for item in shot.get("content", []) if item.get("type") == "image"]
+    require(len(shot_images) == 1, "render_viewport should return one image content block")
+    shot_meta = shot.get("structuredContent", {})
+    shot_png = base64.b64decode(shot_images[0]["data"])
+    require(shot_png[:8] == b"\x89PNG\r\n\x1a\n", "viewport capture is not a PNG")
+    png_width, png_height = struct.unpack(">II", shot_png[16:24])
+    require((png_width, png_height) == (shot_meta.get("width"), shot_meta.get("height")),
+            "viewport PNG dimensions do not match metadata")
+    require(shot_images[0].get("mimeType") == "image/png", "wrong viewport image MIME type")
+    hud_shot = rpc(url, "tools/call", {
+        "name": "render_viewport", "arguments": {"includeHud": True}})
+    hud_image = [item for item in hud_shot.get("content", []) if item.get("type") == "image"][0]
+    require(base64.b64decode(hud_image["data"]) != shot_png,
+            "includeHud=true should include overlays in the capture")
 
     before = mesh["vertices"][:3]
     moved = call_tool(url, "move_vertices", {
@@ -376,6 +397,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
     print("  batch welded-vertex moves (single undo step, atomic validation): OK")
     print("  effective UVs (auto-box and includeUVs switch): OK")
+    print("  viewport PNG capture (clean + HUD, dimensions, MIME): OK")
     print("  topology (split/merge/delete/loop cut/extrude/create face): OK")
     return 0
 

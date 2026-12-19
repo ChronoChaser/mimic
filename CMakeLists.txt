@@ -34,6 +34,8 @@ qt_add_executable(mimic
     src/glbbinary.h
     src/mcpserver.cpp
     src/mcpserver.h
+    src/viewportcapture.cpp
+    src/viewportcapture.h
 )
 
 target_link_libraries(mimic PRIVATE

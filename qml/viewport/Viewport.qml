@@ -15,6 +15,8 @@ Item {
         ? 2 * editor.cameraDistance * Math.tan(editor.cameraFov * Math.PI / 360)
         : 6
     property bool welcomeActive: false
+    // MCP viewport captures temporarily turn this off for a clean image.
+    property bool showHud: true
     signal layoutRequested(string mode)
     signal welcomeDismissed()
     signal welcomeExampleRequested()
@@ -1089,7 +1091,7 @@ Item {
     }
 
     Rectangle {
-        visible: editor ? editor.bonePreviewActive : false
+        visible: viewport.showHud && (editor ? editor.bonePreviewActive : false)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 58
@@ -1549,7 +1551,7 @@ Item {
     // Selection / mode readout
 
     Rectangle {
-        visible: viewport.width >= 640
+        visible: viewport.showHud && viewport.width >= 640
         x: 16
         y: 14
         width: Math.min(310, Math.max(182, modeText.implicitWidth + 45))
@@ -1607,6 +1609,7 @@ Item {
     // View controls
 
     Rectangle {
+        visible: viewport.showHud
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.topMargin: 14
@@ -1772,7 +1775,7 @@ Item {
     // Bottom mode switcher
 
     Rectangle {
-        visible: viewport.width >= 640
+        visible: viewport.showHud && viewport.width >= 640
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
@@ -1888,6 +1891,7 @@ Item {
     // Bottom readouts
 
     Item {
+        visible: viewport.showHud
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.leftMargin: 16
@@ -1898,7 +1902,7 @@ Item {
     }
 
     Rectangle {
-        visible: viewport.width >= 640
+        visible: viewport.showHud && viewport.width >= 640
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.rightMargin: 16
@@ -1921,7 +1925,7 @@ Item {
 
     // Marquee selection overlay
     Rectangle {
-        visible: viewport.marqueeActive
+        visible: viewport.showHud && viewport.marqueeActive
         x: Math.min(viewport.marqueeStartX, viewport.marqueeEndX)
         y: Math.min(viewport.marqueeStartY, viewport.marqueeEndY)
         width: Math.abs(viewport.marqueeEndX - viewport.marqueeStartX)
@@ -1938,7 +1942,7 @@ Item {
 
     WelcomeOverlay {
         anchors.fill: parent
-        active: viewport.welcomeActive && editor.objectCount === 0
+        active: viewport.showHud && viewport.welcomeActive && editor.objectCount === 0
         onStartBlank: viewport.welcomeDismissed()
         onOpenExample: viewport.welcomeExampleRequested()
         onOpenProject: viewport.welcomeOpenRequested()

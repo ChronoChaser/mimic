@@ -31,6 +31,9 @@ ApplicationWindow {
     property string viewportLayout: "single"
     property string layoutBeforeUV: "single"
     property int startupMcpPort: MIMIC_MCP_PORT
+    // Set briefly by render_viewport so transient global overlays (toasts)
+    // stay out of clean captures.
+    property bool captureHidingOverlays: false
     property bool fileDialogOpen: openDialog.visible || saveDialog.visible
                                   || importMeshDialog.visible
                                   || exportObjDialog.visible || exportFbxDialog.visible
@@ -87,6 +90,10 @@ ApplicationWindow {
 
     FileIo {
         id: fileIo
+    }
+
+    ViewportCapture {
+        id: viewportCapture
     }
 
     FileDialog {
@@ -491,6 +498,7 @@ ApplicationWindow {
     Toast {
         id: toast
         z: 1200
+        visible: !window.captureHidingOverlays && opacity > 0.01
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: 96
@@ -541,7 +549,11 @@ ApplicationWindow {
         function onToolCallRequested(callId, toolName, args) {
             var result
             try {
-                result = McpTools.call(editor, toolName, args)
+                result = McpTools.call(editor, toolName, args, {
+                    window: window,
+                    viewport: mainViewport,
+                    capture: viewportCapture
+                })
             } catch (error) {
                 result = {
                     content: [{ type: "text", text: String(error) }],
