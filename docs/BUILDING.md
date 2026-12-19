@@ -63,7 +63,7 @@ MCP 默认监听 `127.0.0.1:6712`，默认配置示例：
 
 - `MIMIC_MCP_PORT`：MCP 默认端口。
 - `MIMIC_LANG`：覆盖系统语言，例如 `MIMIC_LANG=en_US`。当前只有中文源字符串。
-- Mimic 使用完全自绘的 QML 界面，启动时会优先使用 Qt 的 `generic` 平台主题，避免桌面主题插件在受限环境中读写 `~/.config`。如有特殊需要可显式设置 `QT_QPA_PLATFORMTHEME`。
+- Mimic 使用完全自绘的 QML 界面。在非 Windows 平台上启动时会优先使用 Qt 的 `generic` 平台主题，避免桌面主题插件在受限环境中读写 `~/.config`；Windows 上使用原生 `windows` 平台主题。如有特殊需要可显式设置 `QT_QPA_PLATFORMTHEME` 覆盖。
 
 ## 测试
 

@@ -17,12 +17,19 @@
 int main(int argc, char *argv[])
 {
     // Mimic draws its entire chrome with QML and Qt Quick Controls Basic.
-    // Avoid initialising a desktop platform theme (KDE's theme in particular
-    // reads KConfig and can block or demand write access to the home folder
-    // in restricted environments). Users may still opt into a native theme
-    // explicitly by setting QT_QPA_PLATFORMTHEME themselves.
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME"))
+    // On Unix, avoid initialising a desktop platform theme (KDE's theme in
+    // particular reads KConfig and can block or demand write access to the
+    // home folder in restricted environments). On Windows, forcing the Unix
+    // "generic" theme leaves the qwindows platform plugin without its native
+    // theme and crashes during startup instead. Users may still choose a
+    // theme explicitly by setting QT_QPA_PLATFORMTHEME themselves.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME")) {
+#ifdef Q_OS_WIN
+        qputenv("QT_QPA_PLATFORMTHEME", "windows");
+#else
         qputenv("QT_QPA_PLATFORMTHEME", "generic");
+#endif
+    }
 
     QGuiApplication application(argc, argv);
     application.setApplicationName(QStringLiteral("Mimic"));
