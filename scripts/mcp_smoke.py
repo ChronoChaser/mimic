@@ -134,6 +134,8 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
+    require(isinstance(scene.get("materials"), list), "scene has no material library")
+    require(isinstance(scene.get("path"), str), "scene has no file path")
     require(isinstance(scene.get("bones"), list), "scene has no bone list")
     if expect_blank_start:
         require(scene["objects"] == [], "a fresh Mimic instance should start blank")
@@ -148,6 +150,11 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     })
     cube_id = created["id"]
     require(created["name"] == "MCP smoke cube", "created object name mismatch")
+    scene_after_create = call_tool(url, "get_scene")
+    cube_material = next((m for m in scene_after_create["materials"]
+                          if m["id"] == created["materialId"]), None)
+    require(cube_material is not None, "created object material missing from library")
+    require(cube_material.get("usage") == 1, "material usage count is wrong")
 
     transformed = call_tool(url, "set_transform", {
         "objectId": cube_id,

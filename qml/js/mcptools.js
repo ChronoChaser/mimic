@@ -563,8 +563,10 @@ function getScene(editor) {
     var summary = editor.sceneSummary()
     var data = {
         scene: summary.scene,
+        path: summary.path,
         dirty: summary.dirty,
         objects: summary.objects,
+        materials: summary.materials,
         bones: summary.bones,
         selection: summary.selection,
         camera: summary.camera,

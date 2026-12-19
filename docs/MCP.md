@@ -129,9 +129,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 ### `get_scene` 返回内容
 
+返回当前场景名、文件路径（未保存时为空字符串）、对象列表、材质库（含 `usage` 使用计数）、骨骼、选择、相机、视口选项和历史状态。
+
 ```json
 {
   "scene": "宝箱怪 · 示例",
+  "path": "/home/user/example.mimic",
   "dirty": false,
   "objects": [{
     "id": "obj-1",
