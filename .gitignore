@@ -7,3 +7,6 @@ scratch/
 *.qmltypes
 *.autosave
 .DS_Store
+CMakeUserPresets.json
+.vs/
+dist/

@@ -1,0 +1,209 @@
+name: Windows build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-msvc:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Remove WindowsApps from PATH
+        shell: pwsh
+        run: |
+          # The Windows Store app-execution aliases (python.EXE stub) can make
+          # Node-based actions fail with EACCES while scanning PATH. Remove that
+          # directory before any step that looks up Python.
+          $filteredPath = ($env:PATH -split ';' |
+            Where-Object { $_ -notlike '*\Microsoft\WindowsApps*' }) -join ';'
+          "PATH=$filteredPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4.5.0
+        with:
+          version: '6.12.0'
+          setup-python: false
+          # aqtinstall 3.3.0 (the latest PyPI release) still expects the old
+          # Qt 6.11+ repository layout without per-architecture folders, so it
+          # cannot find Qt 6.12's Updates.xml. Pin the upstream fix commit
+          # until a newer aqtinstall release includes it (upstream issue #959).
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: 'qtquick3d qtquicktimeline qtshadertools qthttpserver qtwebsockets'
+          cache: true
+
+      - name: Install zlib
+        shell: pwsh
+        run: |
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $vcpkg -or -not (Test-Path "$vcpkg\vcpkg.exe")) {
+            throw "The runner's vcpkg installation was not found."
+          }
+          & "$vcpkg\vcpkg.exe" install zlib:x64-windows
+          "VCPKG_ROOT=$vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up MSVC environment
+        shell: pwsh
+        run: |
+          # Avoid a hard-coded Visual Studio generator: windows-latest moves to
+          # newer Visual Studio releases over time. Locate the installed x64 C++
+          # toolchain and load its developer environment for later steps.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe was not found."
+          }
+          $vsPath = & $vswhere -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath | Select-Object -First 1
+          if (-not $vsPath) {
+            throw "No Visual Studio installation with the x64 C++ toolchain was found."
+          }
+          $vsDevCmd = Join-Path $vsPath "Common7\Tools\vsdevcmd.bat"
+          if (-not (Test-Path $vsDevCmd)) {
+            throw "vsdevcmd.bat was not found under $vsPath."
+          }
+          $envLines = & "${env:COMSPEC}" /s /c "`"$vsDevCmd`" -arch=x64 -host_arch=x64 -no_logo && set"
+          if ($LASTEXITCODE -ne 0) {
+            throw "vsdevcmd.bat failed with exit code $LASTEXITCODE."
+          }
+          $exported = 0
+          foreach ($line in $envLines) {
+            if ($line -notmatch '^(?<name>[A-Za-z_][A-Za-z0-9_]*)=(?<value>.*)$') {
+              continue
+            }
+            $name = $Matches.name
+            $value = $Matches.value.TrimEnd("`r")
+            # The Visual Studio developer prompt points VCPKG_ROOT at its
+            # bundled vcpkg. Keep the runner's vcpkg instance (from the zlib
+            # install step) instead of letting the prompt replace it.
+            if ($name -match '^(GITHUB_|RUNNER_|ACTIONS_|VCPKG_)') {
+              continue
+            }
+            "$name=$value" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            $exported++
+          }
+          if ($exported -eq 0) {
+            throw "vsdevcmd.bat did not export any environment variables."
+          }
+          Write-Host "Loaded MSVC environment from $vsPath"
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          if (-not $env:QT_ROOT_DIR) {
+            throw "QT_ROOT_DIR was not set by install-qt-action."
+          }
+          if (-not $env:VCPKG_ROOT) {
+            throw "VCPKG_ROOT was not set."
+          }
+          $vcpkgToolchain = Join-Path $env:VCPKG_ROOT "scripts\buildsystems\vcpkg.cmake"
+          if (-not (Test-Path $vcpkgToolchain)) {
+            throw "vcpkg toolchain was not found at $vcpkgToolchain."
+          }
+          $zlibHeader = Join-Path $env:VCPKG_ROOT "installed\x64-windows\include\zlib.h"
+          if (-not (Test-Path $zlibHeader)) {
+            throw "vcpkg zlib headers were not found at $zlibHeader."
+          }
+          Write-Host "Using vcpkg at $env:VCPKG_ROOT"
+          if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+            throw "cl.exe is not on PATH; the MSVC developer environment was not loaded."
+          }
+          if (-not $env:INCLUDE -or -not $env:LIB) {
+            throw "INCLUDE/LIB are not set; the MSVC developer environment was not loaded."
+          }
+          cmake --preset windows-msvc
+
+      - name: Build
+        run: cmake --build --preset windows-msvc
+
+      - name: Test
+        shell: pwsh
+        run: |
+          # Keep the vcpkg zlib runtime available even if app-local deployment
+          # does not copy it into the build tree.
+          $env:PATH = "$env:VCPKG_ROOT\installed\x64-windows\bin;$env:PATH"
+          ctest --preset windows-msvc --output-on-failure
+
+      - name: Package application
+        shell: pwsh
+        run: |
+          $stage = "dist\mimic-windows-x64"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "build-msvc\mimic.exe" $stage
+          # windeployqt collects Qt libraries, QML imports, plugins and the
+          # MSVC runtime into the directory containing the executable.
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" `
+            --release --no-translations --qmldir qml "$stage\mimic.exe"
+          if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt failed with exit code $LASTEXITCODE."
+          }
+          # Depending on the vcpkg build, zlib can be a DLL or a static
+          # library. Ask the linker's import table instead of assuming which
+          # one, then copy the exact runtime dependency when needed.
+          $builtExe = "build-msvc\mimic.exe"
+          $vcpkgBin = Join-Path $env:VCPKG_ROOT "installed\x64-windows\bin"
+          $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          $zlibImports = @()
+          if ($dumpbin) {
+            $deps = & $dumpbin.Source /DEPENDENTS $builtExe 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              throw "dumpbin.exe failed with exit code $LASTEXITCODE."
+            }
+            $zlibImports = @($deps |
+              Select-String -Pattern '(?i)\b(zlib[^\s]*\.dll)\b' |
+              ForEach-Object { $_.Matches[0].Groups[1].Value } |
+              Sort-Object -Unique)
+          } else {
+            $fallbackDlls = @(Get-ChildItem $vcpkgBin -Filter "zlib*.dll" -ErrorAction SilentlyContinue)
+            if ($fallbackDlls.Count -eq 0) {
+              throw "No zlib runtime DLL was found and dumpbin.exe is unavailable to verify linkage."
+            }
+            $fallbackDlls | Copy-Item -Destination $stage -Force
+          }
+          foreach ($dep in $zlibImports) {
+            $candidate = Join-Path $vcpkgBin $dep
+            if (-not (Test-Path $candidate)) {
+              $candidate = Get-ChildItem (Join-Path $env:VCPKG_ROOT "installed") `
+                -Recurse -File -Filter $dep -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -notmatch '\\debug\\' } |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+            if (-not $candidate -or -not (Test-Path $candidate)) {
+              $candidate = Get-ChildItem "build-msvc" -Recurse -File -Filter $dep `
+                -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+            if (-not $candidate -or -not (Test-Path $candidate)) {
+              throw "mimic.exe imports $dep, but no matching DLL was found."
+            }
+            Copy-Item $candidate -Destination $stage -Force
+            Write-Host "Copied runtime dependency $dep from $candidate"
+          }
+          if ($dumpbin -and $zlibImports.Count -eq 0) {
+            Write-Host "mimic.exe has no zlib DLL import; zlib is linked statically."
+          }
+          foreach ($required in @("mimic.exe", "Qt6Core.dll", "platforms\qwindows.dll")) {
+            if (-not (Test-Path (Join-Path $stage $required))) {
+              throw "Expected deployment file is missing: $required"
+            }
+          }
+          Write-Host "Staged application in $stage."
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mimic-windows-x64
+          path: dist/mimic-windows-x64
+          if-no-files-found: error

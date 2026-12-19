@@ -1,0 +1,95 @@
+# 构建、运行与测试
+
+> 通用构建说明。Windows 的 Qt 模块清单、vcpkg 和 `windeployqt` 部署步骤见 [WINDOWS.md](WINDOWS.md)；MCP 工具说明见 [MCP.md](MCP.md)。
+
+## 依赖
+
+- CMake ≥ 3.24
+- C++20 编译器
+- Qt **6.12**：Quick、QuickControls2、Quick3D、HttpServer（含 WebSockets 依赖）、Network、Qml、LinguistTools
+- zlib（二进制 FBX 数组解压）
+- Ninja（推荐）
+- 测试额外需要 `qmltestrunner6` 与 Python 3.10+
+
+openSUSE Tumbleweed 上对应的开发包通常包括：
+
+```text
+qt6-core-devel qt6-declarative-devel qt6-quick3d-devel qt6-httpserver-devel qt6-linguist-devel zlib-devel
+```
+
+Windows 对应 MSVC（Visual Studio）+ Qt 6.12 + vcpkg 的 `zlib`，详见 [WINDOWS.md](WINDOWS.md)。
+
+## 构建
+
+仓库提供 [CMakePresets.json](../CMakePresets.json)，推荐使用 `dev` 预设：
+
+```bash
+cmake --preset dev
+cmake --build --preset dev
+./build/mimic
+```
+
+等价的手动配置：
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build -j
+./build/mimic
+```
+
+`mimic` 是可执行文件；`mimic_*` 测试目标由 CTest 管理。仓库的 `windows-msvc` 预设用于 Windows，详见上方链接。
+
+## 运行
+
+MCP 默认监听 `127.0.0.1:6712`，默认配置示例：
+
+```bash
+./build/mimic
+./build/mimic --mcp-port 0      # 关闭 MCP
+./build/mimic --dev             # 从 qml/ 源码目录加载界面
+```
+
+常用启动参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| `--mcp-port <port>` | MCP 端口；`0` 关闭。也可用环境变量 `MIMIC_MCP_PORT` 设置默认值。 |
+| `--screenshot <path>` | 启动后渲染窗口截图并退出（用于回归检查）。 |
+| `--screenshot-delay <ms>` | 截图延迟，默认 2200 ms。 |
+| `--dev` | 从仓库中的 `qml/` 目录加载界面，方便编辑 QML（仍需重新启动应用）。 |
+| `--qml <dir>` | 从指定目录加载 `Main.qml`。 |
+
+环境变量：
+
+- `MIMIC_MCP_PORT`：MCP 默认端口。
+- `MIMIC_LANG`：覆盖系统语言，例如 `MIMIC_LANG=en_US`。当前只有中文源字符串。
+- Mimic 使用完全自绘的 QML 界面，启动时会优先使用 Qt 的 `generic` 平台主题，避免桌面主题插件在受限环境中读写 `~/.config`。如有特殊需要可显式设置 `QT_QPA_PLATFORMTHEME`。
+
+## 测试
+
+```bash
+ctest --preset dev --output-on-failure
+# 或：ctest --test-dir build --output-on-failure
+```
+
+测试覆盖：
+
+- `mimic_editor_qml`：场景、撤销、材质库、UV 编辑、对象层级、FBX 节点/骨骼/蒙皮导入、拓扑工具、生成面、骨骼预览/IK 和序列化等。
+- `mimic_mesh_qml`：基元、焊接拓扑、数学、UV、蒙皮权重、批量顶点移动和自动 UV 等纯逻辑。
+- `mimic_topology_qml`：quad 边、拆分/合并、挤出、环切、Multi-Cut、生成面与自动平滑。
+- `mimic_material_qml`：材质库创建/共享、材质字段与贴图 URL。
+- `mimic_fileformats_qml`：OBJ/ASCII FBX 的 UV、材质、贴图、层级与骨骼蒙皮转换。
+- `mimic_fbx_binary`、`mimic_glb_binary`：二进制 FBX 夹具与 GLB 读写往返。
+- `mimic_mcp_smoke`：自动启动无头 Mimic，覆盖工具目录、场景/网格编辑、视口 PNG 捕获、Origin 安全策略和错误处理。
+
+MCP 黑盒 smoke 也可以单独运行：
+
+```bash
+python3 scripts/mcp_smoke.py --launch ./build/mimic
+```
+
+该脚本默认自己启动一个新的 Mimic 进程，并验证 27 个工具及主要调用路径。
+
+### 开发 QML
+
+修改 QML 后可用 `--dev` 直接从源码加载界面，仍需重启进程才能看到改动。测试时的无头环境变量由 CTest 定义和 smoke 脚本负责设置。

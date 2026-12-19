@@ -10,6 +10,8 @@
 #include <QTcpServer>
 #include <QUuid>
 
+#include <utility>
+
 namespace {
 constexpr auto kProtocolVersion = "2025-06-18";
 constexpr auto kServerVersion = MIMIC_VERSION;
