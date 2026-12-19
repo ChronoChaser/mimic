@@ -57,9 +57,11 @@ ctest --test-dir build-msvc --output-on-failure
 
 ```powershell
 & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --qmldir qml .\build-msvc\mimic.exe
+Get-ChildItem "$env:VCPKG_ROOT\installed\x64-windows\bin\*.dll" -ErrorAction SilentlyContinue |
+  Copy-Item -Destination .\build-msvc
 ```
 
-`--qmldir qml` 会让 windeployqt 扫描 QML 导入（Quick 3D、Controls、Dialogs 等）。部署后把整个 `build-msvc` 目录一起分发。MCP 仍只监听 `127.0.0.1:6712`；关闭方式与 Linux 相同：
+`--qmldir qml` 会让 windeployqt 扫描 QML 导入（Quick 3D、Controls、Dialogs 等）；第二条命令把 vcpkg 的运行时 DLL（如 zlib 的 `libz.dll`/`zlib1.dll`）放到可执行文件旁。部署后把整个 `build-msvc` 目录一起分发。MCP 仍只监听 `127.0.0.1:6712`；关闭方式与 Linux 相同：
 
 ```powershell
 .\build-msvc\mimic.exe --mcp-port 0
@@ -71,4 +73,4 @@ ctest --test-dir build-msvc --output-on-failure
 
 `.github/workflows/windows.yml` 在 `windows-latest` 上安装 Qt 6.12（含 Quick 3D / Quick Timeline / Shader Tools / HTTP Server）和 zlib，然后用 `vswhere` 自动定位当前 runner 上带 x64 C++ 工具链的 Visual Studio 并加载其开发环境，再执行 `cmake --preset windows-msvc`、构建和 CTest。这样 runner 从 VS 2022 升级到 VS 2026/2027 时不需要改生成器名称；Linux 开发者可用 `dev` 预设或上文的原始命令本地验证。
 
-测试通过后，workflow 会用 `windeployqt` 打包 `mimic.exe`、Qt 运行库、QML 插件和 MSVC 运行库，并根据实际链接方式收集所需的 zlib 运行时，然后放入 `dist/mimic-windows-x64`，作为名为 `mimic-windows-x64` 的 GitHub Actions artifact 上传；在对应 workflow run 的 Artifacts 区域即可下载。
+测试通过后，workflow 会用 `windeployqt` 打包 `mimic.exe`、Qt 运行库、QML 插件和 MSVC 运行库，并复制 vcpkg 的运行时 DLL（如 zlib），然后放入 `dist/mimic-windows-x64`，作为名为 `mimic-windows-x64` 的 GitHub Actions artifact 上传；在对应 workflow run 的 Artifacts 区域即可下载。

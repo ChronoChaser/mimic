@@ -149,50 +149,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "windeployqt failed with exit code $LASTEXITCODE."
           }
-          # Depending on the vcpkg build, zlib can be a DLL or a static
-          # library. Ask the linker's import table instead of assuming which
-          # one, then copy the exact runtime dependency when needed.
-          $builtExe = "build-msvc\mimic.exe"
-          $vcpkgBin = Join-Path $env:VCPKG_ROOT "installed\x64-windows\bin"
-          $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
-          $zlibImports = @()
-          if ($dumpbin) {
-            $deps = & $dumpbin.Source /DEPENDENTS $builtExe 2>&1
-            if ($LASTEXITCODE -ne 0) {
-              throw "dumpbin.exe failed with exit code $LASTEXITCODE."
-            }
-            $zlibImports = @($deps |
-              Select-String -Pattern '(?i)\b(zlib[^\s]*\.dll)\b' |
-              ForEach-Object { $_.Matches[0].Groups[1].Value } |
-              Sort-Object -Unique)
-          } else {
-            $fallbackDlls = @(Get-ChildItem $vcpkgBin -Filter "zlib*.dll" -ErrorAction SilentlyContinue)
-            if ($fallbackDlls.Count -eq 0) {
-              throw "No zlib runtime DLL was found and dumpbin.exe is unavailable to verify linkage."
-            }
-            $fallbackDlls | Copy-Item -Destination $stage -Force
+          # vcpkg's zlib runtime can be named differently depending on the
+          # zlib release (for example libz.dll or zlib1.dll). Copy all release
+          # DLLs from the vcpkg prefix and any app-local copies from the build
+          # directory rather than guessing the filename.
+          $runtimeDirs = @(
+            (Join-Path $env:VCPKG_ROOT "installed\x64-windows\bin"),
+            "build-msvc"
+          )
+          $copiedDlls = @()
+          foreach ($dir in $runtimeDirs) {
+            Get-ChildItem -Path $dir -File -Filter "*.dll" -ErrorAction SilentlyContinue |
+              ForEach-Object {
+                Copy-Item $_.FullName -Destination $stage -Force
+                $copiedDlls += $_.Name
+              }
           }
-          foreach ($dep in $zlibImports) {
-            $candidate = Join-Path $vcpkgBin $dep
-            if (-not (Test-Path $candidate)) {
-              $candidate = Get-ChildItem (Join-Path $env:VCPKG_ROOT "installed") `
-                -Recurse -File -Filter $dep -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -notmatch '\\debug\\' } |
-                Select-Object -First 1 -ExpandProperty FullName
-            }
-            if (-not $candidate -or -not (Test-Path $candidate)) {
-              $candidate = Get-ChildItem "build-msvc" -Recurse -File -Filter $dep `
-                -ErrorAction SilentlyContinue |
-                Select-Object -First 1 -ExpandProperty FullName
-            }
-            if (-not $candidate -or -not (Test-Path $candidate)) {
-              throw "mimic.exe imports $dep, but no matching DLL was found."
-            }
-            Copy-Item $candidate -Destination $stage -Force
-            Write-Host "Copied runtime dependency $dep from $candidate"
-          }
-          if ($dumpbin -and $zlibImports.Count -eq 0) {
-            Write-Host "mimic.exe has no zlib DLL import; zlib is linked statically."
+          if ($copiedDlls.Count -gt 0) {
+            Write-Host "Copied runtime DLLs: $((($copiedDlls | Sort-Object -Unique) -join ', '))"
           }
           foreach ($required in @("mimic.exe", "Qt6Core.dll", "platforms\qwindows.dll")) {
             if (-not (Test-Path (Join-Path $stage $required))) {
