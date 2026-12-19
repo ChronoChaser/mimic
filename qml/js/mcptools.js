@@ -143,6 +143,27 @@ function definitions() {
             }
         },
         {
+            name: "move_vertices_batch",
+            title: "Move many welded vertices in one edit",
+            description: "Translate many welded vertices at once with per-vertex world-space deltas. Each entry is [weldedVertexIndex, dx, dy, dz]; deltas are in metres and are applied together in a single undo step. This is intended for organic sculpting where individual move_vertices calls would be too slow. The object must not be skinned or locked.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    moves: {
+                        type: "array", minItems: 1,
+                        items: {
+                            type: "array", minItems: 4, maxItems: 4,
+                            items: { type: "number" },
+                            description: "[weldedVertexIndex, dx, dy, dz] in world-space metres."
+                        }
+                    }
+                },
+                required: ["objectId", "moves"],
+                additionalProperties: false
+            }
+        },
+        {
             name: "split_edges",
             title: "Split edges to add vertices",
             description: "Add a welded midpoint vertex on each supplied edge, splitting adjacent polygons (quads become a triangle and a quad). Edge pairs use welded vertex indices from get_mesh(includeEdges=true). The editor switches to vertex mode and selects the new vertices.",
@@ -394,6 +415,7 @@ function call(editor, name, args) {
         case "set_material": return setMaterial(editor, args)
         case "select_objects": return selectObjects(editor, args)
         case "move_vertices": return moveVertices(editor, args)
+        case "move_vertices_batch": return moveVerticesBatch(editor, args)
         case "split_edges": return splitEdgesTool(editor, args)
         case "merge_vertices": return mergeVerticesTool(editor, args)
         case "delete_vertices": return deleteVerticesTool(editor, args)
@@ -902,6 +924,50 @@ function moveVertices(editor, args) {
         objectId: object.id,
         movedVertices: indices.length,
         delta: delta,
+        stats: {
+            vertices: object.mesh.vertexCount,
+            uniqueVertices: object.mesh.uniqueToVertices.length,
+            triangles: object.mesh.triangleCount
+        }
+    })
+}
+
+function moveVerticesBatch(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    if (!object.mesh)
+        throw new Error("Object has no mesh: " + object.name)
+    if (!args.moves || args.moves.length === 0)
+        throw new Error("moves must contain at least one [index, dx, dy, dz] entry")
+    var count = object.mesh.uniqueToVertices.length
+    var moves = []
+    var seen = Object.create(null)
+    var uniqueCount = 0
+    for (var i = 0; i < args.moves.length; ++i) {
+        var move = args.moves[i]
+        if (!move || move.length !== 4)
+            throw new Error("moves[" + i + "] must be [index, dx, dy, dz]")
+        var index = Number(move[0])
+        if (!isFinite(index) || Math.round(index) !== index
+                || index < 0 || index >= count)
+            throw new Error("Invalid welded vertex index in moves[" + i + "]: "
+                            + move[0])
+        if (!isFinite(Number(move[1])) || !isFinite(Number(move[2]))
+                || !isFinite(Number(move[3])))
+            throw new Error("moves[" + i + "] contains a non-finite delta")
+        if (!seen[index]) {
+            seen[index] = true
+            ++uniqueCount
+        }
+        moves.push([index, Number(move[1]), Number(move[2]), Number(move[3])])
+    }
+    var moved = editor.moveObjectVerticesBatch(object.id, moves)
+    if (!moved)
+        throw new Error(editor.lastError || "Could not move vertices")
+    return success({
+        objectId: object.id,
+        movedVertices: moves.length,
+        uniqueVerticesMoved: uniqueCount,
+        moves: moves,
         stats: {
             vertices: object.mesh.vertexCount,
             uniqueVertices: object.mesh.uniqueToVertices.length,

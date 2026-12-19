@@ -123,7 +123,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     expected = {
         "get_scene", "get_mesh", "create_primitive", "delete_objects",
         "set_transform", "set_material", "select_objects", "move_vertices",
-        "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
+        "move_vertices_batch", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
         "loop_cut", "extrude_faces", "extrude_edges", "create_face",
@@ -185,6 +185,52 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     mesh_after = call_tool(url, "get_mesh", {"objectId": cube_id})
     displacement = sum((mesh_after["vertices"][i] - before[i]) ** 2 for i in range(3)) ** 0.5
     require(displacement > 0.01, "move_vertices did not move the vertex")
+
+    mesh_batch_before = call_tool(url, "get_mesh", {"objectId": cube_id})
+    before_batch = {}
+    for index in (1, 2):
+        before_batch[index] = mesh_batch_before["vertices"][index * 3:index * 3 + 3]
+    batch = call_tool(url, "move_vertices_batch", {
+        "objectId": cube_id,
+        "moves": [[1, 0.2, 0.0, 0.0], [2, 0.0, 0.3, 0.0], [1, 0.0, 0.1, 0.0]],
+    })
+    require(batch["movedVertices"] == 3, "move_vertices_batch count mismatch")
+    require(batch["uniqueVerticesMoved"] == 2, "move_vertices_batch unique count mismatch")
+    mesh_batch_after = call_tool(url, "get_mesh", {"objectId": cube_id})
+    # The cube was rotated 15 degrees around Y above, so world-space deltas
+    # map back into local space through the inverse rotation.
+    import math
+    yaw = math.radians(15.0)
+    local_x = 0.2 * math.cos(yaw)
+    local_z = 0.2 * math.sin(yaw)
+    expected = {1: [before_batch[1][0] + local_x, before_batch[1][1] + 0.1,
+                    before_batch[1][2] + local_z],
+                2: [before_batch[2][0], before_batch[2][1] + 0.3,
+                    before_batch[2][2]]}
+    for index, target in expected.items():
+        actual = mesh_batch_after["vertices"][index * 3:index * 3 + 3]
+        require(all(abs(actual[i] - target[i]) < 1e-5 for i in range(3)),
+                f"move_vertices_batch did not move vertex {index}")
+    # One call must be reversible by one undo.
+    call_tool(url, "undo")
+    mesh_batch_undone = call_tool(url, "get_mesh", {"objectId": cube_id})
+    for index, target in before_batch.items():
+        actual = mesh_batch_undone["vertices"][index * 3:index * 3 + 3]
+        require(all(abs(actual[i] - target[i]) < 1e-5 for i in range(3)),
+                f"single undo did not restore batch vertex {index}")
+
+    # Validation happens before any mutation, so a bad move cannot leave a
+    # partial edit behind.
+    invalid_batch = rpc(url, "tools/call", {
+        "name": "move_vertices_batch",
+        "arguments": {"objectId": cube_id,
+                      "moves": [[1, 0.5, 0.0, 0.0], [999999, 0.5, 0.0, 0.0]]},
+    })
+    require(invalid_batch.get("isError") is True,
+            "invalid batch vertex index should fail")
+    mesh_after_invalid = call_tool(url, "get_mesh", {"objectId": cube_id})
+    require(mesh_after_invalid["vertices"][3:6] == mesh_batch_undone["vertices"][3:6],
+            "invalid batch mutated the mesh")
 
     call_tool(url, "select_objects", {"ids": [cube_id], "mode": "object"})
 
@@ -318,6 +364,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     print(f"  endpoint: {url}")
     print(f"  tools:    {len(tool_names)}")
     print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
+    print("  batch welded-vertex moves (single undo step, atomic validation): OK")
     print("  topology (split/merge/delete/loop cut/extrude/create face): OK")
     return 0
 

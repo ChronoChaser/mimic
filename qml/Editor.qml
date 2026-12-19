@@ -2779,6 +2779,35 @@ Item {
         return true
     }
 
+    // Move many welded vertices in one edit transaction. Each move is
+    // [vertexIndex, worldDx, worldDy, worldDz]. All indices are validated by
+    // the caller before this runs, so a bad move cannot leave a partial edit.
+    function moveObjectVerticesBatch(objectId, moves) {
+        var object = objectById[objectId]
+        if (!object || !object.mesh || isSkinned(object) || object.locked) {
+            lastError = qsTr("对象不存在、已锁定或已蒙皮")
+            return false
+        }
+        if (!moves || moves.length === 0) {
+            lastError = qsTr("顶点移动列表为空")
+            return false
+        }
+        performEdit(qsTr("移动顶点"), function() {
+            var world = objectWorldTransform(object)
+            var qInv = M.quatConjugate(M.quatFromEuler(world.rotation))
+            var localMoves = []
+            for (var i = 0; i < moves.length; ++i) {
+                var move = moves[i]
+                var local = M.quatRotate(qInv, [move[1], move[2], move[3]])
+                localMoves.push([move[0], local[0] / world.scale[0],
+                                 local[1] / world.scale[1], local[2] / world.scale[2]])
+            }
+            Mesh.moveUniqueVerticesBatch(object.mesh, localMoves)
+            _touchObject(object, "mesh")
+        })
+        return true
+    }
+
     // -----------------------------------------------------------------
     // Topology operations
 

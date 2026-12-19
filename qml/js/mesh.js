@@ -555,6 +555,36 @@ function moveUniqueVertices(mesh, uniqueIndices, delta) {
     refreshAfterVertexEdit(mesh)
 }
 
+// Apply a whole list of per-vertex translations ([[index, dx, dy, dz], ...])
+// and refresh derived data only once. Deltas from repeated indices accumulate.
+function moveUniqueVerticesBatch(mesh, moves) {
+    if (!mesh || !moves || moves.length === 0)
+        return false
+    var groups = mesh.uniqueToVertices
+    for (var n = 0; n < moves.length; ++n) {
+        var move = moves[n]
+        if (!move || move.length < 4)
+            continue
+        var id = move[0]
+        var group = groups[id]
+        if (!group)
+            continue
+        var dx = move[1], dy = move[2], dz = move[3]
+        var u = id * 3
+        mesh.uniquePositions[u] += dx
+        mesh.uniquePositions[u + 1] += dy
+        mesh.uniquePositions[u + 2] += dz
+        for (var i = 0; i < group.length; ++i) {
+            var vi = group[i] * 3
+            mesh.vertices[vi] += dx
+            mesh.vertices[vi + 1] += dy
+            mesh.vertices[vi + 2] += dz
+        }
+    }
+    refreshAfterVertexEdit(mesh)
+    return true
+}
+
 function setUniqueVertexPosition(mesh, uniqueIndex, position) {
     var group = mesh.uniqueToVertices[uniqueIndex]
     if (!group)

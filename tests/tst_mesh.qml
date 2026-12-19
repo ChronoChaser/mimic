@@ -70,6 +70,34 @@ Item {
             compare(mesh.uniquePositions.length / 3, before)
         }
 
+        function test_batchVertexMove() {
+            var mesh = Mesh.create("box")
+            var p1 = Mesh.uniqueVertexPosition(mesh, 1)
+            var p2 = Mesh.uniqueVertexPosition(mesh, 2)
+            var renderPositions = []
+            for (var rv = 0; rv < mesh.vertexCount; ++rv) {
+                if (mesh.vertexToUnique[rv] === 1) {
+                    renderPositions.push([mesh.vertices[rv * 3], mesh.vertices[rv * 3 + 1],
+                                          mesh.vertices[rv * 3 + 2]])
+                }
+            }
+            verify(Mesh.moveUniqueVerticesBatch(mesh, [
+                [1, 0.25, 0.0, 0.0],
+                [2, 0.0, 0.5, 0.0],
+                [1, 0.25, 0.0, 0.0]
+            ]))
+            var q1 = Mesh.uniqueVertexPosition(mesh, 1)
+            var q2 = Mesh.uniqueVertexPosition(mesh, 2)
+            fuzzyCompare(q1[0], p1[0] + 0.5, 0.0001)
+            fuzzyCompare(q1[1], p1[1], 0.0001)
+            fuzzyCompare(q2[1], p2[1] + 0.5, 0.0001)
+            for (var i = 0; i < renderPositions.length; ++i) {
+                var rv2 = mesh.uniqueToVertices[1][i]
+                fuzzyCompare(mesh.vertices[rv2 * 3],
+                             renderPositions[i][0] + 0.5, 0.0001)
+            }
+        }
+
         function test_isolatedRoundTrip() {
             var mesh = Mesh.create("box")
             var index = Mesh.addVertex(mesh, [0.75, 0.8, -0.4])

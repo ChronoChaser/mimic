@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 25 |
+| 工具数量 | 26 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -84,6 +84,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
 | `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
+| `move_vertices_batch` | 写 | `objectId`, `moves[]`（每项 `[index, dx, dy, dz]`，世界空间，一项一次撤销） |
 | `split_edges` | 写 | `objectId`, `edges[]`（焊接顶点对） |
 | `merge_vertices` | 写 | `objectId`, `vertexIndices[]`（≥2） |
 | `delete_vertices` | 写 / 破坏性 | `objectId`, `vertexIndices[]` |
@@ -103,6 +104,10 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `redo` | 写 | 无 |
 
 所有工具完整输入 schema 可通过 `tools/list` 获取。未知工具返回 MCP `isError: true` 的 CallToolResult，而不是 JSON-RPC 协议错误。
+
+### 批量顶点编辑
+
+`move_vertices_batch` 在一个撤销事务中移动多个焊接顶点，适合对球体、尾巴和衣物做自动化的有机塑形。`moves` 的每一项为 `[index, dx, dy, dz]`：索引是 `get_mesh.vertices` 的焊接顶点下标，`dx/dy/dz` 是世界空间中的米制平移量。重复索引的增量会累加。所有索引和数值都会在应用任何修改前校验，因此输入错误时不会留下部分变形。
 
 ### 拓扑工具约定
 
@@ -215,7 +220,7 @@ print(scene["result"]["structuredContent"]["objects"][0]["name"])
 ### 5.3 典型 Agent 工作流
 
 1. `get_scene` 找到对象、当前选择、骨骼与相机。全新 Mimic 启动时是空场景。
-2. 如需改网格：`get_mesh`，用焊接顶点索引 + `move_vertices`；或对 `edges`/`faces` 调用拓扑工具。
+2. 如需改网格：`get_mesh`，用焊接顶点索引 + `move_vertices` / `move_vertices_batch`；或对 `edges`/`faces` 调用拓扑工具。
 3. 如需从现有顶点补一个面：`create_face`，传入 3/4 个焊接顶点索引。
 4. 如需搭骨架：`create_bone` 创建根/子关节，`set_bone_transform` 摆姿势，`bind_skin` 绑定选中网格。
 5. 使用 `set_transform` / `set_material` 做对象级修改。
