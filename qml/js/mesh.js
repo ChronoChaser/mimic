@@ -796,6 +796,17 @@ function _compactTopology(positions, faces) {
     return { positions: compact, faces: newFaces, remap: remap }
 }
 
+// Pick the two local axes used for box projection from a surface normal.
+// This is shared by face-based and render-vertex-based UV generation.
+function boxUVAxes(normal) {
+    var ax = Math.abs(normal[0]), ay = Math.abs(normal[1]), az = Math.abs(normal[2])
+    if (ax >= ay && ax >= az)
+        return [2, 1]
+    if (ay >= ax && ay >= az)
+        return [0, 2]
+    return [0, 1]
+}
+
 // Box-project every face corner for a new editable UV layout. Imported meshes
 // normally already carry faceUVs; this is used for primitives and as a reset.
 function boxFaceUVs(mesh) {
@@ -811,13 +822,8 @@ function boxFaceUVs(mesh) {
     for (var f = 0; f < mesh.faces.length; ++f) {
         var face = mesh.faces[f]
         var normal = faceNormal(mesh, f)
-        var ax = Math.abs(normal[0]), ay = Math.abs(normal[1]), az = Math.abs(normal[2])
-        var uAxis = 0, vAxis = 1
-        if (ax >= ay && ax >= az) {
-            uAxis = 2; vAxis = 1
-        } else if (ay >= ax && ay >= az) {
-            uAxis = 0; vAxis = 2
-        }
+        var axes = boxUVAxes(normal)
+        var uAxis = axes[0], vAxis = axes[1]
         var uvFace = []
         for (var c = 0; c < face.length; ++c) {
             var vertex = face[c]
@@ -2089,17 +2095,8 @@ function texturedTriangleVertexData(mesh, positions, normals, uvPositions, uvNor
         var o3 = i * 3
         var x = srcPos[o3], y = srcPos[o3 + 1], z = srcPos[o3 + 2]
         var ux = uvPos[o3], uy = uvPos[o3 + 1], uz = uvPos[o3 + 2]
-        var nx = Math.abs(uvNorm[o3])
-        var ny = Math.abs(uvNorm[o3 + 1])
-        var nz = Math.abs(uvNorm[o3 + 2])
-        var uAxis, vAxis
-        if (nx >= ny && nx >= nz) {
-            uAxis = 2; vAxis = 1
-        } else if (ny >= nx && ny >= nz) {
-            uAxis = 0; vAxis = 2
-        } else {
-            uAxis = 0; vAxis = 1
-        }
+        var axes = boxUVAxes([uvNorm[o3], uvNorm[o3 + 1], uvNorm[o3 + 2]])
+        var uAxis = axes[0], vAxis = axes[1]
         var pos = [ux, uy, uz]
         out[o] = x
         out[o + 1] = y
@@ -2111,6 +2108,32 @@ function texturedTriangleVertexData(mesh, positions, normals, uvPositions, uvNor
                                  : (pos[uAxis] - min[uAxis]) / range[uAxis]
         out[o + 7] = importedUVs ? importedUVs[i * 2 + 1]
                                  : (pos[vAxis] - min[vAxis]) / range[vAxis]
+    }
+    return out
+}
+
+// Return the UVs the renderer will actually use for this mesh. Stored UVs win;
+// otherwise the same automatic box projection as texturedTriangleVertexData()
+// is computed per render vertex.
+function effectiveRenderUVs(mesh) {
+    if (!mesh || !mesh.vertexCount)
+        return []
+    var count = mesh.vertexCount
+    if (mesh.uvs && mesh.uvs.length === count * 2)
+        return Array.prototype.slice.call(mesh.uvs)
+    var positions = mesh.vertices
+    var normals = mesh.normals
+    var bounds = positionsBounds(positions)
+    var min = bounds.min
+    var range = [Math.max(1e-8, bounds.max[0] - min[0]),
+                 Math.max(1e-8, bounds.max[1] - min[1]),
+                 Math.max(1e-8, bounds.max[2] - min[2])]
+    var out = new Array(count * 2)
+    for (var i = 0; i < count; ++i) {
+        var o = i * 3
+        var axes = boxUVAxes([normals[o], normals[o + 1], normals[o + 2]])
+        out[i * 2] = (positions[o + axes[0]] - min[axes[0]]) / range[axes[0]]
+        out[i * 2 + 1] = (positions[o + axes[1]] - min[axes[1]]) / range[axes[1]]
     }
     return out
 }

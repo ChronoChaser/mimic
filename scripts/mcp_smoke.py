@@ -174,6 +174,16 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     require("edges" in mesh, "edges were not returned")
     require("faces" in mesh and len(mesh["faces"]) > 0, "faces were not returned")
     require(mesh["faceCount"] == len(mesh["faces"]), "face count mismatch")
+    require(len(mesh.get("uvs", [])) == mesh["renderVertexCount"] * 2,
+            "effective render UVs missing or wrong length")
+    require(mesh.get("uvSource") == "auto-box",
+            "fresh primitive should report automatic box-projected UVs")
+    require(all(0.0 <= uv <= 1.0 for uv in mesh["uvs"][:12]),
+            "UV values should be normalized")
+    require("faceUVs" in mesh, "face-corner UV field missing")
+    no_uvs = call_tool(url, "get_mesh", {"objectId": cube_id, "includeUVs": False})
+    require("uvs" not in no_uvs and "uvSource" not in no_uvs,
+            "includeUVs=false should omit UV data")
 
     before = mesh["vertices"][:3]
     moved = call_tool(url, "move_vertices", {
@@ -365,6 +375,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     print(f"  tools:    {len(tool_names)}")
     print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
     print("  batch welded-vertex moves (single undo step, atomic validation): OK")
+    print("  effective UVs (auto-box and includeUVs switch): OK")
     print("  topology (split/merge/delete/loop cut/extrude/create face): OK")
     return 0
 

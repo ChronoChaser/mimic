@@ -98,6 +98,27 @@ Item {
             }
         }
 
+        function test_effectiveRenderUVs() {
+            var box = Mesh.create("box")
+            var autoUVs = Mesh.effectiveRenderUVs(box)
+            compare(autoUVs.length, box.vertexCount * 2)
+            var textured = Mesh.texturedTriangleVertexData(box, box.vertices, box.normals)
+            for (var i = 0; i < box.vertexCount; ++i) {
+                fuzzyCompare(autoUVs[i * 2], textured[i * 8 + 6], 0.0001)
+                fuzzyCompare(autoUVs[i * 2 + 1], textured[i * 8 + 7], 0.0001)
+            }
+            // Stored face UVs win over automatic projection.
+            var imported = Mesh.fromFaces(
+                [0,0,0, 1,0,0, 1,0,1, 0,0,1],
+                [[0,1,2,3]],
+                [[[0.1,0.2],[0.9,0.2],[0.9,0.8],[0.1,0.8]]])
+            verify(imported !== null)
+            var stored = Mesh.effectiveRenderUVs(imported)
+            compare(stored.length, imported.vertexCount * 2)
+            for (var j = 0; j < stored.length; ++j)
+                fuzzyCompare(stored[j], imported.uvs[j], 0.0001)
+        }
+
         function test_isolatedRoundTrip() {
             var mesh = Mesh.create("box")
             var index = Mesh.addVertex(mesh, [0.75, 0.8, -0.4])

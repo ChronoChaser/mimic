@@ -27,12 +27,13 @@ function definitions() {
         {
             name: "get_mesh",
             title: "Read editable mesh data",
-            description: "Return a mesh in object-local space: welded vertices, polygon faces, topology edges and render triangles. Polygon faces use welded vertex indices (quads are preserved). Triangle indices refer to render vertices and include triangulation diagonals; do not use them for topology edits. Vertex data may be truncated for very large meshes.",
+            description: "Return a mesh in object-local space: welded vertices, polygon faces, topology edges, render triangles and effective UVs. Polygon faces use welded vertex indices (quads are preserved). Triangle indices refer to render vertices and include triangulation diagonals; do not use them for topology edits. Vertex data may be truncated for very large meshes. UVs default to the renderer's effective mapping: stored UVs when present, otherwise automatic box projection.",
             inputSchema: {
                 type: "object",
                 properties: {
                     objectId: { type: "string", description: "Object id from get_scene." },
-                    includeEdges: { type: "boolean", description: "Include welded edge pairs." }
+                    includeEdges: { type: "boolean", description: "Include welded edge pairs." },
+                    includeUVs: { type: "boolean", description: "Include effective render UVs and stored face-corner UVs. Defaults to true." }
                 },
                 required: ["objectId"],
                 additionalProperties: false
@@ -552,6 +553,7 @@ function getMesh(editor, args) {
         },
         coordinateSpace: "object-local",
         vertexCount: total,
+        renderVertexCount: mesh.vertexCount,
         returnedVertexCount: limit,
         truncated: limit < total,
         vertices: vertices,
@@ -577,6 +579,16 @@ function getMesh(editor, args) {
             edges.push(mesh.edges[e])
         data.edges = edges
         data.edgeCount = edges.length / 2
+    }
+    if (args.includeUVs !== false) {
+        var stored = !!(mesh.uvs && mesh.uvs.length === mesh.vertexCount * 2)
+        data.uvs = Mesh.effectiveRenderUVs(mesh)
+        data.uvSource = stored ? "stored" : "auto-box"
+        data.faceUVs = mesh.faceUVs && mesh.faceUVs.length === mesh.faces.length
+                       ? mesh.faceUVs.map(function(face) {
+                             return face.map(function(uv) { return [uv[0], uv[1]] })
+                         })
+                       : []
     }
     return success(data)
 }

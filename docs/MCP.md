@@ -77,7 +77,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | 工具 | 读/写 | 参数摘要 |
 | --- | --- | --- |
 | `get_scene` | 读 | 无 |
-| `get_mesh` | 读 | `objectId`, `includeEdges?`（默认 true） |
+| `get_mesh` | 读 | `objectId`, `includeEdges?`, `includeUVs?`（都默认 true） |
 | `create_primitive` | 写 | `kind`, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
 | `delete_objects` | 写 / 破坏性 | `ids[]` |
 | `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?`（相对父级的局部变换） |
@@ -166,8 +166,21 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - `triangles`：指向**渲染顶点**的索引，仅用于读取显示/渲染拓扑；不要把它的索引传给拓扑工具，也不要把它当作拓扑边。
 - `edges`：由 `faces` 的边界生成，不包含方形面内部的三角化对角线。
 - `edges`：默认返回，每两个整数一条焊接边；`includeEdges: false` 可省略。
-- `bounds`、`vertexCount`、`edgeCount`、`faceCount`、`triangleCount`。
+- `uvs`：**实际渲染使用的 UV**，长度为 `renderVertexCount * 2`，按渲染顶点排列。若材质贴图已经使用它，即可直接据此规划贴图坐标。
+- `uvSource`：`stored`（网格已保存 UV）或 `auto-box`（无显式 UV，使用与渲染器一致的自动盒式投影）。
+- `faceUVs`：已保存的逻辑面角 UV，数组下标对应 `faces`，每个角为 `[u, v]`；没有显式 UV 的基元返回空数组。`includeUVs: false` 可省略以上三个字段。
+- `bounds`、`vertexCount`（焊接顶点数）、`renderVertexCount`（含硬边/UV 接缝的渲染顶点数）、`edgeCount`、`faceCount`、`triangleCount`。
 - `skin`：绑定状态和关节 id 列表；不返回每顶点权重。
+
+### UV 约定
+
+- 单位为 0–1，`(0,0)` 是投影包围盒的最小角；贴图会按 v 方向由图像读取器解释，若需要翻转可用材质/UV 编辑器。
+- 没有显式 UV 的基元（box、sphere、cylinder、cone、torus、plane、roundedBox）在渲染时按每个渲染顶点的法线主轴做盒式投影：
+  - `|nx|` 最大：`u` 取 z 轴、`v` 取 y 轴
+  - `|ny|` 最大：`u` 取 x 轴、`v` 取 z 轴
+  - 否则：`u` 取 x 轴、`v` 取 y 轴
+- `u`/`v` 按网格包围盒各轴长度归一化。返回的 `uvs` 是渲染器当前会采用的同一套结果；`faceUVs` 只有网格显式保存过 UV 时才有值。
+- 如需稳定地绘制贴图，可以先用 `get_mesh` 查看 `uvs` 与 `triangles` 的关系，再通过 `set_material.texture` 指定图片。
 
 ## 5. 示例
 
