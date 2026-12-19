@@ -175,6 +175,33 @@ jobs:
           }
           Write-Host "Staged application in $stage."
 
+      - name: Smoke-test packaged application
+        shell: pwsh
+        run: |
+          # Verify the packaged GUI starts with the real Windows platform plugin
+          # and without the build machine's Qt plugin/QML environment. This
+          # catches startup crashes that the offscreen CTest configuration
+          # cannot see.
+          $qtRoot = $env:QT_ROOT_DIR
+          if ($qtRoot) {
+            $env:PATH = (($env:PATH -split ';') |
+              Where-Object { $_ -and ($_ -notlike "$qtRoot*") }) -join ';'
+          }
+          Remove-Item Env:QT_PLUGIN_PATH,Env:QT_QPA_PLATFORM_PLUGIN_PATH,Env:QT_QPA_PLATFORM,Env:QT_QPA_PLATFORMTHEME,Env:QML_IMPORT_PATH,Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          $env:QT_QPA_PLATFORM = "windows"
+          $env:QT_FORCE_STDERR_LOGGING = "1"
+          $exe = (Resolve-Path "dist\mimic-windows-x64\mimic.exe").Path
+          $screenshot = Join-Path (Get-Location) "dist\mimic-windows-x64-smoke.png"
+          Remove-Item $screenshot -ErrorAction SilentlyContinue
+          & $exe --mcp-port 0 --screenshot $screenshot --screenshot-delay 2200
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaged Mimic failed to start (exit code $LASTEXITCODE)."
+          }
+          if (-not (Test-Path $screenshot) -or (Get-Item $screenshot).Length -eq 0) {
+            throw "Packaged Mimic did not produce a screenshot."
+          }
+          Write-Host "Packaged Mimic started and rendered successfully."
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
