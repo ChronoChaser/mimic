@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.10` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.11` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -38,7 +38,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
         │                               │
 ┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
 │ McpTools.js             │   │ MeshGeometry (C++)            │
-│ 27 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+│ 32 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
 └───────┬─────────────────┘   └───────────────────────────────┘
         │ QML signal bridge
 ┌───────▼─────────────────────────────────────────────────────┐
@@ -49,7 +49,9 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 
 快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、边环循环切割）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
 
-**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
+**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast、是否隐藏地面网格，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
+
+MCP 工具结果由简短的人类可读文本 `content[0].text` 和完整 `structuredContent` 组成。`get_mesh` 默认把坐标/索引数组组织为元组，并支持按焊接顶点分页；旧客户端可传 `arrayFormat: "flat"`。`create_mesh` 通过 `Mesh.fromFaces()` 和 `Editor.addCustomMesh()` 创建任意顶点/面拓扑；`group_objects` / `ungroup_objects` 调用 `Editor.groupSelectedObjects()` / `ungroupSelectedObjects()`；`save_scene` / `export_mesh` 只经 `FileIo.resolveMcpOutputPath()` 写入专用输出目录（默认 `Documents/Mimic`）。
 
 ## 3. 坐标与单位
 
@@ -91,7 +93,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 `material` 是运行时缓存引用：加载、撤销、复制后必须重新指向 `materialById[materialId]`，不能在对象上独立修改副本，否则对象之间不再共享材质。序列化只依赖 `materialId` 和顶层材质库。
 
-对象通过 `parentId` 组成树，`objects[]` 保持稳定顺序，大纲按父子关系递归生成（`objectModel` 行带 `depth`/`hasChildren`/`expanded`）。`kind: "group"` 且 `mesh: null` 表示空组；`_createObject`、删除、复制、序列化都必须支持。`objectWorldTransform()` 递归组合父级 TRS，`objectWorldPoint()`/`objectWorldToLocalPoint()` 是视口、拓扑工具和导出的统一入口；`MeshNode` 直接使用世界变换，因此父级移动会带动子网格。父级非均匀缩放与子级旋转组合会产生剪切，当前用 TRS 近似并记录为限制。
+对象通过 `parentId` 组成树，`objects[]` 保持稳定顺序，大纲按父子关系递归生成（`objectModel` 行带 `depth`/`hasChildren`/`expanded`）。`kind: "group"` 且 `mesh: null` 表示空组；`_createObject`、删除、复制、序列化都必须支持。`_reparentObjectPreservingWorld()` 是所有重设父级操作（对象父级下拉、分组、取消分组、导入）的统一入口；`groupSelectedObjects()` 创建组并把顶层选中对象移入，`ungroupSelectedObjects()` 删除选中组并提升直接子级，二者都保持世界变换且各占一次撤销。`objectWorldTransform()` 递归组合父级 TRS，`objectWorldPoint()`/`objectWorldToLocalPoint()` 是视口、拓扑工具和导出的统一入口；`MeshNode` 直接使用世界变换，因此父级移动会带动子网格。父级非均匀缩放与子级旋转组合会产生剪切，当前用 TRS 近似并记录为限制。
 
 对象变换字段是相对父级的局部变换；检查器显示“相对父级”。Gizmo 的世界位移/旋转/缩放会通过 `objectWorldToLocalPoint()` 换算回局部。已蒙皮对象的对象变换被锁定（`_ensureTransformable` / `canTransformSelection`），因为蒙皮和对象自身变换会叠加。解除蒙皮后可正常变换。
 
@@ -429,7 +431,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | --- | --- | --- | --- |
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
 | `FbxBinary` | ~1210 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级、LimbNode 骨骼、Deformer/Cluster 蒙皮权重 | 不导出二进制 FBX，不导入 morph/动画/复杂材质节点图 |
-| `FileIo` | ~140 | UTF-8 文件读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
+| `FileIo` | ~190 | UTF-8/`qrc:` 文本读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings、MCP 输出目录沙箱 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |
@@ -461,7 +463,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
 
-`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。
+`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。`HelpDialog.qml` 另有快捷键、关于和开源许可证三页；许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`theme.js` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
 
 ## 12. 扩展点与约束
 

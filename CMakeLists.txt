@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(Mimic VERSION 0.10.0 LANGUAGES CXX)
+project(Mimic VERSION 0.11.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,7 +65,21 @@ qt_add_resources(mimic "mimic_assets"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}"
     FILES
         ${MIMIC_QML_FILES}
+        LICENSE
+        THIRD_PARTY_NOTICES.txt
 )
+
+if(APPLE)
+    set_target_properties(mimic PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME "Mimic"
+        MACOSX_BUNDLE_BUNDLE_NAME "Mimic"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "moe.suzuco.mimic"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2026 Suzuco Kitsuneko. GPL-3.0-or-later."
+    )
+endif()
 
 install(TARGETS mimic
     BUNDLE DESTINATION .
@@ -130,6 +144,13 @@ if(BUILD_TESTING)
         set_tests_properties(mimic_fileformats_qml PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1;QML_XHR_ALLOW_FILE_READ=1"
+        )
+        add_test(NAME mimic_help_qml
+            COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                    -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_help.qml")
+        set_tests_properties(mimic_help_qml PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
         )
     else()
         message(STATUS "qmltestrunner not found; QML tests will not be registered")

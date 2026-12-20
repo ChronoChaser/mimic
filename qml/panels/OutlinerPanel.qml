@@ -478,7 +478,7 @@ Item {
                 Text {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("还没有骨架。添加第一个关节，\n然后用 Gizmo 摆出骨架。")
+                    text: qsTr("还没有骨架")
                     color: Ui.textMuted
                     font.family: Ui.fontFamily
                     font.pixelSize: 11
@@ -579,6 +579,16 @@ Item {
                     onClicked: root.editor.duplicateSelectedObjects()
                 }
                 IconButton {
+                    id: groupButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "layer"
+                    tooltip: qsTr("分组")
+                    buttonSize: 27
+                    iconSize: 15
+                    enabled: root.editor && root.editor.selectedObjectIds.length > 0
+                    onClicked: groupMenu.open()
+                }
+                IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "trash"
                     tooltip: qsTr("删除 (Del)")
@@ -628,6 +638,28 @@ Item {
                 root.editor.addGroup()
             else
                 root.editor.addPrimitive(id)
+        }
+    }
+
+    MenuPopup {
+        id: groupMenu
+        target: groupButton
+        dropUp: true
+        header: qsTr("分组")
+        menuWidth: 220
+        items: [
+            { id: "group", label: qsTr("分组所选"), icon: "layer",
+              shortcut: "Ctrl+G", enabled: root.editor && root.editor.canGroupSelection },
+            { id: "ungroup", label: qsTr("取消分组"), icon: "minus",
+              shortcut: "Ctrl+Shift+G", enabled: root.editor && root.editor.canUngroupSelection }
+        ]
+        onTriggered: function(id) {
+            if (!root.editor)
+                return
+            if (id === "group")
+                root.editor.groupSelectedObjects()
+            else if (id === "ungroup")
+                root.editor.ungroupSelectedObjects()
         }
     }
 }

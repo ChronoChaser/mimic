@@ -69,7 +69,7 @@ Item {
                         font.weight: 600
                     }
                     Text {
-                        text: qsTr("简单、直觉的 3D 建模")
+                        text: qsTr("轻量 3D 建模")
                         color: Ui.textMuted
                         font.family: Ui.fontFamily
                         font.pixelSize: 11
@@ -86,15 +86,6 @@ Item {
                 font.pixelSize: 26
                 font.weight: 550
             }
-            Item { width: 1; height: 5 }
-            Text {
-                width: parent.width
-                text: qsTr("从一个空场景开始，或者先看看一只完整的宝箱怪。")
-                color: Ui.textSecondary
-                font.family: Ui.fontFamily
-                font.pixelSize: 13
-                wrapMode: Text.WordWrap
-            }
 
             Item { width: 1; height: 18 }
 
@@ -106,7 +97,7 @@ Item {
                 Item {
                     id: blankTile
                     width: (parent.width - 12) / 2
-                    height: 116
+                    height: 96
                     Rectangle {
                         anchors.fill: parent
                         radius: 10
@@ -141,14 +132,6 @@ Item {
                             font.pixelSize: 14
                             font.weight: 550
                         }
-                        Text {
-                            width: parent.width
-                            text: qsTr("添加基础体，从零开始")
-                            color: Ui.textMuted
-                            font.family: Ui.fontFamily
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
-                        }
                     }
                     HoverHandler { id: blankHover }
                     MouseArea {
@@ -163,7 +146,7 @@ Item {
                 Item {
                     id: exampleTile
                     width: (parent.width - 12) / 2
-                    height: 116
+                    height: 96
                     Rectangle {
                         anchors.fill: parent
                         radius: 10
@@ -194,14 +177,6 @@ Item {
                             font.family: Ui.fontFamily
                             font.pixelSize: 14
                             font.weight: 550
-                        }
-                        Text {
-                            width: parent.width
-                            text: qsTr("9 个网格、材质与骨骼")
-                            color: Ui.textMuted
-                            font.family: Ui.fontFamily
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
                         }
                     }
                     HoverHandler { id: exampleHover }
@@ -263,14 +238,6 @@ Item {
             Item {
                 width: parent.width
                 height: 14
-                Text {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Alt + 左键旋转  ·  中键平移  ·  右键推拉")
-                    color: Ui.textFaint
-                    font.family: Ui.monoFamily
-                    font.pixelSize: 10
-                }
                 Text {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter

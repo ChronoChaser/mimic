@@ -22,13 +22,6 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 12
         Text {
-            text: qsTr("Alt+左键 旋转  ·  Alt+中键 平移  ·  Alt+右键 / 滚轮 缩放  ·  左键拖拽 框选")
-            color: Ui.textFaint
-            font.family: Ui.fontFamily
-            font.pixelSize: 10
-        }
-        Rectangle { width: 1; height: 11; color: Ui.borderSoft }
-        Text {
             text: root.editor
                   ? (root.editor.transformTool === "select" ? qsTr("选择工具")
                      : root.editor.transformTool === "move" ? qsTr("移动工具")

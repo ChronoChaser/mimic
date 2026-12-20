@@ -506,6 +506,7 @@ ApplicationWindow {
 
     HelpDialog {
         id: helpDialog
+        fileIo: fileIo
         onCloseRequested: close()
     }
 
@@ -552,7 +553,8 @@ ApplicationWindow {
                 result = McpTools.call(editor, toolName, args, {
                     window: window,
                     viewport: mainViewport,
-                    capture: viewportCapture
+                    capture: viewportCapture,
+                    fileIo: fileIo
                 })
             } catch (error) {
                 result = {
@@ -618,6 +620,18 @@ ApplicationWindow {
         sequence: "Ctrl+D"
         enabled: window.shortcutsEnabled
         onActivated: window.duplicateSelection()
+    }
+    Shortcut {
+        context: Qt.ApplicationShortcut
+        sequence: "Ctrl+G"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.groupSelectedObjects()
+    }
+    Shortcut {
+        context: Qt.ApplicationShortcut
+        sequence: "Ctrl+Shift+G"
+        enabled: window.shortcutsEnabled
+        onActivated: editor.ungroupSelectedObjects()
     }
     Shortcut {
         context: Qt.ApplicationShortcut

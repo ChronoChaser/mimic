@@ -94,6 +94,16 @@ Item {
     property int skeletonRevision: 0
     property int overlayRevision: 0
     property int selectionRevision: 0
+    readonly property bool canGroupSelection: {
+        dataRevision
+        selectionRevision
+        return _topLevelObjectSelection(selectedObjectIds).length >= 2
+    }
+    readonly property bool canUngroupSelection: {
+        dataRevision
+        selectionRevision
+        return _selectedGroupIds(selectedObjectIds).length > 0
+    }
 
     // -----------------------------------------------------------------
     // Camera and render settings
@@ -126,10 +136,10 @@ Item {
     function topologyToolHint(tool) {
         if (tool === "split") return qsTr("点击边插入顶点")
         if (tool === "extrude") return qsTr("拖动面或边挤出")
-        if (tool === "loopcut") return qsTr("悬停最近边预览；选中对象时仅作用于选中对象")
-        if (tool === "face") return qsTr("点选顶点；空白处创建顶点")
-        if (tool === "multicut") return qsTr("拖动画线；选中对象作为范围筛选；不要画自交曲线")
-        return qsTr("选择拓扑工具后，指向支持的元素会自动高亮")
+        if (tool === "loopcut") return qsTr("悬停边预览")
+        if (tool === "face") return qsTr("点选顶点")
+        if (tool === "multicut") return qsTr("拖动画线切割")
+        return ""
     }
 
     function setHoverTopology(type, index) {
@@ -927,6 +937,38 @@ Item {
         return false
     }
 
+    function _reparentObjectPreservingWorld(object, parentId, keepWorld) {
+        if (!object)
+            return false
+        var world = keepWorld !== false ? objectWorldTransform(object) : null
+        object.parentId = parentId || ""
+        if (!world)
+            return true
+        var parentWorld = parentId !== "" && objectById[parentId]
+                          ? objectWorldTransform(parentId) : null
+        if (!parentWorld) {
+            object.position = world.position.slice()
+            object.rotation = world.rotation.slice()
+            object.scale = world.scale.slice()
+        } else {
+            object.position = M.inverseTransformPoint(
+                parentWorld.position, parentWorld.rotation, parentWorld.scale,
+                world.position)
+            var localQ = M.quatMul(M.quatConjugate(parentWorld.quaternion),
+                                   world.quaternion)
+            object.rotation = M.eulerFromQuat(localQ)
+            object.scale = [
+                Math.abs(parentWorld.scale[0]) < 1e-8 ? world.scale[0]
+                                                      : world.scale[0] / parentWorld.scale[0],
+                Math.abs(parentWorld.scale[1]) < 1e-8 ? world.scale[1]
+                                                      : world.scale[1] / parentWorld.scale[1],
+                Math.abs(parentWorld.scale[2]) < 1e-8 ? world.scale[2]
+                                                      : world.scale[2] / parentWorld.scale[2]
+            ]
+        }
+        return true
+    }
+
     function setObjectParent(id, parentId, keepWorld) {
         var object = objectById[id]
         if (!object || id === parentId)
@@ -937,31 +979,7 @@ Item {
         if ((object.parentId || "") === parentId)
             return true
         performEdit(qsTr("设置对象父级"), function() {
-            var world = keepWorld !== false ? objectWorldTransform(object) : null
-            object.parentId = parentId
-            if (world) {
-                var parentWorld = parentId !== "" ? objectWorldTransform(parentId) : null
-                if (!parentWorld) {
-                    object.position = world.position.slice()
-                    object.rotation = world.rotation.slice()
-                    object.scale = world.scale.slice()
-                } else {
-                    object.position = M.inverseTransformPoint(
-                                parentWorld.position, parentWorld.rotation, parentWorld.scale,
-                                world.position)
-                    var localQ = M.quatMul(M.quatConjugate(parentWorld.quaternion),
-                                           world.quaternion)
-                    object.rotation = M.eulerFromQuat(localQ)
-                    object.scale = [
-                        Math.abs(parentWorld.scale[0]) < 1e-8 ? world.scale[0]
-                                                              : world.scale[0] / parentWorld.scale[0],
-                        Math.abs(parentWorld.scale[1]) < 1e-8 ? world.scale[1]
-                                                              : world.scale[1] / parentWorld.scale[1],
-                        Math.abs(parentWorld.scale[2]) < 1e-8 ? world.scale[2]
-                                                              : world.scale[2] / parentWorld.scale[2]
-                    ]
-                }
-            }
+            _reparentObjectPreservingWorld(object, parentId, keepWorld)
             _touchSubtree(object, "transform")
             _rebuildObjectModel()
         })
@@ -2194,6 +2212,210 @@ Item {
         return FileFormats.stringifyOBJ(source)
     }
 
+    function _newObjectMaterial(options) {
+        options = options || {}
+        if (options.materialId && materialById[options.materialId])
+            return materialById[options.materialId]
+        if (options.material)
+            return _addMaterialEntry(options.material,
+                                     _materialNameForPayload(options.material))
+        return _defaultMaterial()
+    }
+
+    function _topLevelObjectSelection(ids) {
+        var source = ids || []
+        var requested = Object.create(null)
+        for (var i = 0; i < source.length; ++i) {
+            if (objectById[source[i]])
+                requested[source[i]] = true
+        }
+        var result = []
+        var seen = Object.create(null)
+        for (var s = 0; s < source.length; ++s) {
+            var object = objectById[source[s]]
+            if (!object || seen[object.id])
+                continue
+            seen[object.id] = true
+            var ancestorSelected = false
+            var current = object.parentId ? objectById[object.parentId] : null
+            var guard = 0
+            while (current && guard++ < 128) {
+                if (requested[current.id]) {
+                    ancestorSelected = true
+                    break
+                }
+                current = current.parentId ? objectById[current.parentId] : null
+            }
+            if (!ancestorSelected)
+                result.push(object)
+        }
+        return result
+    }
+
+    function _selectedGroupIds(ids) {
+        var source = ids || []
+        var result = []
+        var seen = Object.create(null)
+        for (var i = 0; i < source.length; ++i) {
+            var object = objectById[source[i]]
+            if (!object || object.kind !== "group" || seen[object.id])
+                continue
+            seen[object.id] = true
+            result.push(object.id)
+        }
+        return result
+    }
+
+    function _objectDepth(id) {
+        var depth = 0
+        var object = objectById[id]
+        var guard = 0
+        while (object && object.parentId && guard++ < 128) {
+            ++depth
+            object = objectById[object.parentId]
+        }
+        return depth
+    }
+
+    function _selectionCenterWorld(selection) {
+        var points = []
+        for (var i = 0; i < selection.length; ++i) {
+            var meshes = meshObjectsUnder(selection[i])
+            for (var m = 0; m < meshes.length; ++m) {
+                var corners = Mesh.boundsCorners(meshes[m].mesh.bounds)
+                for (var c = 0; c < corners.length; ++c)
+                    points.push(objectWorldPoint(meshes[m], corners[c]))
+            }
+        }
+        if (points.length === 0) {
+            for (var o = 0; o < selection.length; ++o)
+                points.push(objectWorldTransform(selection[o]).position)
+        }
+        if (points.length === 0)
+            return [0, 0, 0]
+        var min = [1e9, 1e9, 1e9]
+        var max = [-1e9, -1e9, -1e9]
+        for (var p = 0; p < points.length; ++p) {
+            for (var a = 0; a < 3; ++a) {
+                min[a] = Math.min(min[a], points[p][a])
+                max[a] = Math.max(max[a], points[p][a])
+            }
+        }
+        return [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5,
+                (min[2] + max[2]) * 0.5]
+    }
+
+    function groupSelectedObjects(ids, name) {
+        lastError = ""
+        var source = ids && ids.length > 0 ? ids : selectedObjectIds
+        var selection = _topLevelObjectSelection(source)
+        if (selection.length < 2) {
+            lastError = qsTr("至少选择两个对象才能分组")
+            notify(lastError, "warning")
+            return null
+        }
+        var parentId = selection[0].parentId || ""
+        for (var i = 1; i < selection.length; ++i) {
+            if ((selection[i].parentId || "") !== parentId) {
+                parentId = ""
+                break
+            }
+        }
+        var localPosition = _selectionCenterWorld(selection)
+        if (parentId !== "") {
+            var parentWorld = objectWorldTransform(parentId)
+            if (parentWorld) {
+                localPosition = M.inverseTransformPoint(
+                    parentWorld.position, parentWorld.rotation, parentWorld.scale,
+                    localPosition)
+            }
+        }
+        if (selectionMode !== "object")
+            setSelectionMode("object")
+        var result = null
+        performEdit(qsTr("分组对象"), function() {
+            var group = _createObject("group", {
+                group: true,
+                name: uniqueObjectName(String(name || qsTr("组")).trim() || qsTr("组")),
+                parentId: parentId,
+                position: localPosition
+            })
+            _appendObject(group)
+            for (var s = 0; s < selection.length; ++s) {
+                _reparentObjectPreservingWorld(selection[s], group.id, true)
+                _touchSubtree(selection[s], "transform")
+            }
+            _rebuildObjectModel()
+            selectionMode = "object"
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            _setSelectedObjectIds([group.id])
+            result = group
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已分组 %1 个对象").arg(selection.length), "success")
+        return result
+    }
+
+    function ungroupSelectedObjects(ids) {
+        lastError = ""
+        var source = ids && ids.length > 0 ? ids : selectedObjectIds
+        var groups = _selectedGroupIds(source)
+        if (groups.length === 0) {
+            lastError = qsTr("没有选中组")
+            notify(lastError, "warning")
+            return []
+        }
+        groups.sort(function(a, b) {
+            return _objectDepth(b) - _objectDepth(a)
+        })
+        if (selectionMode !== "object")
+            setSelectionMode("object")
+        var released = []
+        var releasedSeen = Object.create(null)
+        var removed = []
+        performEdit(qsTr("取消分组"), function() {
+            for (var g = 0; g < groups.length; ++g) {
+                var group = objectById[groups[g]]
+                if (!group)
+                    continue
+                var parentId = group.parentId || ""
+                var children = objectChildren(group.id)
+                for (var c = 0; c < children.length; ++c) {
+                    _reparentObjectPreservingWorld(children[c], parentId, true)
+                    _touchSubtree(children[c], "transform")
+                    if (!releasedSeen[children[c].id]) {
+                        releasedSeen[children[c].id] = true
+                        released.push(children[c].id)
+                    }
+                }
+                var kept = []
+                for (var o = 0; o < objects.length; ++o) {
+                    if (objects[o].id !== group.id)
+                        kept.push(objects[o])
+                }
+                objects = kept
+                delete objectById[group.id]
+                delete objectCollapsedIds[group.id]
+                objectRemoved(group.id)
+                removed.push(group.id)
+            }
+            _rebuildObjectMap()
+            _rebuildObjectModel()
+            selectionMode = "object"
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            _setSelectedObjectIds(released)
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已取消 %1 个组").arg(removed.length), "success")
+        return { released: released.slice(), groups: removed.slice() }
+    }
+
     function addGroup(name) {
         var result = null
         performEdit(qsTr("添加空组"), function() {
@@ -2215,6 +2437,105 @@ Item {
         return result
     }
 
+    function addCustomMesh(vertices, faces, options) {
+        options = options || {}
+        lastError = ""
+        if (!vertices || vertices.length < 3) {
+            lastError = qsTr("自定义网格至少需要 3 个顶点")
+            notify(lastError, "error")
+            return null
+        }
+        if (!faces || faces.length === 0) {
+            lastError = qsTr("自定义网格至少需要 1 个面")
+            notify(lastError, "error")
+            return null
+        }
+        var positions = []
+        for (var v = 0; v < vertices.length; ++v) {
+            var vertex = vertices[v]
+            if (!vertex || vertex.length !== 3) {
+                lastError = qsTr("第 %1 个顶点不是 [x, y, z]").arg(v + 1)
+                notify(lastError, "error")
+                return null
+            }
+            for (var a = 0; a < 3; ++a) {
+                var coordinate = Number(vertex[a])
+                if (!isFinite(coordinate)) {
+                    lastError = qsTr("第 %1 个顶点包含非有限数值").arg(v + 1)
+                    notify(lastError, "error")
+                    return null
+                }
+                positions.push(coordinate)
+            }
+        }
+        var cleanFaces = []
+        var seenFaces = Object.create(null)
+        for (var f = 0; f < faces.length; ++f) {
+            var face = faces[f]
+            if (!face || face.length < 3) {
+                lastError = qsTr("第 %1 个面少于 3 个顶点").arg(f + 1)
+                notify(lastError, "error")
+                return null
+            }
+            var clean = []
+            var seen = Object.create(null)
+            for (var c = 0; c < face.length; ++c) {
+                var index = Number(face[c])
+                if (!isFinite(index) || Math.round(index) !== index
+                        || index < 0 || index >= vertices.length) {
+                    lastError = qsTr("第 %1 个面包含无效顶点索引").arg(f + 1)
+                    notify(lastError, "error")
+                    return null
+                }
+                if (seen[index]) {
+                    lastError = qsTr("第 %1 个面重复使用了顶点 %2").arg(f + 1).arg(index)
+                    notify(lastError, "error")
+                    return null
+                }
+                seen[index] = true
+                clean.push(index)
+            }
+            var faceKey = clean.slice().sort(function(x, y) { return x - y }).join(",")
+            if (seenFaces[faceKey]) {
+                lastError = qsTr("第 %1 个面与前面的面重复").arg(f + 1)
+                notify(lastError, "error")
+                return null
+            }
+            seenFaces[faceKey] = true
+            cleanFaces.push(clean)
+        }
+        var mesh = Mesh.fromFaces(positions, cleanFaces)
+        if (!mesh || mesh.faces.length !== cleanFaces.length) {
+            lastError = qsTr("自定义网格包含退化或无效的面")
+            notify(lastError, "error")
+            return null
+        }
+        var result = null
+        performEdit(qsTr("添加自定义网格"), function() {
+            var material = _newObjectMaterial(options)
+            result = _createObject("custom", {
+                name: options.name || uniqueObjectName(qsTr("自定义网格")),
+                parentId: options.parentId,
+                position: options.position,
+                rotation: options.rotation,
+                scale: options.scale,
+                mesh: mesh,
+                materialId: material.id,
+                material: material
+            })
+            _appendObject(result)
+            selectionMode = "object"
+            selectedVertices = []
+            selectedEdges = []
+            selectedFaces = []
+            _setSelectedObjectIds([result.id])
+            _refreshInteraction()
+            selectionChanged()
+        })
+        notify(qsTr("已添加 %1").arg(result.name), "success")
+        return result
+    }
+
     function addPrimitive(kind, options) {
         options = options || {}
         if (!Mesh.primitiveDef(kind) && kind !== "barrelLid" && kind !== "eyePair") {
@@ -2223,10 +2544,7 @@ Item {
         }
         var result = null
         performEdit(qsTr("添加 %1").arg(Mesh.defaultName(kind)), function() {
-            var material = options.materialId && materialById[options.materialId]
-                           ? materialById[options.materialId]
-                           : (options.material ? _addMaterialEntry(options.material, _materialNameForPayload(options.material))
-                                               : _defaultMaterial())
+            var material = _newObjectMaterial(options)
             var createOptions = {}
             for (var key in options)
                 createOptions[key] = options[key]

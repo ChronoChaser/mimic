@@ -39,9 +39,11 @@ var gridMinor = "#333A44"
 var gridMajor = "#454E5A"
 var tooltipBg = "#242B34"
 
-var fontFamily = "Source Han Sans CN"
-var fontDisplay = "Source Han Sans CN"
-var monoFamily = "SF Mono"
+// Always follow the host's default UI font. Qt resolves missing glyphs through
+// the platform font fallback chain; Mimic does not bundle or hard-code fonts.
+var fontFamily = Qt.application.font.family
+var fontDisplay = fontFamily
+var monoFamily = fontFamily
 
 var radiusSmall = 4
 var radius = 7

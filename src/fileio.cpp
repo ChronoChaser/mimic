@@ -2,11 +2,13 @@
 #include "fbxbinary.h"
 #include "glbbinary.h"
 
+#include <QDir>
 #include <QFile>
 #include <QImageReader>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTextStream>
 
 FileIo::FileIo(QObject *parent)
@@ -95,6 +97,48 @@ void FileIo::savePanelLayout(const QVariantMap &layout) const
     settings.setValue(QStringLiteral("panelLayout"), layout);
 }
 
+QString FileIo::mcpOutputDirectory() const
+{
+    QString root = qEnvironmentVariable("MIMIC_MCP_OUTPUT_DIR").trimmed();
+    if (root.isEmpty()) {
+        const QString documents = QStandardPaths::writableLocation(
+            QStandardPaths::DocumentsLocation);
+        root = documents.isEmpty() ? QDir::homePath() + QStringLiteral("/Mimic")
+                                   : documents + QStringLiteral("/Mimic");
+    } else if (QDir::isRelativePath(root)) {
+        root = QDir::home().absoluteFilePath(root);
+    }
+    return QDir::cleanPath(QDir(root).absolutePath());
+}
+
+QString FileIo::resolveMcpOutputPath(const QString &fileName) const
+{
+    m_lastError.clear();
+    const QString root = mcpOutputDirectory();
+    if (root.isEmpty() || !QDir().mkpath(root)) {
+        setError(tr("MCP 输出目录不可用：%1").arg(root));
+        return {};
+    }
+
+    const QString name = fileName.trimmed();
+    if (name.isEmpty() || name == QStringLiteral(".")
+            || name == QStringLiteral("..")
+            || name.contains(QLatin1Char('/'))
+            || name.contains(QLatin1Char('\\'))
+            || name.contains(QChar(0))) {
+        setError(tr("MCP 输出文件名必须是不含路径的文件名"));
+        return {};
+    }
+
+    const QString path = QDir(root).absoluteFilePath(name);
+    const QFileInfo info(path);
+    if (info.isSymLink() || (info.exists() && !info.isFile())) {
+        setError(tr("MCP 输出目标已存在且不是普通文件：%1").arg(name));
+        return {};
+    }
+    return path;
+}
+
 QStringList FileIo::recentFiles() const
 {
     QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
@@ -135,7 +179,10 @@ void FileIo::clearRecentFiles() const
 QString FileIo::readText(const QUrl &url) const
 {
     m_lastError.clear();
-    QFile file(toLocalPath(url));
+    const QString path = url.scheme() == QStringLiteral("qrc")
+                         ? QStringLiteral(":") + url.path()
+                         : toLocalPath(url);
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         setError(tr("无法打开文件：%1").arg(file.errorString()));
         return {};

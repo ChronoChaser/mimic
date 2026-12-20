@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 27 |
+| 工具数量 | 32 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -54,7 +54,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - 任何带 `Origin` 头的请求都会被拒绝（403），防止网页通过 DNS rebinding 访问本地编辑器。
 - 无会话、无认证；安全边界由回环地址提供。不要把 MCP 服务反向代理到公网。
 - MCP 工具可以删除/修改场景内容，但与 UI 共用撤销栈；建议在所有自动化编辑前调用 `get_scene` 了解当前状态。
-- 当前文档的脏标记、保存、文件打开不由 MCP 暴露，避免远程任意文件读写。
+- `save_scene` / `export_mesh` 只能写入专用的 MCP 输出目录。默认是
+  用户文稿目录下的 `Mimic/`（macOS 通常为 `~/Documents/Mimic`，Windows
+  为“文档/Mimic”），可用 `MIMIC_MCP_OUTPUT_DIR` 覆盖。工具只接受不含路径
+  分隔符的文件名，拒绝 `..`、目录和指向目录外的符号链接；同名普通文件
+  会被覆盖。`save_scene` 会把当前场景路径更新为该输出文件。
+- 打开任意路径的文件仍只由 UI 文件对话框完成，MCP 不提供 `open` 工具。
 
 ## 3. 数据约定
 
@@ -69,7 +74,9 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | 边索引 | 拓扑工具用焊接顶点对 `[a, b]` 表示边 |
 | 面索引 | `get_mesh.faces` 的下标；每个面是 3/4（或高阶）多边形，使用焊接顶点 |
 | 渲染三角形 | `get_mesh.triangles` 指向渲染顶点，仅用于读取渲染/显示拓扑；三角化对角线不是拓扑边 |
-| 返回 | `content[0].text` 为 JSON 摘要；`structuredContent` 为同一数据的结构化版本 |
+| 返回 | `content[0].text` 是简短的人类可读摘要；`structuredContent` 是完整的结构化结果（渲染截图的文本块另有图片块） |
+| 数组 | `get_mesh` 默认使用 `arrayFormat: "tuples"`：顶点为 `[x,y,z]`、边为 `[a,b]`、三角形为 `[i,j,k]`、UV 为 `[u,v]`；需要旧扁平行缓冲时传 `"flat"` |
+| 大顶点数组 | `get_mesh` 支持 `vertexOffset` / `vertexLimit` 分页；用 `hasMoreVertices` 和 `nextVertexOffset` 继续读取 |
 | 时间 | 无动画；所有修改立即生效并进入撤销栈 |
 
 ## 4. 工具一览
@@ -77,9 +84,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | 工具 | 读/写 | 参数摘要 |
 | --- | --- | --- |
 | `get_scene` | 读 | 无 |
-| `get_mesh` | 读 | `objectId`, `includeEdges?`, `includeUVs?`（都默认 true） |
+| `get_mesh` | 读 | `objectId`, `includeEdges?`, `includeUVs?`, `arrayFormat?`（`tuples` 默认/`flat`）, `vertexOffset?`, `vertexLimit?`（默认 5000） |
 | `create_primitive` | 写 | `kind`, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
+| `create_mesh` | 写 | `vertices[]`（每项 `[x,y,z]`）, `faces[]`（每面 3–64 个焊接顶点索引）, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
 | `delete_objects` | 写 / 破坏性 | `ids[]` |
+| `group_objects` | 写 | `ids?`（省略时用当前选择，至少两个顶层对象）, `name?` |
+| `ungroup_objects` | 写 | `ids?`（省略时取消当前选中的组） |
 | `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?`（相对父级的局部变换） |
 | `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
@@ -100,7 +110,9 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `unbind_skin` | 写 | `objectIds?` |
 | `set_camera` | 写 | `preset?`, `target?`, `yaw?`, `pitch?`, `distance?`, `fov?` |
 | `focus_view` | 选择 | `all?` |
-| `render_viewport` | 读 | `includeHud?`（默认 `false`） |
+| `render_viewport` | 读 | `includeHud?`（默认 `false`）, `includeGrid?`（默认 `true`；传 `false` 省略地面网格） |
+| `save_scene` | 写文件 | `fileName?`（纯文件名；默认 `<场景名>.mimic`） |
+| `export_mesh` | 写文件 | `format` (`obj`/`fbx`/`glb`), `fileName?` |
 | `undo` | 写 | 无 |
 | `redo` | 写 | 无 |
 
@@ -110,13 +122,46 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 `move_vertices_batch` 在一个撤销事务中移动多个焊接顶点，适合对球体、尾巴和衣物做自动化的有机塑形。`moves` 的每一项为 `[index, dx, dy, dz]`：索引是 `get_mesh.vertices` 的焊接顶点下标，`dx/dy/dz` 是世界空间中的米制平移量。重复索引的增量会累加。所有索引和数值都会在应用任何修改前校验，因此输入错误时不会留下部分变形。
 
+### 自定义网格
+
+`create_mesh` 用显式的顶点和面创建网格对象（对象 kind 为 `custom`）：
+
+```json
+{
+  "name": "Tetra",
+  "vertices": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  "faces": [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+  "color": "#AABBCC"
+}
+```
+
+- `vertices`：对象局部空间的 `[x,y,z]` 列表，最多 5000 个；至少 3 个。
+- `faces`：每个面是 3–64 个**焊接顶点**索引的逆时针列表，最多 10000 个面。面绕向决定法线方向；不能重复使用同一顶点，也不能与已有面完全重复。
+- 退化面、越界索引、重复面会整体失败，不会留下部分对象。
+- 创建后对象成为当前选择；可用 `get_mesh` 读取实际焊接/渲染结果。
+
+### 对象分组
+
+- `group_objects` 创建新的空组，并把所选对象变成它的子级；世界变换保持不变。若选中的对象有共同父级，新组放在该父级下，否则放在根节点。组的位置使用选中对象包围盒中心。
+- 如果同时选中了某个祖先及其后代，后代不会重复分组；最终至少需要两个顶层对象。
+- `ungroup_objects` 删除当前选中的组，把组的直接子级提升到组的父级，同样保持世界变换。需要撤销时两个工具各自只产生一个撤销记录。
+
 ### 视口截图
 
-`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`）。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。
+`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`、`includeGrid`）。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。默认保留地面坐标网格，传 `includeGrid: false` 可省略。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。`content[0].text` 是人类可读的尺寸/选项摘要，`content[1]` 是 PNG。
+
+### 保存与导出
+
+`save_scene` 和 `export_mesh` 只写入 MCP 输出目录，默认是用户的 `Documents/Mimic`，可通过环境变量 `MIMIC_MCP_OUTPUT_DIR` 覆盖。参数中的 `fileName` 必须是不含 `/`、`\` 或 `..` 的文件名；扩展名缺失时会自动补上，扩展名不匹配会报错。输出目录之外的路径、绝对路径和符号链接目标会被拒绝；输出目录中同名的普通文件会被覆盖。
+
+- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v4），并把当前文档路径切换到这个新文件，清除 dirty 标记。
+- `export_mesh`：导出当前选择中的可见网格对象；没有选择时导出场景中全部可见网格。`format` 为 `obj`、`fbx` 或 `glb`，导出结果使用世界变换。
+
+两个工具都在 `structuredContent` 中返回 `path`、`fileName` 和格式相关元数据；`content[0].text` 为保存/导出的摘要。场景打开（任意路径读取）仍只由 UI 完成。
 
 ### 拓扑工具约定
 
-- **边**用焊接顶点对 `[a, b]` 指定，例如 `[[0,1], [2,3]]`。从 `get_mesh` 的 `edges` 数组每两个数字取一条边，或自行从 `faces` 推导。
+- **边**用焊接顶点对 `[a, b]` 指定，例如 `[[0,1], [2,3]]`。默认 `get_mesh.edges` 直接是顶点对数组；如果请求了 `arrayFormat: "flat"`，则每两个数字取一条边。
 - **面**用 `get_mesh.faces` 的下标指定；面以四边形为主，也允许三角形/高阶多边形。面点击只选择单面，不再自动扩展共面组。
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
 - `loop_cut` 从给定边两侧的四边面出发遍历完整面环；`offset` 是所有受影响 rung 边共用的切分比例（0–1，默认中点）。非四边面环会返回错误。编辑器 UI 的环切工具是同一算法的连续预览版本。
@@ -169,16 +214,19 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 ### `get_mesh` 返回内容
 
-- `vertices`：对象局部空间中的焊接顶点数组 `[x,y,z,...]`，最多 5000 个顶点（`truncated` 表示是否截断）。
+- `arrayFormat`：`tuples`（默认）或 `flat`。默认返回坐标/索引的分组形式，例如 `vertices: [[x,y,z], ...]`、`edges: [[a,b], ...]`、`triangles: [[i,j,k], ...]`、`uvs: [[u,v], ...]`；`flat` 保留旧的扁平行缓冲，便于兼容旧客户端。
+- `vertices`：对象局部空间中的焊接顶点。默认每次最多返回 5000 个；`vertexOffset`（默认 0）和 `vertexLimit`（1–5000）用于分页。`vertexOffset` 是焊接顶点下标，不是浮点数组下标。
+- `vertexCount`：全部焊接顶点数。`returnedVertexCount` 是本次返回的数量。`hasMoreVertices` 表示后面还有顶点；若有，`nextVertexOffset` 是下一页起点，否则为 `null`。`truncated` 是 `hasMoreVertices` 的兼容别名。
 - `faces`：可编辑多边形面（通常 3/4 个**焊接顶点**索引）；四边形不会被拆成两个面。
-- `triangles`：指向**渲染顶点**的索引，仅用于读取显示/渲染拓扑；不要把它的索引传给拓扑工具，也不要把它当作拓扑边。
-- `edges`：由 `faces` 的边界生成，不包含方形面内部的三角化对角线。
-- `edges`：默认返回，每两个整数一条焊接边；`includeEdges: false` 可省略。
-- `uvs`：**实际渲染使用的 UV**，长度为 `renderVertexCount * 2`，按渲染顶点排列。若材质贴图已经使用它，即可直接据此规划贴图坐标。
+- `triangles`：指向**渲染顶点**的索引，仅用于读取显示/渲染拓扑；不要把它的索引传给拓扑工具，也不要把它当作拓扑边。默认每项为三元组，`arrayFormat: "flat"` 时为一维索引缓冲。
+- `edges`：由 `faces` 的边界生成，不包含方形面内部的三角化对角线；默认返回，`includeEdges: false` 可省略。默认每项为 `[a,b]` 顶点对，`flat` 时为 `[a,b,a,b,...]`。
+- `uvs`：**实际渲染使用的 UV**，按渲染顶点排列。默认每项为 `[u,v]`，`flat` 时为 `[u0,v0,u1,v1,...]`，长度均为 `renderVertexCount * 2`。若材质贴图已经使用它，即可直接据此规划贴图坐标。
 - `uvSource`：`stored`（网格已保存 UV）或 `auto-box`（无显式 UV，使用与渲染器一致的自动盒式投影）。
 - `faceUVs`：已保存的逻辑面角 UV，数组下标对应 `faces`，每个角为 `[u, v]`；没有显式 UV 的基元返回空数组。`includeUVs: false` 可省略以上三个字段。
-- `bounds`、`vertexCount`（焊接顶点数）、`renderVertexCount`（含硬边/UV 接缝的渲染顶点数）、`edgeCount`、`faceCount`、`triangleCount`。
+- `bounds`、`renderVertexCount`（含硬边/UV 接缝的渲染顶点数）、`edgeCount`、`faceCount`、`quadCount`、`triangleCount`。
 - `skin`：绑定状态和关节 id 列表；不返回每顶点权重。
+
+对于大网格，推荐先取一页顶点并用 `faceCount` / `edgeCount` 判断规模，再按需分页；不要把整个顶点数组塞进文本日志。完整结构化数据始终在 `structuredContent` 中。
 
 ### UV 约定
 
@@ -241,18 +289,20 @@ print(scene["result"]["structuredContent"]["objects"][0]["name"])
 ### 5.3 典型 Agent 工作流
 
 1. `get_scene` 找到对象、当前选择、骨骼与相机。全新 Mimic 启动时是空场景。
-2. 如需改网格：`get_mesh`，用焊接顶点索引 + `move_vertices` / `move_vertices_batch`；或对 `edges`/`faces` 调用拓扑工具。
-3. 如需从现有顶点补一个面：`create_face`，传入 3/4 个焊接顶点索引。
-4. 如需搭骨架：`create_bone` 创建根/子关节，`set_bone_transform` 摆姿势，`bind_skin` 绑定选中网格。
-5. 使用 `set_transform` / `set_material` 做对象级修改。
-6. `undo` / `redo` 可用于失败后的自我回滚。
-7. `focus_view` 让相机聚焦结果。
+2. 建模时用 `create_primitive` 加基元，或用 `create_mesh` 从显式顶点/面生成自定义网格；用 `group_objects` / `ungroup_objects` 组织层级。
+3. 如需改网格：`get_mesh`（默认返回结构化元组，支持顶点分页），用焊接顶点索引 + `move_vertices` / `move_vertices_batch`；或对 `edges`/`faces` 调用拓扑工具。
+4. 如需从现有顶点补一个面：`create_face`，传入 3/4 个焊接顶点索引。
+5. 如需搭骨架：`create_bone` 创建根/子关节，`set_bone_transform` 摆姿势，`bind_skin` 绑定选中网格。
+6. 使用 `set_transform` / `set_material` 做对象级修改。
+7. 完成后用 `save_scene` 保存 `.mimic`，用 `export_mesh` 导出 OBJ/FBX/GLB；文件只能落在 MCP 输出目录。
+8. `undo` / `redo` 可用于失败后的自我回滚。
+9. `focus_view` 让相机聚焦结果。
 
 拓扑 Agent 示例：
 
 ```python
 mesh = call_tool(url, "get_mesh", {"objectId": cube_id})
-edge = mesh["edges"][:2]                  # [a, b]
+edge = mesh["edges"][0]                   # [a, b]
 call_tool(url, "split_edges", {"objectId": cube_id, "edges": [edge]})
 call_tool(url, "undo")
 call_tool(url, "loop_cut", {
@@ -295,7 +345,10 @@ python3 scripts/mcp_smoke.py --launch ./build/mimic --port 0
 它会自动以 headless 模式启动 Mimic，覆盖：
 
 - initialize / tools/list / get_scene / get_mesh
-- 创建基元、变换、材质、顶点移动
+- 创建基元、自定义网格、变换、材质、顶点移动、对象分组/取消分组
+- 结构化网格数组、顶点分页与 `arrayFormat: "flat"` 兼容路径
+- 视口 PNG 截图（HUD 开关、`includeGrid` 开关）
+- 场景保存、OBJ/FBX/GLB 导出、路径分隔符拒绝
 - 拆分/合并/删除顶点、环切、边/面挤出、生成面、拓扑撤销
 - 创建/摆姿/删除骨骼，绑定/解绑蒙皮
 - 相机、聚焦、撤销/重做

@@ -1,16 +1,26 @@
 # Mimic 路线图
 
-> 状态更新于：2026-11-18（核心基础 v0.10.0）。本文件用于后续开发排序，不是承诺日期。
+> 状态更新于：2026-12-20（v0.11.0）。本文件用于后续开发排序，不是承诺日期。
 
 ## 已完成
 
-### MCP 工具增强（未发布）
+### v0.11 新增
 
+- [x] 项目许可改为 GPL-3.0-or-later，添加 `THIRD_PARTY_NOTICES.txt`、LGPLv3 文本和关于页「开源软件许可证」
+- [x] 清理属性面板、设置、帮助、欢迎页和状态栏中冗长的说明性小字；界面改用系统字体及平台 fallback
+- [x] MCP `create_mesh`：从显式顶点/面创建自定义网格
+- [x] MCP `get_mesh` 结构化元组输出、`arrayFormat` 兼容开关和焊接顶点分页
+- [x] MCP `render_viewport` 增加 `includeGrid` 开关
+- [x] MCP `save_scene` / `export_mesh`：通过受限输出目录保存 `.mimic` 和导出 OBJ/FBX/GLB
+- [x] MCP 返回简短文本摘要 + 完整 `structuredContent`
+- [x] 对象分组/取消分组（UI 菜单、大纲、快捷键、单次撤销）及 `group_objects` / `ungroup_objects`
+- [x] macOS Apple Silicon 自行编译文档与 `macos-arm64` 构建预设；CMake bundle 标识（`moe.suzuco.mimic`）
+- [x] Windows 打包产物附带 LICENSE / THIRD_PARTY_NOTICES / LICENSES
 - [x] `move_vertices_batch`：一次事务批量移动焊接顶点，失败前先完成全部校验
 - [x] `get_mesh` 返回实际渲染 UV 与已保存面角 UV，并补充 `includeUVs` 开关和 UV 约定文档
 - [x] `render_viewport`：返回主视口 PNG image 内容块；默认隐藏 HUD/Toast，保留选项
 - [x] Windows 构建预设、构建文档与 `windows-latest` CI 工作流
-- [ ] 文件打开/保存或导出类 MCP 工具（需要沙箱目录与安全设计）
+- [ ] 文件打开类 MCP 工具（需单独沙箱/权限设计；保存和导出已实现）
 
 ### v0.10 新增
 
@@ -182,7 +192,8 @@
 - [ ] 面法线/共面组、环切偏移等拓扑辅助数据
 - [ ] MCP resources（当前场景快照、网格数据）
 - [x] 截图/渲染 tool，返回图片 base64 或文件路径（`render_viewport`）
-- [ ] 文件打开/保存 tool（需显式安全开关）
+- [x] 保存/导出 tool（`save_scene` / `export_mesh`，输出目录沙箱）
+- [ ] 文件打开 tool（需显式安全开关）
 - [ ] 异步长任务与会话（如需）
 - [ ] 可选本地 bearer token 与连接管理
 
@@ -190,6 +201,8 @@
 
 - [ ] 英文翻译填充、运行时语言切换
 - [ ] 安装包/AppImage/桌面文件与图标
+- [x] macOS Apple Silicon 构建与自行安装文档（`docs/MACOS.md`）
+- [ ] macOS CI 构建、Developer ID 签名与公证
 - [ ] 跨平台测试（Windows/macOS/Linux；Windows CI 已接入，等待实际 runner 验证）
 - [ ] 用户手册与示例项目库
 

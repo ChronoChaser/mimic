@@ -13,7 +13,10 @@
 //   * Euler rotations use XYZ degrees (Mimic convention: R = Rz*Ry*Rx).
 //   * vertex indices refer to the welded vertex list returned by get_mesh.
 
-var MAX_RETURNED_VERTICES = 5000
+var MAX_VERTEX_PAGE = 5000
+var MAX_CUSTOM_VERTICES = 5000
+var MAX_CUSTOM_FACES = 10000
+var MAX_CUSTOM_FACE_CORNERS = 64
 
 function definitions() {
     return [
@@ -33,7 +36,19 @@ function definitions() {
                 properties: {
                     objectId: { type: "string", description: "Object id from get_scene." },
                     includeEdges: { type: "boolean", description: "Include welded edge pairs." },
-                    includeUVs: { type: "boolean", description: "Include effective render UVs and stored face-corner UVs. Defaults to true." }
+                    includeUVs: { type: "boolean", description: "Include effective render UVs and stored face-corner UVs. Defaults to true." },
+                    arrayFormat: {
+                        type: "string", enum: ["tuples", "flat"],
+                        description: "Layout for coordinate/index arrays. \"tuples\" (default) returns [[x,y,z], ...], [[a,b], ...], etc.; \"flat\" returns the compact legacy buffers."
+                    },
+                    vertexOffset: {
+                        type: "integer", minimum: 0,
+                        description: "First welded vertex to return. Defaults to 0."
+                    },
+                    vertexLimit: {
+                        type: "integer", minimum: 1, maximum: 5000,
+                        description: "Maximum welded vertices to return per call. Defaults to 5000."
+                    }
                 },
                 required: ["objectId"],
                 additionalProperties: false
@@ -62,6 +77,42 @@ function definitions() {
             }
         },
         {
+            name: "create_mesh",
+            title: "Create a custom mesh",
+            description: "Create a mesh object from explicit object-local vertices and polygon faces. Each vertex is [x, y, z]; each face is a counter-clockwise list of welded-vertex indices (3 or more corners; triangles and quads are preferred). The new object becomes selected. Face winding determines the rendered side/normal. Coordinates use metres and rotations use XYZ Euler degrees.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    name: { type: "string" },
+                    vertices: {
+                        type: "array", minItems: 3, maxItems: 5000,
+                        items: {
+                            type: "array", items: { type: "number" },
+                            minItems: 3, maxItems: 3,
+                            description: "Object-local [x, y, z] position."
+                        }
+                    },
+                    faces: {
+                        type: "array", minItems: 1, maxItems: 10000,
+                        items: {
+                            type: "array", items: { type: "integer", minimum: 0 },
+                            minItems: 3, maxItems: 64,
+                            description: "Counter-clockwise welded-vertex indices."
+                        }
+                    },
+                    position: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    rotation: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3,
+                                description: "XYZ Euler degrees." },
+                    scale: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+                    color: { type: "string", description: "Optional base colour, e.g. #C48D68." },
+                    roughness: { type: "number", minimum: 0, maximum: 1 },
+                    metalness: { type: "number", minimum: 0, maximum: 1 }
+                },
+                required: ["vertices", "faces"],
+                additionalProperties: false
+            }
+        },
+        {
             name: "delete_objects",
             title: "Delete objects",
             description: "Delete one or more mesh objects by id. Destructive. Bone bindings on other objects are unaffected; skins attached only to deleted objects disappear with them.",
@@ -74,6 +125,31 @@ function definitions() {
                 additionalProperties: false
             },
             annotations: { destructiveHint: true }
+        },
+        {
+            name: "group_objects",
+            title: "Group objects",
+            description: "Group two or more objects under a new empty group while preserving their world transforms. Uses ids when supplied, otherwise the current object selection. Descendants of a selected ancestor are not grouped twice. The new group becomes selected.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    ids: { type: "array", items: { type: "string" }, minItems: 2 },
+                    name: { type: "string" }
+                },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "ungroup_objects",
+            title: "Ungroup objects",
+            description: "Remove the selected groups and move their direct children to the group's parent while preserving world transforms. Uses ids when supplied, otherwise the current object selection. Released children become selected.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    ids: { type: "array", items: { type: "string" }, minItems: 1 }
+                },
+                additionalProperties: false
+            }
         },
         {
             name: "set_transform",
@@ -387,15 +463,42 @@ function definitions() {
         {
             name: "render_viewport",
             title: "Render the main viewport",
-            description: "Capture the main 3D viewport and return a PNG image content block plus image metadata. The capture reflects the current scene, camera, shading and selection; it does not change the document or undo history. By default HUD overlays are hidden for a clean image; pass includeHud=true to include the editor HUD.",
+            description: "Capture the main 3D viewport and return a PNG image content block plus image metadata. The capture reflects the current scene, camera, shading and selection; it does not change the document or undo history. By default HUD overlays are hidden for a clean image; pass includeHud=true to include the editor HUD. Pass includeGrid=false to omit the ground grid.",
             inputSchema: {
                 type: "object",
                 properties: {
-                    includeHud: { type: "boolean", description: "Include the viewport HUD overlays. Defaults to false for a clean image." }
+                    includeHud: { type: "boolean", description: "Include the viewport HUD overlays. Defaults to false for a clean image." },
+                    includeGrid: { type: "boolean", description: "Include the ground grid. Defaults to true; pass false to omit it." }
                 },
                 additionalProperties: false
             },
             annotations: { readOnlyHint: true, idempotentHint: true }
+        },
+        {
+            name: "save_scene",
+            title: "Save the current scene",
+            description: "Save the current scene as a .mimic file in the MCP output directory. fileName must be a plain file name without path separators; .mimic is appended when missing. Existing files with that name are replaced. The current scene path and dirty state are updated. The output directory defaults to Documents/Mimic and can be overridden with MIMIC_MCP_OUTPUT_DIR.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    fileName: { type: "string", description: "Plain file name; defaults to <scene name>.mimic." }
+                },
+                additionalProperties: false
+            }
+        },
+        {
+            name: "export_mesh",
+            title: "Export meshes to a file",
+            description: "Export the current object selection (or all objects when nothing is selected) to OBJ, ASCII FBX, or GLB in the MCP output directory. fileName must be a plain file name; the format extension is appended when missing. Existing files with that name are replaced. Only visible mesh objects are exported.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    format: { type: "string", enum: ["obj", "fbx", "glb"] },
+                    fileName: { type: "string", description: "Plain file name; defaults to <scene name>.<format>." }
+                },
+                required: ["format"],
+                additionalProperties: false
+            }
         },
         {
             name: "undo",
@@ -424,7 +527,10 @@ function call(editor, name, args, context) {
         case "get_scene": return getScene(editor)
         case "get_mesh": return getMesh(editor, args)
         case "create_primitive": return createPrimitive(editor, args)
+        case "create_mesh": return createMesh(editor, args)
         case "delete_objects": return deleteObjects(editor, args)
+        case "group_objects": return groupObjects(editor, args)
+        case "ungroup_objects": return ungroupObjects(editor, args)
         case "set_transform": return setTransform(editor, args)
         case "set_material": return setMaterial(editor, args)
         case "select_objects": return selectObjects(editor, args)
@@ -446,6 +552,8 @@ function call(editor, name, args, context) {
         case "set_camera": return setCamera(editor, args)
         case "focus_view": return focusView(editor, args)
         case "render_viewport": return renderViewport(editor, args, context)
+        case "save_scene": return saveScene(editor, args, context)
+        case "export_mesh": return exportMesh(editor, args, context)
         case "undo": return undoEdit(editor)
         case "redo": return redoEdit(editor)
         default:
@@ -458,7 +566,10 @@ function call(editor, name, args, context) {
 
 function success(data, text) {
     return {
-        content: [{ type: "text", text: text || JSON.stringify(data, null, 2) }],
+        content: [{
+            type: "text",
+            text: text || "Completed. Structured result is available in structuredContent."
+        }],
         structuredContent: data,
         isError: false
     }
@@ -477,13 +588,17 @@ function renderViewport(editor, args, context) {
         throw new Error("Viewport capture is unavailable in this Mimic build.")
     var viewport = context.viewport
     var includeHud = args.includeHud === true
+    var includeGrid = args.includeGrid !== false
     var previousHud = viewport.showHud
+    var previousGrid = editor.showGrid
     var previousOverlays = context.window.captureHidingOverlays
     var captured = null
     if (!includeHud) {
         viewport.showHud = false
         context.window.captureHidingOverlays = true
     }
+    if (!includeGrid)
+        editor.showGrid = false
     try {
         captured = context.capture.grabPng(context.window, viewport)
     } finally {
@@ -491,6 +606,8 @@ function renderViewport(editor, args, context) {
             viewport.showHud = previousHud
             context.window.captureHidingOverlays = previousOverlays
         }
+        if (!includeGrid)
+            editor.showGrid = previousGrid
     }
     if (!captured || !captured.base64)
         throw new Error(captured && captured.error ? captured.error
@@ -500,16 +617,126 @@ function renderViewport(editor, args, context) {
         height: captured.height,
         format: "png",
         mimeType: "image/png",
-        includeHud: includeHud
+        includeHud: includeHud,
+        includeGrid: includeGrid
     }
     return {
         content: [
-            { type: "text", text: JSON.stringify(meta) },
+            { type: "text", text: "Viewport captured: " + captured.width + "×"
+                                   + captured.height + " PNG; HUD "
+                                   + (includeHud ? "shown" : "hidden")
+                                   + ", grid " + (includeGrid ? "shown" : "hidden") + "." },
             { type: "image", data: captured.base64, mimeType: "image/png" }
         ],
         structuredContent: meta,
         isError: false
     }
+}
+
+function _defaultFileBase(editor) {
+    var base = String(editor.sceneName || "Mimic")
+    base = base.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").trim()
+    base = base.replace(/[ .]+$/g, "")
+    if (!base)
+        base = "Mimic"
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base))
+        base = "_" + base
+    return base.substring(0, 120)
+}
+
+function _fileNameFor(editor, fileName, extension) {
+    var supplied = fileName === undefined || fileName === null
+                   ? "" : String(fileName).trim()
+    if (supplied === "")
+        return _defaultFileBase(editor) + "." + extension
+    if (/[<>:"/\\|?*\x00-\x1F]/.test(supplied))
+        throw new Error("fileName contains characters that are not portable")
+    if (/[. ]$/.test(supplied))
+        throw new Error("fileName must not end with a dot or space")
+    if (supplied.indexOf(".") === 0)
+        throw new Error("fileName must not start with a dot")
+    var suffix = "." + extension.toLowerCase()
+    var lower = supplied.toLowerCase()
+    if (lower.length >= suffix.length
+            && lower.lastIndexOf(suffix) === lower.length - suffix.length)
+        return supplied
+    if (supplied.indexOf(".") >= 0)
+        throw new Error("fileName must end with " + suffix + " for this format")
+    return supplied + "." + extension
+}
+
+function _fileContext(context) {
+    if (!context || !context.fileIo)
+        throw new Error("File output is unavailable in this Mimic build.")
+    return context.fileIo
+}
+
+function saveScene(editor, args, context) {
+    var fileIo = _fileContext(context)
+    var fileName = _fileNameFor(editor, args.fileName, "mimic")
+    var path = fileIo.resolveMcpOutputPath(fileName)
+    if (!path)
+        throw new Error(fileIo.lastError || "Could not resolve the MCP output path.")
+    if (context.window && typeof context.window.saveToPath === "function") {
+        if (!context.window.saveToPath(path))
+            throw new Error(fileIo.lastError || "Could not save the scene.")
+    } else {
+        var text = editor.serializeScene(editor.sceneNameForPath(path))
+        if (!fileIo.writeText(fileIo.fromLocalPath(path), text))
+            throw new Error(fileIo.lastError || "Could not save the scene.")
+        editor.markSaved(path)
+        fileIo.addRecentFile(path)
+    }
+    return success({
+        path: path,
+        fileName: fileIo.fileName(fileIo.fromLocalPath(path)),
+        format: "mimic",
+        scene: editor.sceneName,
+        dirty: editor.dirty
+    }, "Saved scene to " + path + ".")
+}
+
+function exportMesh(editor, args, context) {
+    var fileIo = _fileContext(context)
+    var format = String(args.format || "").toLowerCase()
+    if (format !== "obj" && format !== "fbx" && format !== "glb")
+        throw new Error("format must be obj, fbx, or glb")
+    var fileName = _fileNameFor(editor, args.fileName, format)
+    var path = fileIo.resolveMcpOutputPath(fileName)
+    if (!path)
+        throw new Error(fileIo.lastError || "Could not resolve the MCP output path.")
+    var source = editor.selectedObjectIds.length > 0
+                 ? editor.selectedObjectIds.slice()
+                 : editor.objects.map(function(object) { return object.id })
+    var meshCount = 0
+    for (var i = 0; i < source.length; ++i) {
+        var object = editor.objectById[source[i]]
+        if (object && object.mesh && object.visible !== false)
+            ++meshCount
+    }
+    if (meshCount === 0)
+        throw new Error("No visible mesh objects to export.")
+    if (format === "glb") {
+        var parts = editor.exportBinaryParts()
+        if (!parts || parts.length === 0)
+            throw new Error("No visible mesh objects to export.")
+        if (!fileIo.writeBinaryGlb(fileIo.fromLocalPath(path), parts))
+            throw new Error(fileIo.lastError || "Could not write GLB.")
+    } else {
+        var text = editor.exportMeshText(format)
+        if (!text)
+            throw new Error("No visible mesh objects to export.")
+        if (!fileIo.writeText(fileIo.fromLocalPath(path), text))
+            throw new Error(fileIo.lastError || "Could not write mesh text.")
+    }
+    return success({
+        path: path,
+        fileName: fileIo.fileName(fileIo.fromLocalPath(path)),
+        format: format,
+        objectCount: meshCount,
+        source: editor.selectedObjectIds.length > 0 ? "selection" : "scene"
+    }, "Exported " + meshCount + " mesh object(s) as " + format.toUpperCase()
+       + " to " + path + ".")
 }
 
 function requireObject(editor, id) {
@@ -588,17 +815,81 @@ function getScene(editor) {
             toolCount: definitions().length
         }
     }
-    return success(data)
+    var selected = summary.selection.objects
+    var summaryText = 'Scene "' + summary.scene + '"'
+                      + (summary.dirty ? " (unsaved)" : "")
+                      + ": " + summary.objects.length + " object(s), "
+                      + summary.materials.length + " material(s), "
+                      + summary.bones.length + " joint(s). "
+                      + (selected.length > 0
+                         ? "Selected: " + selected.join(", ") + "."
+                         : "Nothing selected.")
+                      + " Full data is in structuredContent."
+    return success(data, summaryText)
+}
+
+function _arrayFormat(args) {
+    var format = args.arrayFormat === undefined ? "tuples" : String(args.arrayFormat)
+    if (format !== "tuples" && format !== "flat")
+        throw new Error("arrayFormat must be \"tuples\" or \"flat\"")
+    return format
+}
+
+function _requireInteger(value, label, minimum, maximum) {
+    var number = Number(value)
+    if (!isFinite(number) || Math.round(number) !== number)
+        throw new Error(label + " must be an integer")
+    if (minimum !== undefined && number < minimum)
+        throw new Error(label + " is below the minimum " + minimum)
+    if (maximum !== undefined && number > maximum)
+        throw new Error(label + " is above the maximum " + maximum)
+    return number
+}
+
+function _tuples(values, width) {
+    var result = []
+    for (var i = 0; i + width <= values.length; i += width) {
+        var row = []
+        for (var c = 0; c < width; ++c)
+            row.push(values[i + c])
+        result.push(row)
+    }
+    return result
 }
 
 function getMesh(editor, args) {
     var object = requireObject(editor, args.objectId)
     var mesh = object.mesh
+    var arrayFormat = _arrayFormat(args)
     var total = mesh.uniqueToVertices.length
-    var limit = Math.min(total, MAX_RETURNED_VERTICES)
+    var offset = args.vertexOffset === undefined ? 0
+                 : _requireInteger(args.vertexOffset, "vertexOffset", 0)
+    var limit = args.vertexLimit === undefined ? MAX_VERTEX_PAGE
+                : _requireInteger(args.vertexLimit, "vertexLimit", 1,
+                                  MAX_VERTEX_PAGE)
+    if (offset > total)
+        throw new Error("vertexOffset is beyond the mesh vertex count (" + total + ")")
+    var returned = Math.min(limit, total - offset)
+    var hasMoreVertices = offset + returned < total
     var vertices = []
-    for (var i = 0; i < limit * 3; ++i)
-        vertices.push(mesh.uniquePositions[i])
+    if (arrayFormat === "flat") {
+        for (var vi = offset; vi < offset + returned; ++vi) {
+            vertices.push(mesh.uniquePositions[vi * 3])
+            vertices.push(mesh.uniquePositions[vi * 3 + 1])
+            vertices.push(mesh.uniquePositions[vi * 3 + 2])
+        }
+    } else {
+        for (var vj = offset; vj < offset + returned; ++vj) {
+            vertices.push([
+                mesh.uniquePositions[vj * 3],
+                mesh.uniquePositions[vj * 3 + 1],
+                mesh.uniquePositions[vj * 3 + 2]
+            ])
+        }
+    }
+    var triangles = arrayFormat === "flat"
+                    ? Array.prototype.slice.call(mesh.indices)
+                    : _tuples(mesh.indices, 3)
     var data = {
         objectId: object.id,
         name: object.name,
@@ -608,19 +899,22 @@ function getMesh(editor, args) {
             scale: object.scale.slice()
         },
         coordinateSpace: "object-local",
+        arrayFormat: arrayFormat,
         vertexCount: total,
+        vertexOffset: offset,
+        returnedVertexCount: returned,
+        hasMoreVertices: hasMoreVertices,
+        nextVertexOffset: hasMoreVertices ? offset + returned : null,
+        truncated: hasMoreVertices,
         renderVertexCount: mesh.vertexCount,
-        returnedVertexCount: limit,
-        truncated: limit < total,
         vertices: vertices,
-        // Logical faces/triangles are the editable topology. `triangles`
-        // remains the render triangle list for compatibility.
         faces: mesh.faces.map(function(face) { return face.slice() }),
         faceCount: mesh.faces.length,
         quadCount: mesh.faces.filter(function(face) {
             return face.length === 4
         }).length,
-        triangles: Array.prototype.slice.call(mesh.indices),
+        triangleCount: mesh.triangleCount,
+        triangles: triangles,
         bounds: {
             min: mesh.bounds.min.slice(),
             max: mesh.bounds.max.slice()
@@ -630,15 +924,15 @@ function getMesh(editor, args) {
               : { bound: false, bones: [] }
     }
     if (args.includeEdges !== false) {
-        var edges = []
-        for (var e = 0; e < mesh.edges.length; ++e)
-            edges.push(mesh.edges[e])
-        data.edges = edges
-        data.edgeCount = edges.length / 2
+        data.edgeCount = mesh.edges.length / 2
+        data.edges = arrayFormat === "flat"
+                     ? Array.prototype.slice.call(mesh.edges)
+                     : _tuples(mesh.edges, 2)
     }
     if (args.includeUVs !== false) {
         var stored = !!(mesh.uvs && mesh.uvs.length === mesh.vertexCount * 2)
-        data.uvs = Mesh.effectiveRenderUVs(mesh)
+        var renderUVs = Mesh.effectiveRenderUVs(mesh)
+        data.uvs = arrayFormat === "flat" ? renderUVs : _tuples(renderUVs, 2)
         data.uvSource = stored ? "stored" : "auto-box"
         data.faceUVs = mesh.faceUVs && mesh.faceUVs.length === mesh.faces.length
                        ? mesh.faceUVs.map(function(face) {
@@ -646,7 +940,14 @@ function getMesh(editor, args) {
                          })
                        : []
     }
-    return success(data)
+    var text = 'Mesh "' + object.name + '" (' + object.id + '): '
+               + total + " welded vertex/vertices, " + mesh.faces.length
+               + " face(s), " + mesh.triangleCount + " triangle(s). "
+               + "Vertices " + (returned > 0 ? offset + "-" + (offset + returned - 1) : "none")
+               + " returned in " + arrayFormat + " format"
+               + (hasMoreVertices ? "; more vertices are available." : ".")
+               + " Full data is in structuredContent."
+    return success(data, text)
 }
 
 // ---------------------------------------------------------------------------
@@ -844,9 +1145,7 @@ function extrudeEdgesTool(editor, args) {
 // ---------------------------------------------------------------------------
 // Objects
 
-function createPrimitive(editor, args) {
-    if (!Mesh.primitiveDef(args.kind))
-        throw new Error("Unknown primitive kind: " + args.kind)
+function _materialFromArgs(args) {
     var material = Materials.defaultMaterial()
     if (args.color !== undefined) {
         validateColor(args.color)
@@ -856,18 +1155,124 @@ function createPrimitive(editor, args) {
         material.roughness = requireNumber(args.roughness, "roughness", 0, 1)
     if (args.metalness !== undefined)
         material.metalness = requireNumber(args.metalness, "metalness", 0, 1)
+    return material
+}
+
+function createPrimitive(editor, args) {
+    if (!Mesh.primitiveDef(args.kind))
+        throw new Error("Unknown primitive kind: " + args.kind)
     var options = {
         name: args.name,
         position: requireVec3(args.position, "position"),
         rotation: requireVec3(args.rotation, "rotation"),
         scale: requireVec3(args.scale, "scale"),
-        material: material
+        material: _materialFromArgs(args)
     }
     var object = editor.addPrimitive(args.kind, options)
     if (!object)
         throw new Error("Failed to create primitive")
     return success(editor.objectSummary(object.id, false),
                    "Created " + object.name + " (" + object.id + ").")
+}
+
+function createMesh(editor, args) {
+    if (!args.vertices || args.vertices.length < 3)
+        throw new Error("vertices must contain at least three [x, y, z] points")
+    if (args.vertices.length > MAX_CUSTOM_VERTICES)
+        throw new Error("vertices exceeds the limit of " + MAX_CUSTOM_VERTICES)
+    if (!args.faces || args.faces.length === 0)
+        throw new Error("faces must contain at least one face")
+    if (args.faces.length > MAX_CUSTOM_FACES)
+        throw new Error("faces exceeds the limit of " + MAX_CUSTOM_FACES)
+
+    var vertices = []
+    for (var i = 0; i < args.vertices.length; ++i) {
+        var vertex = requireVec3(args.vertices[i], "vertices[" + i + "]")
+        vertices.push(vertex)
+    }
+    var faces = []
+    for (var f = 0; f < args.faces.length; ++f) {
+        var face = args.faces[f]
+        if (!face || face.length < 3 || face.length > MAX_CUSTOM_FACE_CORNERS)
+            throw new Error("faces[" + f + "] must contain 3–"
+                            + MAX_CUSTOM_FACE_CORNERS + " vertex indices")
+        var clean = _integerList(face, "faces[" + f + "]", 3)
+        for (var c = 0; c < clean.length; ++c) {
+            if (clean[c] < 0 || clean[c] >= vertices.length)
+                throw new Error("faces[" + f + "] contains an invalid vertex index: "
+                                + clean[c])
+        }
+        faces.push(clean)
+    }
+
+    var object = editor.addCustomMesh(vertices, faces, {
+        name: args.name,
+        position: requireVec3(args.position, "position"),
+        rotation: requireVec3(args.rotation, "rotation"),
+        scale: requireVec3(args.scale, "scale"),
+        material: _materialFromArgs(args)
+    })
+    if (!object)
+        throw new Error(editor.lastError !== "" ? editor.lastError
+                                               : "Failed to create custom mesh")
+    return success(editor.objectSummary(object.id, false),
+                   "Created custom mesh " + object.name + " (" + object.id + ").")
+}
+
+function groupObjects(editor, args) {
+    var ids = args.ids
+    if (ids !== undefined) {
+        if (!ids || ids.length < 2)
+            throw new Error("ids must contain at least two object ids")
+        var checked = []
+        for (var i = 0; i < ids.length; ++i) {
+            if (!editor.objectById[ids[i]])
+                throw new Error("No object with id: " + ids[i])
+            checked.push(ids[i])
+        }
+        ids = checked
+    } else {
+        ids = editor.selectedObjectIds.slice()
+    }
+    var group = editor.groupSelectedObjects(ids, args.name)
+    if (!group)
+        throw new Error(editor.lastError !== "" ? editor.lastError
+                                               : "Could not group objects")
+    var children = editor.objectChildren(group.id).map(function(object) {
+        return object.id
+    })
+    var summary = editor.objectSummary(group.id, false)
+    return success({
+        group: summary,
+        parentId: group.parentId || "",
+        children: children
+    }, "Grouped " + children.length + " object(s) under " + group.name
+       + " (" + group.id + ").")
+}
+
+function ungroupObjects(editor, args) {
+    var ids = args.ids
+    if (ids !== undefined) {
+        if (!ids || ids.length === 0)
+            throw new Error("ids must contain at least one group id")
+        var checked = []
+        for (var i = 0; i < ids.length; ++i) {
+            if (!editor.objectById[ids[i]])
+                throw new Error("No object with id: " + ids[i])
+            checked.push(ids[i])
+        }
+        ids = checked
+    }
+    var result = editor.ungroupSelectedObjects(ids)
+    if (!result || !result.groups || result.groups.length === 0)
+        throw new Error(editor.lastError !== "" ? editor.lastError
+                                               : "No selected group to ungroup")
+    return success({
+        ungrouped: result.groups.slice(),
+        released: result.released.slice(),
+        selection: editor.selectedObjectIds.slice()
+    }, "Ungrouped " + result.groups.length + " group(s); released "
+       + result.released.length + " object(s).")
 }
 
 function deleteObjects(editor, args) {
@@ -905,7 +1310,8 @@ function setTransform(editor, args) {
     var changed = editor.setObjectTransform(object.id, patch)
     if (!changed)
         throw new Error("Object transform could not be changed (locked or skinned).")
-    return success(editor.objectSummary(object.id, false))
+    return success(editor.objectSummary(object.id, false),
+                   "Updated transform of " + object.name + " (" + object.id + ").")
 }
 
 function setMaterial(editor, args) {
@@ -937,7 +1343,8 @@ function setMaterial(editor, args) {
     if (Object.keys(patch).length === 0)
         throw new Error("Provide at least one material property")
     editor.setObjectMaterial(object.id, patch)
-    return success(editor.objectSummary(object.id, false))
+    return success(editor.objectSummary(object.id, false),
+                   "Updated material for " + object.name + " (" + object.id + ").")
 }
 
 function validateColor(value) {
@@ -948,7 +1355,7 @@ function validateColor(value) {
 function selectObjects(editor, args) {
     if (!args.ids || args.ids.length === 0) {
         editor.selectObjects([])
-        return success({ selected: [] })
+        return success({ selected: [] }, "Selection cleared.")
     }
     var existing = []
     for (var i = 0; i < args.ids.length; ++i) {
@@ -962,11 +1369,12 @@ function selectObjects(editor, args) {
             throw new Error("mode must be object, vertex, edge, face or bone")
         editor.setSelectionMode(args.mode)
     }
+    var selection = editor.selectedObjectIds.slice()
     return success({
-        selected: editor.selectedObjectIds.slice(),
+        selected: selection,
         activeObjectId: editor.activeObjectId,
         mode: editor.selectionMode
-    })
+    }, "Selected " + selection.length + " object(s) in " + editor.selectionMode + " mode.")
 }
 
 function moveVertices(editor, args) {
@@ -997,7 +1405,7 @@ function moveVertices(editor, args) {
             uniqueVertices: object.mesh.uniqueToVertices.length,
             triangles: object.mesh.triangleCount
         }
-    })
+    }, "Moved " + indices.length + " vertex/vertices on " + object.name + ".")
 }
 
 function moveVerticesBatch(editor, args) {
@@ -1041,7 +1449,8 @@ function moveVerticesBatch(editor, args) {
             uniqueVertices: object.mesh.uniqueToVertices.length,
             triangles: object.mesh.triangleCount
         }
-    })
+    }, "Moved " + moves.length + " vertices (" + uniqueCount
+       + " unique) on " + object.name + " in one undo step.")
 }
 
 // ---------------------------------------------------------------------------
@@ -1121,7 +1530,7 @@ function setBoneTransform(editor, args) {
         head: bone.head.slice(),
         rotation: editor.boneEuler(bone.id),
         children: editor._allDescendants(bone.id).map(function(b) { return b.id })
-    })
+    }, "Posed joint " + bone.name + " (" + bone.id + ").")
 }
 
 function deleteBone(editor, args) {
@@ -1158,7 +1567,9 @@ function bindSkin(editor, args) {
         if (summary)
             summaries.push(summary)
     }
-    return success({ objects: summaries, boneCount: editor.boneCount })
+    return success({ objects: summaries, boneCount: editor.boneCount },
+                   "Bound " + summaries.length + " object(s) to "
+                   + editor.boneCount + " joint(s).")
 }
 
 function unbindSkin(editor, args) {
@@ -1178,7 +1589,7 @@ function unbindSkin(editor, args) {
     return success({
         selected: editor.selectedObjectIds.slice(),
         note: "Skin removed from the selected objects."
-    })
+    }, "Removed skin binding from the selected object(s).")
 }
 
 // ---------------------------------------------------------------------------
@@ -1202,7 +1613,7 @@ function setCamera(editor, args) {
         pitch: editor.cameraPitch,
         distance: editor.cameraDistance,
         fov: editor.cameraFov
-    })
+    }, "Camera updated.")
 }
 
 function focusView(editor, args) {
@@ -1213,7 +1624,7 @@ function focusView(editor, args) {
     return success({
         target: [editor.cameraTarget.x, editor.cameraTarget.y, editor.cameraTarget.z],
         distance: editor.cameraDistance
-    })
+    }, args.all === true ? "Framed all objects." : "Framed the selection.")
 }
 
 function undoEdit(editor) {

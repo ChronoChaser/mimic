@@ -142,6 +142,8 @@ jobs:
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "build-msvc\mimic.exe" $stage
+          Copy-Item -Path "LICENSE", "THIRD_PARTY_NOTICES.txt" -Destination $stage
+          Copy-Item -Path "LICENSES" -Destination $stage -Recurse
           # windeployqt collects Qt libraries, QML imports, plugins and the
           # MSVC runtime into the directory containing the executable.
           & "$env:QT_ROOT_DIR\bin\windeployqt.exe" `

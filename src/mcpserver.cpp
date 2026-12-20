@@ -210,12 +210,13 @@ QJsonObject McpServer::handleRpc(const QJsonObject &request, int &httpStatus)
              }},
             {QStringLiteral("instructions"),
              QStringLiteral("Mimic is a lightweight 3D modelling app. Use get_scene to "
-                            "inspect objects and selection, create_primitive to add meshes, "
-                            "set_transform/set_material to edit them, use render_viewport "
-                            "to see the rendered viewport, and the skeleton tools to create "
-                            "joints, bind skin, and pose. For organic sculpting, "
-                            "move_vertices_batch applies many vertex deltas in one undo "
-                            "step. All coordinates are right-handed Y-up metres. Rotations "
+                            "inspect objects and selection; create_primitive or create_mesh "
+                            "to add meshes; group_objects/ungroup_objects to organize them; "
+                            "render_viewport to see the viewport (includeGrid=false omits the "
+                            "grid); and save_scene/export_mesh to write into the MCP output "
+                            "directory (Documents/Mimic by default). get_mesh returns arrays "
+                            "as coordinate triples/pairs by default and supports vertex "
+                            "paging. All coordinates are right-handed Y-up metres. Rotations "
                             "are XYZ Euler degrees.")},
         });
     }

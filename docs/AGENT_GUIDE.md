@@ -21,8 +21,12 @@
 - **空白启动**。启动不得自动加载示例；示例只能从欢迎页/文件菜单/MCP/测试显式加载。
 - **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
 - **平台主题**。非 Windows 平台启动时使用 Qt 的 `generic` 平台主题，避免桌面主题插件在受限环境中读写 `~/.config`；Windows 使用原生 `windows` 平台主题。不要在 Windows 上强制 `generic`，`qwindows` 平台插件会在启动时访问冲突。
+- **字体只用系统回退**。文本和 Canvas 字体都从 `Qt.application.font.family` 取值，不打包字体，也不要硬编码 macOS/Windows 的字体名。缺少字形时依赖平台 fallback。
+- **UI 文案保持简短**。不要恢复大段说明性小字；必要的行为信息放进即时状态、tooltip、帮助页或文档，不要堆在属性面板里。
+- **许可证兼容**。Mimic 以 GPL-3.0-or-later 发布，Qt Quick 3D、Qt HTTP Server、Qt Quick Timeline 使用 GPLv3 开源模块。新增依赖或生成二进制时不得引入与 GPLv3 冲突的条款，并同步更新 `THIRD_PARTY_NOTICES.txt`。
 - **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步使用手册/帮助。后续新功能默认沿用这一原则。
-- **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。
+- **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。分组/取消分组必须单次撤销，并用 `_reparentObjectPreservingWorld()` 保持世界变换。
+- **MCP 文件写入有沙箱**。`save_scene` / `export_mesh` 只经 `FileIo.resolveMcpOutputPath()` 解析，只能写 `MIMIC_MCP_OUTPUT_DIR`（默认 `Documents/Mimic`）中的纯文件名；不要把任意路径、绝对路径或读取任意文件的接口加进 MCP。
 - **材质是场景级共享库**。对象只保存 `materialId`，`object.material` 是运行时缓存引用；快照/加载/撤销后必须重新绑定。修改材质必须走 `Editor.setMaterial()`，不能只改一个对象的副本。
 - **导入 UV 归网格所有**。`mesh.faceUVs` 与 `faces` 对齐，`mesh.uvs` 与渲染顶点对齐；拓扑编辑会丢弃 UV。渲染优先导入 UV，缺失时才使用盒式 UV。
 - **UV 编辑重建渲染接缝**。UV 只能通过 `Mesh.setFaceUVs()` / `Editor.setObjectFaceUVs()` 修改；重建会改变渲染顶点数，因此必须拒绝已蒙皮/锁定对象。拖动只产生一个撤销事务。
@@ -43,14 +47,15 @@
 | `qml/viewport/TransformGizmo.qml` | 屏幕空间 Gizmo | 命中检测不能依赖 3D pick；开始/结束必须闭合撤销事务 |
 | `qml/viewport/Viewport.qml` | 双 View3D、相机、输入、HUD | 保持两个相机参数一致；主视口用于 pick，叠加视口用于投影 |
 | `qml/panels/inspector/*` | 对象/建模/材质/骨骼/渲染五类属性页 | Inspector 宽度可调（默认 306）；内容宽度跟随 Loader；通过 Editor API 修改；ObjectPage 的父级下拉设置层级 |
-| `qml/panels/OutlinerPanel.qml` | 树状对象大纲 / 骨架列表 / 空组添加 | 行 `depth/expanded` 来自 Editor；不要按 `objects[]` 平铺 |
+| `qml/panels/OutlinerPanel.qml` | 树状对象大纲 / 骨架列表 / 分组菜单 | 行 `depth/expanded` 来自 Editor；不要按 `objects[]` 平铺；分组和空组都通过 Editor API |
+| `qml/ui/HelpDialog.qml` | 快捷键、关于页和开源许可证页 | 许可证文本从 `qrc:/THIRD_PARTY_NOTICES.txt` 读取；关于页不要堆技术说明 |
 | `qml/viewport/UVEditorPane.qml` | 停靠式实时 UV 编辑器（UV 点、贴图/棋盘格、重置/翻转） | 仅编辑 UV0；拖拽必须包在一个撤销事务中；蒙皮/锁定对象只读 |
 | `qml/viewport/ScenePane.qml` | 双/四视图里的只读同步窗格 | 共享 Editor；每个窗格独立视角/投影/自由轨道；不接收拾取/Gizmo |
 | `qml/ui/MenuPopup.qml` | 顶部/视口菜单弹出框，支持 `children` 子菜单 | 子菜单用递归 Loader；顶层切换调用 `TopBar.closeMenus()` |
 | `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；偏好切换仅当前会话；可重置持久化的面板布局 |
 | `qml/panels/TopBar.qml` | 品牌程序菜单、文件/编辑/帮助菜单、最近文件 | 文件菜单分组是产品约定；品牌左侧打开程序菜单 |
 | `qml/panels/PanelDockHandle.qml` / `PanelResizeHandle.qml` / `PanelDropOverlay.qml` | 面板拖动、缩放与落点预览 | 面板通过重设 parent 复用同一对象；落点用 Main 的 workspace 坐标判定 |
-| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件与面板布局 QSettings | 最近文件最多 10 条；面板布局用 `panelLayout` 保存 |
+| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件、面板布局与 MCP 输出目录 | 最近文件最多 10 条；面板布局用 `panelLayout` 保存；`qrc:` 文本读取和 MCP 输出路径安全都在这里 |
 | `src/viewportcapture.*` | MCP 主视口 PNG 捕获的薄桥接 | 只裁剪窗口渲染并编码 PNG；隐藏 HUD/Toast 由 QML 负责 |
 | `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
@@ -61,7 +66,7 @@
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
 | `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
 | `docs/MANUAL.md` / `docs/FILES.md` / `docs/BUILDING.md` | 用户手册、文件格式与构建测试 | README 只保留概览；具体行为与限制写入手册并保持链接 |
-| `CMakePresets.json` / `docs/WINDOWS.md` / `.github/workflows/windows.yml` | 跨平台构建入口 | `dev` 用于本地 Ninja；`windows-msvc` 需要 MSVC 开发环境（Developer PowerShell）、`QT_ROOT_DIR` 与 `VCPKG_ROOT` |
+| `CMakePresets.json` / `docs/WINDOWS.md` / `docs/MACOS.md` / `.github/workflows/windows.yml` | 跨平台构建入口 | `dev` 用于本地 Ninja；`windows-msvc` 需要 MSVC 环境、`QT_ROOT_DIR` 与 `VCPKG_ROOT`；`macos-arm64` 需要 macOS 14.4+、Qt 6.12 与 `QT_ROOT_DIR` |
 | `tests/` | QML 测试（editor/mesh/topology） | 改数据模型/撤销/蒙皮/拓扑时加断言 |
 | `scripts/mcp_smoke.py` | 黑盒 MCP 回归 | 新工具应加入覆盖 |
 
@@ -81,7 +86,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-完整的依赖、启动参数与测试说明见 [BUILDING.md](BUILDING.md)。Windows 构建使用 `windows-msvc` 预设，需在 MSVC 开发环境（如 VS Developer PowerShell）中运行；依赖、验证和 `windeployqt` 部署步骤见 [WINDOWS.md](WINDOWS.md)。CI 工作流为 `.github/workflows/windows.yml`，会自动定位 runner 上当前的 Visual Studio 并加载开发环境。
+完整的依赖、启动参数与测试说明见 [BUILDING.md](BUILDING.md)。Windows 构建使用 `windows-msvc` 预设，需在 MSVC 开发环境（如 VS Developer PowerShell）中运行；依赖、验证和 `windeployqt` 部署步骤见 [WINDOWS.md](WINDOWS.md)。macOS 构建使用 `macos-arm64` 预设，依赖、`macdeployqt` 和本地签名限制见 [MACOS.md](MACOS.md)。CI 工作流为 `.github/workflows/windows.yml`，会自动定位 runner 上当前的 Visual Studio 并加载开发环境；macOS 当前由用户本地编译。
 
 如果新增了 QML 文件或修改了 CMake glob：
 
@@ -253,14 +258,15 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼控制点/本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 46 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/分组与取消分组/自定义网格/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼控制点/本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化等 48 个测试函数）。
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测、批量顶点移动、连续骨链分段权重等 14 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
 - `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级/骨骼/蒙皮、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。
+- `mimic_help_qml` 全部通过（关于/开源许可证页模式切换、文件 IO 为空时的回退）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
 - `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返 2 个测试函数）。
-- `mimic_mcp_smoke` 通过（27 个工具，含批量顶点、UV、视口截图、拓扑与生成面）。
+- `mimic_mcp_smoke` 通过（32 个工具，含自定义网格、结构化网格分页、视口网格开关、保存/导出、分组、批量顶点、UV、拓扑与生成面）。
 - 启动为空场景；示例场景 9 个对象、1 个关节。
 
 做视觉/交互变更时额外检查：
@@ -285,7 +291,7 @@ ctest --test-dir build --output-on-failure
 18. 新建/关闭的未保存提示。
 19. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v4 材质库/拓扑/UV/孤立顶点/贴图/对象父子层级保存加载，旧 v2/v3 场景可迁移。
 20. 导入/导出 OBJ 与 ASCII FBX；导入 FBX 6.x/7.x 二进制与 ASCII 文件，确认 UV、材质分组和相对贴图自动导入，导入后网格可继续编辑。
-21. MCP smoke（27 个工具，含批量顶点、UV、PNG 截图、loop_cut offset）。
+21. MCP smoke（32 个工具，含自定义网格、分组、保存/导出、结构化网格分页、PNG 截图和 `includeGrid`/`includeHud` 开关）。
 22. 顶部撤销/重做/旋转工具的箭头沿圆弧切线方向（`arcArrow`），没有反向或脱离曲线。
 23. 视图布局单/双/四/UV 切换；四视图顶/前/侧与主视图同步，主视口仍可操作，辅助窗格只读；UV 窗格关闭后恢复原布局。
 

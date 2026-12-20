@@ -357,6 +357,10 @@ Item {
               icon: "redo", shortcut: "Ctrl+Shift+Z", enabled: root.editor ? root.editor.redoStack.length > 0 : false },
             { separator: true },
             { id: "duplicate", label: qsTr("复制对象"), icon: "duplicate", shortcut: "Ctrl+D" },
+            { id: "group", label: qsTr("分组"), icon: "layer", shortcut: "Ctrl+G",
+              enabled: root.editor ? root.editor.canGroupSelection : false },
+            { id: "ungroup", label: qsTr("取消分组"), icon: "minus", shortcut: "Ctrl+Shift+G",
+              enabled: root.editor ? root.editor.canUngroupSelection : false },
             { id: "delete", label: qsTr("删除"), icon: "trash", shortcut: "Del" },
             { separator: true },
             { id: "selectAll", label: qsTr("全选"), shortcut: "Ctrl+A" },
@@ -368,6 +372,8 @@ Item {
             if (id === "undo") root.editor.undo()
             else if (id === "redo") root.editor.redo()
             else if (id === "duplicate") root.editor.duplicateSelectedObjects()
+            else if (id === "group") root.editor.groupSelectedObjects()
+            else if (id === "ungroup") root.editor.ungroupSelectedObjects()
             else if (id === "delete") {
                 if (root.editor.selectionMode === "bone")
                     root.editor.deleteBone(root.editor.activeBoneId)
@@ -453,12 +459,10 @@ Item {
 
             Text {
                 width: parent.width
-                text: qsTr("将下面的地址添加到支持 Streamable HTTP 的 MCP 客户端。仅监听本机回环地址。")
-                color: Ui.textSecondary
+                text: qsTr("Streamable HTTP · 仅本机")
+                color: Ui.textFaint
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
-                wrapMode: Text.WordWrap
-                lineHeight: 1.4
+                font.pixelSize: 10
             }
 
             Rectangle {

@@ -74,6 +74,12 @@ def call_tool(url: str, name: str, arguments: dict | None = None):
     return result.get("structuredContent", {})
 
 
+def get_mesh_flat(url: str, object_id: str, **arguments):
+    arguments["objectId"] = object_id
+    arguments["arrayFormat"] = "flat"
+    return call_tool(url, "get_mesh", arguments)
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
@@ -109,7 +115,8 @@ def check_health(url: str) -> None:
     require(health.get("tools", 0) >= 15, "MCP server exposes too few tools")
 
 
-def run_smoke(url: str, expect_blank_start: bool = False) -> int:
+def run_smoke(url: str, expect_blank_start: bool = False,
+              output_dir: Path | None = None) -> int:
     check_health(url)
 
     initialized = rpc(url, "initialize", {
@@ -123,14 +130,17 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     tool_list = rpc(url, "tools/list")
     tool_names = {tool["name"] for tool in tool_list["tools"]}
     expected = {
-        "get_scene", "get_mesh", "create_primitive", "delete_objects",
+        "get_scene", "get_mesh", "create_primitive", "create_mesh",
+        "delete_objects", "group_objects", "ungroup_objects",
         "set_transform", "set_material", "select_objects", "move_vertices",
         "move_vertices_batch", "render_viewport", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
         "loop_cut", "extrude_faces", "extrude_edges", "create_face",
+        "save_scene", "export_mesh",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
+    require(len(tool_names) == 32, f"expected 32 tools, found {len(tool_names)}")
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
@@ -151,6 +161,9 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     cube_id = created["id"]
     require(created["name"] == "MCP smoke cube", "created object name mismatch")
     scene_after_create = call_tool(url, "get_scene")
+    raw_scene = rpc(url, "tools/call", {"name": "get_scene", "arguments": {}})
+    require(raw_scene["content"][0]["text"].startswith("Scene "),
+            "get_scene text content should be a human-readable summary")
     cube_material = next((m for m in scene_after_create["materials"]
                           if m["id"] == created["materialId"]), None)
     require(cube_material is not None, "created object material missing from library")
@@ -176,8 +189,9 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     })
     require(material["material"]["color"] == "#336699", "set_material colour mismatch")
 
-    mesh = call_tool(url, "get_mesh", {"objectId": cube_id, "includeEdges": True})
+    mesh = get_mesh_flat(url, cube_id, includeEdges=True)
     require(mesh["vertexCount"] > 0, "mesh has no vertices")
+    require(mesh.get("arrayFormat") == "flat", "arrayFormat=flat was not honored")
     require(len(mesh["vertices"]) == mesh["returnedVertexCount"] * 3,
             "mesh vertex buffer length mismatch")
     require("edges" in mesh, "edges were not returned")
@@ -190,9 +204,50 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     require(all(0.0 <= uv <= 1.0 for uv in mesh["uvs"][:12]),
             "UV values should be normalized")
     require("faceUVs" in mesh, "face-corner UV field missing")
-    no_uvs = call_tool(url, "get_mesh", {"objectId": cube_id, "includeUVs": False})
+    no_uvs = get_mesh_flat(url, cube_id, includeUVs=False)
     require("uvs" not in no_uvs and "uvSource" not in no_uvs,
             "includeUVs=false should omit UV data")
+
+    # The default mesh response uses tuples for readable coordinate/index
+    # arrays and pages vertices. The legacy flat layout remains available.
+    structured_mesh = call_tool(url, "get_mesh", {"objectId": cube_id})
+    require(structured_mesh.get("arrayFormat") == "tuples",
+            "default mesh arrayFormat should be tuples")
+    require(structured_mesh["vertexCount"] > 2, "need vertices for paging checks")
+    require(len(structured_mesh["vertices"]) == structured_mesh["returnedVertexCount"],
+            "tuple mesh vertex count mismatch")
+    require(all(isinstance(v, list) and len(v) == 3
+                for v in structured_mesh["vertices"]),
+            "default mesh vertices should be [x, y, z] tuples")
+    require(all(isinstance(e, list) and len(e) == 2 for e in structured_mesh["edges"]),
+            "default mesh edges should be pairs")
+    require(all(isinstance(t, list) and len(t) == 3 for t in structured_mesh["triangles"]),
+            "default mesh triangles should be triples")
+    require(all(isinstance(uv, list) and len(uv) == 2 for uv in structured_mesh["uvs"]),
+            "default mesh UVs should be pairs")
+    require(structured_mesh["hasMoreVertices"] is False,
+            "full small mesh should not report more vertices")
+    require(structured_mesh["nextVertexOffset"] is None,
+            "complete mesh should not have a next vertex offset")
+    structured_raw = rpc(url, "tools/call", {
+        "name": "get_mesh", "arguments": {"objectId": cube_id}})
+    require(structured_raw["content"][0]["text"].startswith("Mesh "),
+            "get_mesh text content should be a human-readable summary")
+
+    page = call_tool(url, "get_mesh", {
+        "objectId": cube_id, "vertexOffset": 1, "vertexLimit": 2})
+    require(page["vertexOffset"] == 1 and page["returnedVertexCount"] == 2,
+            "vertex paging returned the wrong window")
+    require(len(page["vertices"]) == 2, "vertex paging returned the wrong tuple count")
+    require(page["hasMoreVertices"] is True and page["nextVertexOffset"] == 3,
+            "vertex paging metadata is inconsistent")
+    tail = call_tool(url, "get_mesh", {
+        "objectId": cube_id,
+        "vertexOffset": structured_mesh["vertexCount"] - 2,
+        "vertexLimit": 2})
+    require(tail["returnedVertexCount"] == 2 and tail["hasMoreVertices"] is False,
+            "final vertex page metadata is inconsistent")
+    require(tail["nextVertexOffset"] is None, "final page should not have a next offset")
 
     # Viewport capture returns a PNG content block plus image metadata. The
     # clean capture hides the editor HUD; includeHud=true must visibly differ.
@@ -207,11 +262,118 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     require((png_width, png_height) == (shot_meta.get("width"), shot_meta.get("height")),
             "viewport PNG dimensions do not match metadata")
     require(shot_images[0].get("mimeType") == "image/png", "wrong viewport image MIME type")
+    require(shot_meta.get("includeHud") is False and shot_meta.get("includeGrid") is True,
+            "clean viewport capture should hide HUD and include the grid")
     hud_shot = rpc(url, "tools/call", {
         "name": "render_viewport", "arguments": {"includeHud": True}})
     hud_image = [item for item in hud_shot.get("content", []) if item.get("type") == "image"][0]
     require(base64.b64decode(hud_image["data"]) != shot_png,
             "includeHud=true should include overlays in the capture")
+    no_grid = rpc(url, "tools/call", {
+        "name": "render_viewport", "arguments": {"includeGrid": False}})
+    require(no_grid.get("isError") is not True, "render_viewport includeGrid=false failed")
+    no_grid_meta = no_grid.get("structuredContent", {})
+    require(no_grid_meta.get("includeGrid") is False,
+            "viewport capture should report the grid option")
+    no_grid_image = [item for item in no_grid.get("content", [])
+                     if item.get("type") == "image"][0]
+    require(base64.b64decode(no_grid_image["data"])[:8] == b"\x89PNG\r\n\x1a\n",
+            "grid-less viewport capture is not a PNG")
+
+    if output_dir is not None:
+        # Saving is restricted to the MCP output directory. The fileName is a
+        # plain basename; extensions are completed by the tool.
+        saved = call_tool(url, "save_scene", {"fileName": "mcp-smoke-save"})
+        require(saved.get("fileName") == "mcp-smoke-save.mimic",
+                "save_scene did not append the .mimic extension")
+        save_path = Path(saved["path"]).resolve()
+        require(save_path.is_file(), "save_scene did not create the file")
+        require(save_path.parent == output_dir.resolve(),
+                "save_scene wrote outside the MCP output directory")
+        require(saved.get("dirty") is False, "save_scene should clear the dirty flag")
+        saved_scene = json.loads(save_path.read_text())
+        require(saved_scene.get("format") == "mimic-scene",
+                "saved file is not a Mimic scene")
+        scene_after_save = call_tool(url, "get_scene")
+        require(Path(scene_after_save["path"]).resolve() == save_path,
+                "save_scene did not update the current scene path")
+        require(scene_after_save.get("dirty") is False,
+                "get_scene still reports unsaved changes after save_scene")
+
+        for fmt, magic in (
+                ("obj", b"# Mimic Wavefront OBJ"),
+                ("fbx", b"; FBX 7.4.0 project file"),
+                ("glb", b"glTF")):
+            exported = call_tool(url, "export_mesh", {
+                "format": fmt, "fileName": f"mcp-smoke-export.{fmt}"})
+            export_path = Path(exported["path"]).resolve()
+            require(export_path.is_file(), f"export_mesh {fmt} did not create a file")
+            require(export_path.parent == output_dir.resolve(),
+                    f"export_mesh {fmt} wrote outside the MCP output directory")
+            require(export_path.read_bytes().startswith(magic),
+                    f"export_mesh {fmt} produced an unexpected file header")
+            require(exported.get("format") == fmt, f"export_mesh {fmt} metadata mismatch")
+            require(exported.get("source") == "selection",
+                    f"export_mesh {fmt} should use the current selection")
+
+        traversal = rpc(url, "tools/call", {
+            "name": "save_scene",
+            "arguments": {"fileName": "../mimic-smoke-escape.mimic"}})
+        require(traversal.get("isError") is True,
+                "save_scene accepted a file name containing path separators")
+
+    custom = call_tool(url, "create_mesh", {
+        "name": "MCP custom",
+        "vertices": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        "faces": [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+        "color": "#AABBCC",
+    })
+    custom_id = custom["id"]
+    require(custom["kind"] == "custom", "create_mesh returned the wrong kind")
+    require(custom["stats"]["uniqueVertices"] == 4
+            and custom["stats"]["faces"] == 4,
+            "create_mesh built the wrong topology")
+    custom_mesh = call_tool(url, "get_mesh", {"objectId": custom_id})
+    require(custom_mesh["arrayFormat"] == "tuples",
+            "custom mesh should use structured tuples by default")
+    require(custom_mesh["vertexCount"] == 4 and custom_mesh["faceCount"] == 4,
+            "custom mesh counts are wrong")
+    invalid_mesh = rpc(url, "tools/call", {
+        "name": "create_mesh",
+        "arguments": {"vertices": [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+                      "faces": [[0, 1, 2]]}})
+    require(invalid_mesh.get("isError") is True,
+            "create_mesh should reject degenerate faces")
+
+    peer = call_tool(url, "create_primitive", {
+        "kind": "sphere", "name": "MCP group peer"})
+    peer_id = peer["id"]
+    grouped = call_tool(url, "group_objects", {
+        "ids": [custom_id, peer_id], "name": "MCP smoke group"})
+    group_id = grouped["group"]["id"]
+    require(grouped["group"]["kind"] == "group", "group_objects did not return a group")
+    require(grouped["group"]["name"] == "MCP smoke group", "group name mismatch")
+    require(set(grouped["children"]) == {custom_id, peer_id},
+            "group_objects returned the wrong children")
+    grouped_scene = call_tool(url, "get_scene")
+    grouped_by_id = {obj["id"]: obj for obj in grouped_scene["objects"]}
+    require(grouped_by_id[custom_id]["parentId"] == group_id
+            and grouped_by_id[peer_id]["parentId"] == group_id,
+            "group_objects did not parent its children")
+    require(grouped_scene["selection"]["objects"] == [group_id],
+            "group_objects did not select the new group")
+
+    ungrouped = call_tool(url, "ungroup_objects")
+    require(group_id in ungrouped["ungrouped"], "ungroup_objects did not remove the group")
+    require(set(ungrouped["released"]) == {custom_id, peer_id},
+            "ungroup_objects did not release its children")
+    released_scene = call_tool(url, "get_scene")
+    released_by_id = {obj["id"]: obj for obj in released_scene["objects"]}
+    require(released_by_id[custom_id]["parentId"] == ""
+            and released_by_id[peer_id]["parentId"] == "",
+            "ungroup_objects did not restore root parenting")
+    require(group_id not in released_by_id, "ungroup_objects kept the removed group")
+    call_tool(url, "delete_objects", {"ids": [custom_id, peer_id]})
 
     before = mesh["vertices"][:3]
     moved = call_tool(url, "move_vertices", {
@@ -220,11 +382,11 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
         "delta": [0.1, 0.0, 0.0],
     })
     require(moved["movedVertices"] == 1, "move_vertices count mismatch")
-    mesh_after = call_tool(url, "get_mesh", {"objectId": cube_id})
+    mesh_after = get_mesh_flat(url, cube_id)
     displacement = sum((mesh_after["vertices"][i] - before[i]) ** 2 for i in range(3)) ** 0.5
     require(displacement > 0.01, "move_vertices did not move the vertex")
 
-    mesh_batch_before = call_tool(url, "get_mesh", {"objectId": cube_id})
+    mesh_batch_before = get_mesh_flat(url, cube_id)
     before_batch = {}
     for index in (1, 2):
         before_batch[index] = mesh_batch_before["vertices"][index * 3:index * 3 + 3]
@@ -234,7 +396,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     })
     require(batch["movedVertices"] == 3, "move_vertices_batch count mismatch")
     require(batch["uniqueVerticesMoved"] == 2, "move_vertices_batch unique count mismatch")
-    mesh_batch_after = call_tool(url, "get_mesh", {"objectId": cube_id})
+    mesh_batch_after = get_mesh_flat(url, cube_id)
     # The cube was rotated 15 degrees around Y above, so world-space deltas
     # map back into local space through the inverse rotation.
     import math
@@ -251,7 +413,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
                 f"move_vertices_batch did not move vertex {index}")
     # One call must be reversible by one undo.
     call_tool(url, "undo")
-    mesh_batch_undone = call_tool(url, "get_mesh", {"objectId": cube_id})
+    mesh_batch_undone = get_mesh_flat(url, cube_id)
     for index, target in before_batch.items():
         actual = mesh_batch_undone["vertices"][index * 3:index * 3 + 3]
         require(all(abs(actual[i] - target[i]) < 1e-5 for i in range(3)),
@@ -266,7 +428,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     })
     require(invalid_batch.get("isError") is True,
             "invalid batch vertex index should fail")
-    mesh_after_invalid = call_tool(url, "get_mesh", {"objectId": cube_id})
+    mesh_after_invalid = get_mesh_flat(url, cube_id)
     require(mesh_after_invalid["vertices"][3:6] == mesh_batch_undone["vertices"][3:6],
             "invalid batch mutated the mesh")
 
@@ -290,7 +452,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     call_tool(url, "unbind_skin", {"objectIds": [cube_id]})
 
     # Topology tools -----------------------------------------------------
-    mesh = call_tool(url, "get_mesh", {"objectId": cube_id, "includeEdges": True})
+    mesh = get_mesh_flat(url, cube_id, includeEdges=True)
     base_face_count = mesh["faceCount"]
     base_vertex_count = mesh["vertexCount"]
     base_edge_pair = mesh["edges"][:2]
@@ -300,7 +462,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     })
     require(extruded["faceCount"] > base_face_count, "extrude_faces added no faces")
     call_tool(url, "undo")
-    restored = call_tool(url, "get_mesh", {"objectId": cube_id})
+    restored = get_mesh_flat(url, cube_id)
     require(restored["faceCount"] == base_face_count,
             "undo did not restore face topology")
 
@@ -312,7 +474,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     require(split["selection"]["mode"] == "vertex", "split_edges did not enter vertex mode")
     require(len(split["selection"]["vertices"]) == 1, "split_edges did not select its vertex")
     call_tool(url, "undo")
-    restored = call_tool(url, "get_mesh", {"objectId": cube_id})
+    restored = get_mesh_flat(url, cube_id)
     require(restored["vertexCount"] == base_vertex_count,
             "undo did not restore split topology")
 
@@ -350,7 +512,7 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
             "delete_faces did not remove a face")
     call_tool(url, "undo")
 
-    mesh = call_tool(url, "get_mesh", {"objectId": cube_id})
+    mesh = get_mesh_flat(url, cube_id)
     removed_face_vertices = mesh["faces"][0]
     call_tool(url, "delete_faces", {"objectId": cube_id, "faceIndices": [0]})
     created_face = call_tool(url, "create_face", {
@@ -404,8 +566,10 @@ def run_smoke(url: str, expect_blank_start: bool = False) -> int:
     print("  scene, objects, mesh, materials, joints, skin, camera, undo/redo: OK")
     print("  batch welded-vertex moves (single undo step, atomic validation): OK")
     print("  effective UVs (auto-box and includeUVs switch): OK")
-    print("  viewport PNG capture (clean + HUD, dimensions, MIME): OK")
+    print("  structured mesh tuples, vertex paging and flat compatibility: OK")
+    print("  viewport PNG capture (HUD, grid option, dimensions, MIME): OK")
     print("  topology (split/merge/delete/loop cut/extrude/create face): OK")
+    print("  custom mesh, grouping/ungrouping and file tools: OK")
     return 0
 
 
@@ -421,6 +585,7 @@ def main() -> int:
     process: subprocess.Popen | None = None
     log_file = None
     log_path: Path | None = None
+    output_temp: tempfile.TemporaryDirectory | None = None
     try:
         if args.launch:
             executable = str(Path(args.launch).resolve())
@@ -431,17 +596,20 @@ def main() -> int:
             log_fd, raw_log_path = tempfile.mkstemp(prefix="mimic-mcp-smoke-", suffix=".log")
             log_path = Path(raw_log_path)
             log_file = os.fdopen(log_fd, "w")
+            output_temp = tempfile.TemporaryDirectory(prefix="mimic-mcp-output-")
             environment = os.environ.copy()
             environment["QT_QPA_PLATFORM"] = "offscreen"
             environment["QSG_RHI_BACKEND"] = "software"
             environment["XDG_CURRENT_DESKTOP"] = "GNOME"
+            environment["MIMIC_MCP_OUTPUT_DIR"] = output_temp.name
             process = subprocess.Popen(
                 [executable, "--mcp-port", str(port)],
                 stdout=log_file, stderr=subprocess.STDOUT, env=environment)
             wait_for_health(url, process, log_path)
         else:
             url = args.url
-        return run_smoke(url, expect_blank_start=process is not None)
+        return run_smoke(url, expect_blank_start=process is not None,
+                         output_dir=Path(output_temp.name) if output_temp else None)
     finally:
         if log_file is not None:
             log_file.close()
@@ -452,6 +620,8 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
+        if output_temp is not None:
+            output_temp.cleanup()
         if log_path and log_path.exists():
             log = log_path.read_text(errors="replace")
             if process is not None and process.returncode not in (0, -15):

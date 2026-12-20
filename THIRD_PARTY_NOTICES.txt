@@ -1,0 +1,194 @@
+Mimic — Third-Party Notices
+===========================
+
+Mimic
+Copyright (C) 2026 Suzuco Kitsuneko
+
+Mimic is licensed under the GNU General Public License, version 3, or (at
+your option) any later version (GPL-3.0-or-later). The full license text is
+in LICENSE. Source code and build instructions are available at:
+
+    https://github.com/Suzuco/mimic
+
+The open-source Qt modules used by Mimic include components licensed under
+GPL-3.0-only (Qt Quick 3D, Qt HTTP Server, and Qt Quick Timeline). When Mimic
+is distributed together with those modules as a binary, the combined work is
+subject to GPL-3.0 terms, while Mimic's own source remains available under
+GPL-3.0-or-later. The applicable license texts are supplied with Qt and in
+this repository.
+
+Third-party components are licensed by their respective authors. Nothing in
+this notice changes the terms of any third-party license.
+
+Qt 6.12
+-------
+
+Mimic uses the open-source Qt 6.12 distribution. Qt is available from The Qt
+Company under commercial licenses and under the GNU LGPLv3, GNU GPLv2, or GNU
+GPLv3, depending on the module:
+
+  * Qt Core, Qt GUI, Qt Network, Qt QML, Qt Quick, Qt Quick Controls, Qt Quick
+    Dialogs, Qt Quick Layouts, and Qt Quick Window are available under the GNU
+    LGPLv3 or GNU GPLv2, as well as under commercial licenses, unless noted
+    otherwise.
+  * Qt WebSockets is available under the GNU LGPLv3 or GNU GPLv2, as well as
+    under commercial licenses.
+  * Qt Quick 3D, Qt HTTP Server, and Qt Quick Timeline are available under the
+    GNU GPLv3 or a commercial license.
+  * Qt Shader Tools' runtime is available under the GNU LGPLv3 or GNU GPLv2;
+    the qsb build tool is available under the GNU GPLv3 or a commercial
+    license.
+  * Qt LinguistTools (lupdate/lrelease) is a build-time tool; Qt tools are
+    available under the GNU GPLv3 with the Qt GPL exception or a commercial
+    license.
+
+The exact module selection, versions, and source are controlled by the Qt
+installation used to build Mimic. Qt source code is available from:
+
+    https://code.qt.io/
+
+Qt licensing information:
+
+    https://doc.qt.io/qt-6.12/licensing.html
+
+    https://doc.qt.io/qt-6.12/licenses-used-in-qt.html
+
+Third-party components potentially included by Qt modules
+----------------------------------------------------------
+
+The following components are listed in the Qt 6.12 documentation for the
+modules used by Mimic. Platform-specific build options can change which
+components are present in a given Qt installation. Consult the links above
+and the license files in the Qt distribution for the complete text of each
+component's license and copyright notice.
+
+Qt Core:
+  Apache Tika MimeType Definitions (Apache-2.0)
+  BLAKE2 reference implementation (CC0-1.0 or Apache-2.0)
+  Data Compression Library zlib 1.4 (zlib)
+  Easing Equations by Robert Penner (BSD-3-Clause)
+  IEEE double conversion routines (BSD-3-Clause)
+  MD4 (public domain)
+  MD5 (public domain)
+  PCRE2 (BSD-2-Clause; BSD-3-Clause with PCRE2 exception)
+  QEventDispatcher on macOS (BSD-3-Clause)
+  SHA-1 (public domain)
+  SHA-3 Keccak and brg_endian (CC0-1.0; BSD-2-Clause)
+  SHA-384 and SHA-512 (BSD-3-Clause)
+  SipHash (CC0-1.0)
+  TinyCBOR (MIT)
+  Unicode Character Database (Unicode License)
+  Unicode CLDR (Unicode License v3)
+  forkfd (MIT)
+  tl::expected (CC0-1.0)
+
+Qt GUI:
+  Adobe Glyph List For New Fonts 1.7 (BSD-3-Clause)
+  FreeType 2 (FreeType Project License or GPL-2.0-only)
+  Cocoa Platform Plugin (BSD-3-Clause)
+  D3D12 Memory Allocator (MIT)
+  DejaVu Fonts 2.37 (Bitstream Vera Fonts License)
+  Emoji Segmenter (Apache-2.0)
+  FreeType BDF/PCF support (MIT / MIT Open Group variant / zlib)
+  HarfBuzz-NG (MIT)
+  LibJPEG-turbo (Independent JPEG Group License and BSD-3-Clause)
+  LibPNG (libpng License and PNG Reference Library License)
+  MD4C (MIT)
+  Mipmap generator for D3D12 (MIT)
+  Native Style for Android (Apache-2.0)
+  OpenGL ES 2 Headers and OpenGL Headers (MIT)
+  Pixman (MIT)
+  Smooth Scaling Algorithm (BSD-2-Clause and Imlib2 License)
+  Vulkan API Registry (Apache-2.0 or MIT)
+  Vulkan Memory Allocator (MIT)
+  WebGradients (MIT)
+  Wintab API (LCS-Telegraphics License)
+  X Server helper (X11 License and Historical Permission Notice)
+  XCB-XInput (MIT)
+  sRGB color profile (International Color Consortium License)
+
+Qt Network:
+  Public Suffix List (MPL-2.0)
+  libpsl (BSD-3-Clause)
+  OpenSSL (OpenSSL License and SSLeay License), when used as a TLS backend
+
+Qt QML:
+  JavaScriptCore Macro Assembler (BSD-2-Clause)
+
+Qt Quick:
+  Yoga 2.0.1 (MIT)
+
+Qt Quick Controls:
+  Shadow values from Angular Material (MIT)
+
+Qt Quick 3D:
+  Blue Noise Texture (CC0-1.0)
+  Godot Engine: Fog and ProceduralSky (MIT)
+  Intel Embree 3.13.3 (Apache-2.0)
+  Java Native Interface for C++ 1.0.0 (MIT)
+  JsonCpp 1.9.6 (MIT)
+  Open Asset Import Library 6.0.5 (BSD-3-Clause)
+  OpenXR SDK 1.1.61 (Apache-2.0)
+  Tiny OpenEXR 1.0.13 (BSD-3-Clause)
+  closestPointOnTriangle (Apache-2.0)
+  meshoptimizer 1.2 (MIT)
+  xatlas (MIT)
+
+Qt Shader Tools:
+  SPIRV-Cross (Apache-2.0 and Khronos MIT license)
+  glslang (BSD-3-Clause, Apache-2.0, Khronos MIT, GPL-3.0-or-later with
+  Bison exception 2.2, and AML glslang variant license)
+
+Qt HTTP Server, Qt Quick Timeline, Qt Quick Dialogs, Qt Quick Layouts, and
+Qt WebSockets do not list additional third-party components in the Qt 6.12
+module documentation.
+
+zlib
+----
+
+Mimic uses zlib for compressed FBX arrays. Depending on the platform, zlib is
+provided by the system, by vcpkg, or by Qt. zlib is distributed under the
+zlib License:
+
+  Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
+
+  This software is provided 'as-is', without any express or implied
+  warranty. In no event will the authors be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+
+System fonts
+------------
+
+Mimic uses the host platform's default UI font through Qt's system-font
+fallback. No font files are bundled with Mimic.
+
+Build-time tools
+----------------
+
+CMake, Ninja, Xcode, Visual Studio, Python, and Qt build tools such as
+lupdate, lrelease, and qsb are build-time dependencies. They are not
+redistributed as part of the Mimic runtime. Their own licenses apply.
+
+License texts and redistribution
+--------------------------------
+
+  * GNU GPL version 3 and the Mimic license notice: LICENSE
+  * GNU LGPL version 3: LICENSES/LGPL-3.0-only.txt
+  * Qt license files and complete third-party attributions: supplied with the
+    Qt distribution and at the Qt documentation links above.
+
+When redistributing a Mimic binary, include this file, LICENSE,
+LICENSES/LGPL-3.0-only.txt, the applicable Qt license files, and Qt's
+third-party attribution files for the Qt modules that are actually bundled.

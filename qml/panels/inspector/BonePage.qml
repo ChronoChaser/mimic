@@ -78,7 +78,7 @@ Column {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("骨骼预览 / 测试")
+                    text: qsTr("骨骼预览")
                     color: root.previewActive ? Ui.accentBright : Ui.text
                     font.family: Ui.fontFamily
                     font.pixelSize: 11
@@ -86,20 +86,9 @@ Column {
                 }
                 Item { width: 1; height: 1 }
             }
-            Text {
-                width: parent.width
-                text: root.previewActive
-                      ? qsTr("预览中：拖动关节头/尾端/旋转环摆姿势，旋转受约束角度限制；也可拖动青色 IK 控制点测试蒙皮。退出会恢复进入前的姿态。")
-                      : qsTr("进入临时姿态测试：拖动关节头/尾端/旋转环，或用 IK 控制点；退出时完整恢复原姿态且不写入文档历史。")
-                color: root.previewActive ? Ui.textSecondary : Ui.textMuted
-                font.family: Ui.fontFamily
-                font.pixelSize: 9
-                wrapMode: Text.WordWrap
-                lineHeight: 1.35
-            }
             FlatButton {
                 width: parent.width
-                text: root.previewActive ? qsTr("退出预览并恢复") : qsTr("进入预览 / 测试")
+                text: root.previewActive ? qsTr("退出预览并恢复") : qsTr("进入预览")
                 icon: root.previewActive ? "undo" : "bone"
                 compact: true
                 danger: root.previewActive
@@ -112,7 +101,7 @@ Column {
     Rectangle {
         visible: !root.bone
         width: parent.width
-        height: 152
+        height: 116
         radius: 8
         color: Ui.bgSoft
         border.width: 1
@@ -129,22 +118,11 @@ Column {
             }
             Text {
                 width: parent.width
-                text: qsTr("选择一个关节，或创建新的骨架")
+                text: qsTr("未选择关节")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
                 font.pixelSize: 11
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-            }
-            Text {
-                width: parent.width
-                text: qsTr("新建关节会按选中对象的位置落点；选中关节后再添加会创建子关节。")
-                color: Ui.textFaint
-                font.family: Ui.fontFamily
-                font.pixelSize: 10
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                lineHeight: 1.3
             }
             FlatButton {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -210,7 +188,7 @@ Column {
         visible: !!root.bone
         width: parent.width
         title: qsTr("关节变换")
-        hint: qsTr("关节：世界坐标 · 旋转：相对父级")
+        hint: qsTr("世界位置 · 局部旋转")
         line: true
     }
 
@@ -275,17 +253,6 @@ Column {
         }
     }
 
-    Text {
-        visible: !!root.bone
-        width: parent.width
-        text: qsTr("移动或旋转关节会带动全部子关节。关节层级用于蒙皮变形，暂不包含动画。")
-        color: Ui.textFaint
-        font.family: Ui.fontFamily
-        font.pixelSize: 10
-        wrapMode: Text.WordWrap
-        lineHeight: 1.35
-    }
-
     // ------------------------------------------------------------------
     // Skin binding
 
@@ -310,17 +277,15 @@ Column {
             anchors.margins: 9
             text: {
                 if (root.bindTargets.length === 0)
-                    return qsTr("先在视口或大纲中选择网格，再到「骨架」标签选择任意关节；网格选择会保留。")
+                    return qsTr("未选择网格")
                 if (root.bindTargets.length > 1)
-                    return qsTr("已选 %1 个网格；绑定会作用于全部选中网格并记录当前骨架姿态。")
-                           .arg(root.bindTargets.length)
+                    return qsTr("%1 个网格").arg(root.bindTargets.length)
                 var target = root.bindTargets[0]
                 if (target.locked)
-                    return qsTr("“%1”已锁定，解锁后才能绑定蒙皮。").arg(target.name)
+                    return qsTr("%1 · 已锁定").arg(target.name)
                 if (target.skin && target.skin.enabled)
-                    return qsTr("“%1”已绑定到 %2 个关节。").arg(target.name)
-                           .arg(target.skin.boneIds.length)
-                return qsTr("目标网格：%1。绑定会记录当前骨架为绑定姿态。").arg(target.name)
+                    return qsTr("%1 · 已绑定").arg(target.name)
+                return target.name
             }
             color: root.skinned ? Ui.accent : Ui.textMuted
             font.family: Ui.fontFamily
@@ -351,16 +316,6 @@ Column {
             enabled: root.skinned && !root.previewActive
             onClicked: root.editor.unbindSkin()
         }
-    }
-
-    Text {
-        width: parent.width
-        text: qsTr("绑定以对象局部空间存储，并锁定对象变换。手动绑定会自动计算权重；FBX 导入会保留原有权重。对象选择与骨骼选择可以同时存在。")
-        color: Ui.textFaint
-        font.family: Ui.fontFamily
-        font.pixelSize: 10
-        wrapMode: Text.WordWrap
-        lineHeight: 1.35
     }
 
     Item { width: 1; height: 4 }

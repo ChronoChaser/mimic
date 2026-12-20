@@ -175,11 +175,11 @@ Rectangle {
         Text {
             width: parent.width
             text: !objectData
-                  ? qsTr("请选择一个网格对象。")
-                  : (objectData.locked ? qsTr("对象已锁定，不能编辑 UV。")
+                  ? qsTr("未选择对象")
+                  : (objectData.locked ? qsTr("对象已锁定")
                      : (editor && editor.isSkinned(objectData)
-                        ? qsTr("已蒙皮对象不能编辑 UV；请先解除蒙皮。")
-                        : qsTr("拖动角点成组移动；贴图实时更新。UV 范围 0–1。")))
+                        ? qsTr("对象已蒙皮")
+                        : qsTr("拖动角点")))
             color: editable ? Ui.textSecondary : Ui.danger
             font.family: Ui.fontFamily
             font.pixelSize: 9

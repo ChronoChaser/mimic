@@ -33,6 +33,8 @@ public:
     Q_INVOKABLE void clearRecentFiles() const;
     Q_INVOKABLE QVariantMap loadPanelLayout() const;
     Q_INVOKABLE void savePanelLayout(const QVariantMap &layout) const;
+    Q_INVOKABLE QString mcpOutputDirectory() const;
+    Q_INVOKABLE QString resolveMcpOutputPath(const QString &fileName) const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     QString lastError() const { return m_lastError; }

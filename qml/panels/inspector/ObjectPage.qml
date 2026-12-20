@@ -14,7 +14,6 @@ Column {
     readonly property var objectScale: { rev; return obj ? obj.scale.slice() : [1, 1, 1] }
     readonly property int uniqueVerts: { rev; return obj && obj.mesh ? obj.mesh.uniqueToVertices.length : 0 }
     readonly property int faces: { rev; return obj && obj.mesh ? obj.mesh.faces.length : 0 }
-    readonly property int renderVerts: { rev; return obj && obj.mesh ? obj.mesh.vertexCount : 0 }
     readonly property string typeLabel: editor ? editor.objectTypeLabel(obj) : ""
     readonly property string parentName: {
         rev
@@ -57,7 +56,7 @@ Column {
     Rectangle {
         visible: !root.obj
         width: parent.width
-        height: 142
+        height: 112
         radius: 8
         color: Ui.bgSoft
         border.width: 1
@@ -80,17 +79,6 @@ Column {
                 font.family: Ui.fontFamily
                 font.pixelSize: 11
                 horizontalAlignment: Text.AlignHCenter
-            }
-            Text {
-                width: parent.width
-                text: editor && editor.objectCount === 0
-                      ? qsTr("从视口中央开始，或在大纲中添加一个基础体。")
-                      : qsTr("在视口或大纲中选择对象来编辑它。")
-                color: Ui.textFaint
-                font.family: Ui.fontFamily
-                font.pixelSize: 10
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
             }
             FlatButton {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -256,7 +244,7 @@ Column {
             id: skinHint
             anchors.fill: parent
             anchors.margins: 8
-            text: qsTr("该对象已蒙皮，对象的变换被锁定。请在“骨骼”标签调整关节，或先解除蒙皮。")
+            text: qsTr("已蒙皮 · 变换已锁定")
             color: Ui.accent
             font.family: Ui.fontFamily
             font.pixelSize: 10
@@ -325,18 +313,6 @@ Column {
             danger: true
             onClicked: root.editor.deleteSelectedObjects()
         }
-    }
-
-    Text {
-        visible: !!root.obj
-        width: parent.width
-        text: qsTr("网格数据：%1 个渲染顶点，%2 个焊接顶点，%3 个面")
-              .arg(root.renderVerts).arg(root.uniqueVerts).arg(root.faces)
-        color: Ui.textFaint
-        font.family: Ui.monoFamily
-        font.pixelSize: 9
-        wrapMode: Text.WordWrap
-        lineHeight: 1.3
     }
 
     Item { width: 1; height: 4 }

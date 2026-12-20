@@ -1,0 +1,46 @@
+import QtQuick
+import QtTest 6.0
+import "../qml/ui"
+
+Item {
+    width: 800
+    height: 600
+
+    QtObject {
+        id: fakeIo
+        property string lastError: ""
+        function readText(url) { return "TEST LICENSE TEXT" }
+    }
+
+    HelpDialog {
+        id: dialog
+        fileIo: fakeIo
+    }
+
+    TestCase {
+        name: "HelpDialog"
+        when: windowShown
+
+        function test_licensePageLoads() {
+            dialog.mode = "about"
+            dialog.showMode("license")
+            compare(dialog.mode, "license")
+            compare(dialog.noticesText, "TEST LICENSE TEXT")
+        }
+
+        function test_missingFileIoFallsBack() {
+            dialog.fileIo = null
+            dialog.showMode("license")
+            verify(dialog.noticesText.length > 0)
+            dialog.fileIo = fakeIo
+        }
+
+        function test_aboutAndLicenseNavigation() {
+            dialog.showMode("about")
+            compare(dialog.mode, "about")
+            dialog.showMode("license")
+            compare(dialog.mode, "license")
+            compare(dialog.noticesText, "TEST LICENSE TEXT")
+        }
+    }
+}

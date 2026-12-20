@@ -144,16 +144,6 @@ Column {
         }
     }
 
-    Text {
-        visible: !!editor && editor.materials.length === 0
-        width: parent.width
-        text: qsTr("尚无材质。创建材质后可为选中对象指定，并在对象之间共享编辑。")
-        color: Ui.textFaint
-        font.family: Ui.fontFamily
-        font.pixelSize: 10
-        wrapMode: Text.WordWrap
-    }
-
     Item { width: 1; height: 2 }
 
     SectionHeader {
@@ -288,16 +278,6 @@ Column {
         }
     }
 
-    Text {
-        visible: !!root.mat
-        width: parent.width
-        text: qsTr("支持 BMP、JPG、PNG、PSD、TGA、TIFF、WebP 等 Qt 图像格式。")
-        color: Ui.textFaint
-        font.family: Ui.fontFamily
-        font.pixelSize: 9
-        wrapMode: Text.WordWrap
-    }
-
     Rectangle {
         visible: !!root.mat
         width: parent.width
@@ -317,7 +297,7 @@ Column {
         Text {
             visible: root.textureUrl === ""
             anchors.centerIn: parent
-            text: qsTr("无贴图 · 仍可编辑 UV")
+            text: qsTr("无贴图")
             color: Ui.textFaint
             font.family: Ui.fontFamily
             font.pixelSize: 10
@@ -333,19 +313,6 @@ Column {
         enabled: !!root.obj && root.editor
                  && !root.obj.locked && !root.editor.isSkinned(root.obj)
         onClicked: root.uvEditRequested()
-    }
-
-    Text {
-        visible: !!root.mat && (!root.obj || root.obj.locked
-                                || (root.editor && root.editor.isSkinned(root.obj)))
-        width: parent.width
-        text: !root.obj ? qsTr("选择对象后可编辑 UV。")
-                        : (root.obj.locked ? qsTr("对象已锁定，不能编辑 UV。")
-                                           : qsTr("已蒙皮对象需先解除蒙皮才能编辑 UV。"))
-        color: Ui.textFaint
-        font.family: Ui.fontFamily
-        font.pixelSize: 9
-        wrapMode: Text.WordWrap
     }
 
     SectionHeader {

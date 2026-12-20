@@ -1105,7 +1105,7 @@ Item {
         Text {
             id: previewLabel
             anchors.centerIn: parent
-            text: qsTr("骨骼预览 · 旋转受约束 · 拖动青色 IK 点 · 退出恢复原姿态")
+            text: qsTr("骨骼预览")
             color: Ui.accentBright
             font.family: Ui.fontFamily
             font.pixelSize: 10

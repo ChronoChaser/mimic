@@ -163,7 +163,7 @@ Rectangle {
                 if (root.editor.activeTopologyTool !== "")
                     return root.editor.topologyToolHint(root.editor.activeTopologyTool)
                            + qsTr(" · Esc 退出")
-                return qsTr("工具自动高亮可操作元素；合并/删除对当前选择执行")
+                return ""
             }
             color: root.toolActive || root.canMerge || root.canDelete ? Ui.info : Ui.textFaint
             font.family: Ui.fontFamily

@@ -69,18 +69,11 @@ Popup {
 
             Text {
                 width: parent.width
-                text: qsTr("Mimic 0.10.0")
+                text: qsTr("Mimic %1").arg(Qt.application.version)
                 color: Ui.text
                 font.family: Ui.fontDisplay
                 font.pixelSize: 22
                 font.weight: 500
-            }
-            Text {
-                width: parent.width
-                text: qsTr("轻量级 3D 建模、网格编辑与骨骼预览。")
-                color: Ui.textMuted
-                font.family: Ui.fontFamily
-                font.pixelSize: 11
             }
 
             Repeater {
@@ -119,14 +112,6 @@ Popup {
                 }
             }
 
-            Text {
-                width: parent.width
-                text: qsTr("MCP 端口通过启动参数 --mcp-port 配置。系统设置当前为只读运行信息。")
-                color: Ui.textFaint
-                font.family: Ui.fontFamily
-                font.pixelSize: 10
-                wrapMode: Text.WordWrap
-            }
         }
 
         Column {
@@ -174,14 +159,6 @@ Popup {
             }
 
             Item { width: 1; height: 3 }
-
-            Text {
-                width: parent.width
-                text: qsTr("偏好设置影响当前会话。")
-                color: Ui.textFaint
-                font.family: Ui.fontFamily
-                font.pixelSize: 10
-            }
 
             FlatButton {
                 text: qsTr("恢复视口默认值")

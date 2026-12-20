@@ -744,6 +744,95 @@ Item {
         }
 
 
+        function test_customMeshCreation() {
+            editor.newScene()
+            var created = editor.addCustomMesh(
+                [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+                { name: "Tetra" })
+            verify(created !== null)
+            compare(created.kind, "custom")
+            compare(created.name, "Tetra")
+            compare(created.mesh.uniqueToVertices.length, 4)
+            compare(created.mesh.faces.length, 4)
+            compare(created.mesh.triangleCount, 4)
+            compare(editor.selectedObjectIds.length, 1)
+            compare(editor.selectedObjectIds[0], created.id)
+
+            var before = editor.objectCount
+            verify(editor.addCustomMesh(
+                [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+                [[0, 1, 2]], { name: "Degenerate" }) === null)
+            compare(editor.objectCount, before)
+            verify(editor.lastError !== "")
+
+            editor.undo()
+            compare(editor.objectCount, 0)
+        }
+
+
+        function test_groupAndUngroupObjects() {
+            editor.newScene()
+            var first = editor.addPrimitive("box", { position: [0, 0.5, 0] })
+            var second = editor.addPrimitive("sphere", { position: [2, 0.5, 0] })
+            var firstWorld = editor.objectWorldTransform(first.id).position.slice()
+            var secondWorld = editor.objectWorldTransform(second.id).position.slice()
+            var undoBefore = editor.undoStack.length
+            editor.selectObjects([first.id, second.id])
+            verify(editor.canGroupSelection)
+
+            var group = editor.groupSelectedObjects([first.id, second.id], "Pair")
+            verify(group !== null)
+            verify(group.kind === "group")
+            compare(group.name, "Pair")
+            compare(editor.objectCount, 3)
+            compare(first.parentId, group.id)
+            compare(second.parentId, group.id)
+            compare(editor.undoStack.length, undoBefore + 1)
+            verify(editor.canUngroupSelection)
+            compare(editor.selectedObjectIds.length, 1)
+            compare(editor.selectedObjectIds[0], group.id)
+
+            var firstGrouped = editor.objectWorldTransform(first.id).position
+            var secondGrouped = editor.objectWorldTransform(second.id).position
+            for (var i = 0; i < 3; ++i) {
+                compare(firstGrouped[i].toFixed(4), firstWorld[i].toFixed(4))
+                compare(secondGrouped[i].toFixed(4), secondWorld[i].toFixed(4))
+            }
+
+            editor.undo()
+            compare(editor.objectCount, 2)
+            verify(!editor.objectById[group.id])
+            compare(editor.objectById[first.id].parentId, "")
+            compare(editor.objectById[second.id].parentId, "")
+            verify(editor.canGroupSelection)
+
+            editor.redo()
+            compare(editor.objectCount, 3)
+            verify(editor.objectById[group.id] !== null)
+            compare(editor.objectById[first.id].parentId, group.id)
+            compare(editor.objectById[second.id].parentId, group.id)
+            verify(editor.canUngroupSelection)
+
+            var result = editor.ungroupSelectedObjects([group.id])
+            verify(result !== null)
+            compare(result.groups.length, 1)
+            compare(result.released.length, 2)
+            compare(editor.objectById[first.id].parentId, "")
+            compare(editor.objectById[second.id].parentId, "")
+            verify(!editor.objectById[group.id])
+            compare(editor.objectWorldTransform(editor.objectById[first.id]).position[0].toFixed(4),
+                    firstWorld[0].toFixed(4))
+            compare(editor.objectWorldTransform(editor.objectById[second.id]).position[0].toFixed(4),
+                    secondWorld[0].toFixed(4))
+
+            editor.undo()
+            verify(editor.objectById[group.id] !== null)
+            compare(editor.objectById[first.id].parentId, group.id)
+            compare(editor.objectById[second.id].parentId, group.id)
+        }
+
+
         function test_fbxHierarchyAndBonesImport() {
             editor.newScene()
             var text = "Objects: {\n" +
