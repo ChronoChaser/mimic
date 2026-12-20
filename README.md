@@ -3,6 +3,7 @@
 > 一只以「开箱即用、操作直觉」为核心的轻量 3D 建模工具。名字来自 JRPG 中常见的宝箱怪。
 
 [![Windows build](https://github.com/Suzuco/mimic/actions/workflows/windows.yml/badge.svg)](https://github.com/Suzuco/mimic/actions/workflows/windows.yml)
+[![macOS build](https://github.com/Suzuco/mimic/actions/workflows/macos.yml/badge.svg)](https://github.com/Suzuco/mimic/actions/workflows/macos.yml)
 [![License: GPL v3+](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 Mimic 使用 **Qt 6 + QML + Quick3D** 构建。场景、网格拓扑、材质、蒙皮与 MCP 工具层都在 QML/JS 中；C++ 只保留渲染缓冲上传、文件读写、视口截图和 MCP HTTP 传输这类薄桥接层。
@@ -21,7 +22,7 @@ Mimic 使用 **Qt 6 + QML + Quick3D** 构建。场景、网格拓扑、材质、
 
 ## 快速开始
 
-需要 Qt 6.12（含 Quick 3D、HttpServer 等模块）、CMake ≥ 3.24、C++20 和 zlib；完整依赖、运行参数和测试见 [构建、运行与测试](docs/BUILDING.md)。Windows 见 [Windows 构建与部署](docs/WINDOWS.md)，macOS 见 [macOS 构建与自行安装](docs/MACOS.md)。
+需要 Qt 6.12（含 Quick 3D、HttpServer 等模块）、CMake ≥ 3.24、C++20 和 zlib；完整依赖、运行参数和测试见 [构建、运行与测试](docs/BUILDING.md)。Windows 见 [Windows 构建与部署](docs/WINDOWS.md)，macOS 见 [macOS 构建与自行安装](docs/MACOS.md)；macOS 的 Apple Silicon 未签名测试包由 [macOS build](https://github.com/Suzuco/mimic/actions/workflows/macos.yml) 工作流生成。
 
 ```bash
 cmake --preset dev
@@ -56,7 +57,7 @@ MCP 无状态、仅接受 POST，并默认只监听本机回环地址。完整�
 | [文件与格式](docs/FILES.md) | `.mimic` 项目、OBJ/FBX/GLB 交换能力与已知格式限制 |
 | [构建、运行与测试](docs/BUILDING.md) | 依赖、CMake 预设、启动参数、环境变量和测试套件 |
 | [Windows 构建与部署](docs/WINDOWS.md) | MSVC、Qt 模块、vcpkg zlib 与 `windeployqt` |
-| [macOS 构建与自行安装](docs/MACOS.md) | Apple Silicon、Qt 6.12、macdeployqt 与本地签名 |
+| [macOS 构建与自行安装](docs/MACOS.md) | Apple Silicon、未签名 CI DMG、Qt 6.12 与 macdeployqt |
 | [MCP 接入与工具参考](docs/MCP.md) | MCP 接入、32 个工具的 schema 与使用约定 |
 | [架构与数据模型](docs/ARCHITECTURE.md) | QML/JS 分层、渲染结构、C++ 边界与数据不变量 |
 | [Agent / 开发者指南](docs/AGENT_GUIDE.md) | 上车顺序、产品约束、开发与验证流程 |
@@ -69,6 +70,7 @@ MCP 无状态、仅接受 POST，并默认只监听本机回环地址。完整�
 
 ```text
 qml/          界面、Editor、网格/拓扑/蒙皮等 QML/JS 领域逻辑
+assets/       应用图标、logo 与品牌源资源
 src/          C++ 薄桥接层（渲染缓冲、文件、MCP HTTP、视口截图）
 tests/        QML 单元/回归测试与 C++ 二进制格式测试
 scripts/      运行与 MCP 冒烟测试
@@ -84,4 +86,4 @@ Mimic 自有代码以 **GNU GPL v3.0 或更高版本（GPL-3.0-or-later）** 发
 
 ## 已知限制
 
-当前是 v0.11.0 核心基础版本，不做动画、权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 仅提供 Apple Silicon 自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。
+当前是 v0.11.0 核心基础版本，不做动画、权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。

@@ -15,6 +15,8 @@
 - [x] MCP 返回简短文本摘要 + 完整 `structuredContent`
 - [x] 对象分组/取消分组（UI 菜单、大纲、快捷键、单次撤销）及 `group_objects` / `ungroup_objects`
 - [x] macOS Apple Silicon 自行编译文档与 `macos-arm64` 构建预设；CMake bundle 标识（`moe.suzuco.mimic`）
+- [x] 应用图标与横版 logo 切换为 chest kit；macOS `.icns`、Windows `.ico` 与运行时窗口图标
+- [x] macOS 未签名 CI 构建：Apple Silicon runner、CTest、ad-hoc `macdeployqt`、原生启动冒烟与 DMG artifact
 - [x] Windows 打包产物附带 LICENSE / THIRD_PARTY_NOTICES / LICENSES
 - [x] `move_vertices_batch`：一次事务批量移动焊接顶点，失败前先完成全部校验
 - [x] `get_mesh` 返回实际渲染 UV 与已保存面角 UV，并补充 `includeUVs` 开关和 UV 约定文档
@@ -200,10 +202,11 @@
 ### P3 I18N 与发布
 
 - [ ] 英文翻译填充、运行时语言切换
-- [ ] 安装包/AppImage/桌面文件与图标
+- [ ] 安装包、Linux AppImage 与桌面文件
 - [x] macOS Apple Silicon 构建与自行安装文档（`docs/MACOS.md`）
-- [ ] macOS CI 构建、Developer ID 签名与公证
-- [ ] 跨平台测试（Windows/macOS/Linux；Windows CI 已接入，等待实际 runner 验证）
+- [x] macOS 未签名 CI 构建（DMG artifact；不做 Developer ID 签名/公证）
+- [ ] macOS Developer ID 签名、公证与正式发布 workflow
+- [ ] 跨平台测试（Windows/macOS/Linux；Windows 与 macOS CI 已接入，等待实际 runner 验证）
 - [ ] 用户手册与示例项目库
 
 ## 明确不做（当前阶段）

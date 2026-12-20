@@ -1,0 +1,185 @@
+name: macOS build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4.5.0
+        with:
+          version: '6.12.0'
+          setup-python: false
+          # aqtinstall 3.3.0 (the latest PyPI release) still expects the old
+          # Qt 6.11+ repository layout without per-architecture folders, so it
+          # cannot find Qt 6.12's Updates.xml. Keep this pin in sync with the
+          # Windows workflow until a newer aqtinstall release includes the fix
+          # (upstream issue #959).
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
+          host: mac
+          target: desktop
+          arch: clang_64
+          modules: 'qtquick3d qtquicktimeline qtshadertools qthttpserver qtwebsockets'
+          cache: true
+
+      - name: Verify build environment
+        run: |
+          set -euo pipefail
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "Expected an Apple Silicon runner, got $(uname -m)." >&2
+            exit 1
+          fi
+          if [ -z "${QT_ROOT_DIR:-}" ] || [ ! -x "$QT_ROOT_DIR/bin/macdeployqt" ]; then
+            echo "QT_ROOT_DIR is not set or macdeployqt is missing." >&2
+            exit 1
+          fi
+          if ! command -v ninja >/dev/null 2>&1; then
+            brew install ninja
+          fi
+          xcodebuild -version
+          cmake --version
+          ninja --version
+          echo "Qt root: $QT_ROOT_DIR"
+
+      - name: Configure
+        run: cmake --preset macos-arm64
+
+      - name: Build
+        run: cmake --build --preset macos-arm64 --parallel
+
+      - name: Test
+        run: ctest --preset macos-arm64 --output-on-failure
+
+      - name: Read project version
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^project(Mimic VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)
+          if [ -z "$version" ]; then
+            echo "Could not read the project version from CMakeLists.txt." >&2
+            exit 1
+          fi
+          echo "MIMIC_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Package unsigned application
+        run: |
+          set -euo pipefail
+          app="build-macos/Mimic.app"
+          resources="$app/Contents/Resources"
+          test -x "$app/Contents/MacOS/Mimic"
+          test -f "$resources/app-icon.icns"
+          test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = "app-icon.icns"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "moe.suzuco.mimic"
+          cp LICENSE THIRD_PARTY_NOTICES.txt "$resources/"
+          cp -R LICENSES "$resources/"
+          "$QT_ROOT_DIR/bin/macdeployqt" "$app" -qmldir="$PWD/qml" -verbose=2
+          test "$(lipo -archs "$app/Contents/MacOS/Mimic")" = "arm64"
+          if otool -L "$app/Contents/MacOS/Mimic" | grep -F "$QT_ROOT_DIR"; then
+            echo "The app still references the build-machine Qt installation." >&2
+            exit 1
+          fi
+          test -f "$resources/LICENSE"
+          test -f "$resources/THIRD_PARTY_NOTICES.txt"
+          test -d "$resources/LICENSES"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          echo "Unsigned app bundle packaged and ad-hoc verified."
+
+      - name: Launch packaged app
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import subprocess
+          import sys
+
+          executable = pathlib.Path("build-macos/Mimic.app/Contents/MacOS/Mimic")
+          screenshot = pathlib.Path("dist/macos-smoke.png").resolve()
+          screenshot.parent.mkdir(parents=True, exist_ok=True)
+          screenshot.unlink(missing_ok=True)
+
+          environment = os.environ.copy()
+          for variable in (
+              "QT_PLUGIN_PATH",
+              "QT_QPA_PLATFORM_PLUGIN_PATH",
+              "QT_QPA_PLATFORM",
+              "QT_QPA_PLATFORMTHEME",
+              "QML_IMPORT_PATH",
+              "QML2_IMPORT_PATH",
+              "DYLD_LIBRARY_PATH",
+              "DYLD_FRAMEWORK_PATH",
+          ):
+              environment.pop(variable, None)
+          environment["QT_QPA_PLATFORM"] = "cocoa"
+          environment["QT_FORCE_STDERR_LOGGING"] = "1"
+
+          result = subprocess.run(
+              [
+                  str(executable),
+                  "--mcp-port", "0",
+                  "--screenshot", str(screenshot),
+                  "--screenshot-delay", "2500",
+              ],
+              env=environment,
+              timeout=60,
+              capture_output=True,
+              text=True,
+          )
+          sys.stdout.write(result.stdout)
+          sys.stderr.write(result.stderr)
+          if result.returncode != 0:
+              raise SystemExit(f"Packaged Mimic exited with code {result.returncode}")
+          if not screenshot.exists() or screenshot.stat().st_size == 0:
+              raise SystemExit("Packaged Mimic did not produce a screenshot")
+          print(f"Native launch produced {screenshot} ({screenshot.stat().st_size} bytes)")
+          PY
+
+      - name: Create unsigned DMG
+        run: |
+          set -euo pipefail
+          version="$MIMIC_VERSION"
+          dmg="dist/Mimic-${version}-macos-arm64-unsigned.dmg"
+          stage="dist/dmg"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          cp -R build-macos/Mimic.app "$stage/Mimic.app"
+          ln -s /Applications "$stage/Applications"
+          cp LICENSE THIRD_PARTY_NOTICES.txt "$stage/"
+          cp -R LICENSES "$stage/"
+          cat > "$stage/UNSIGNED-BUILD.txt" <<EOF
+          Mimic ${version} for macOS arm64
+
+          This is an unsigned test build built from ${GITHUB_SHA}.
+          It has no Developer ID signature and has not been notarized.
+
+          Requires macOS 14.4 or later on Apple Silicon (arm64).
+          On first launch, right-click Mimic.app and choose Open, or allow it in
+          System Settings > Privacy & Security.
+          EOF
+          hdiutil create -volname "Mimic ${version}" -srcfolder "$stage" -ov -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          shasum -a 256 "$dmg" > "${dmg}.sha256"
+          ls -lh "$dmg" "${dmg}.sha256"
+
+      - name: Upload unsigned artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Mimic-${{ env.MIMIC_VERSION }}-macos-arm64-unsigned
+          path: |
+            dist/Mimic-*-macos-arm64-unsigned.dmg
+            dist/Mimic-*-macos-arm64-unsigned.dmg.sha256
+          if-no-files-found: error

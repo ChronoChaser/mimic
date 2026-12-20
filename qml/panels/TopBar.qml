@@ -47,7 +47,7 @@ Item {
 
         Item {
             id: brandButton
-            width: brandText.x + brandText.implicitWidth
+            width: 106
             height: 50
 
             Rectangle {
@@ -58,22 +58,11 @@ Item {
                 radius: 7
                 color: brandMouse.containsMouse ? Ui.surfaceHover : "transparent"
             }
-            BrandMark {
+            BrandLogo {
+                anchors.verticalCenter: parent.verticalCenter
                 x: 0
-                y: brandText.y + (brandText.height - height) / 2
-                width: 27
-                height: 27
-            }
-            Text {
-                id: brandText
-                x: 35
-                y: root.barBaseline - baselineOffset
-                text: "Mimic"
-                color: Ui.text
-                font.family: Ui.fontDisplay
-                font.pixelSize: 16
-                font.weight: 600
-                font.letterSpacing: 0.1
+                width: 106
+                height: 29
             }
             MouseArea {
                 id: brandMouse

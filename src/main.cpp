@@ -6,6 +6,7 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -37,6 +38,7 @@ int main(int argc, char *argv[])
     application.setOrganizationName(QStringLiteral("Mimic"));
     application.setOrganizationDomain(QStringLiteral("mimic.local"));
     application.setApplicationVersion(QStringLiteral(MIMIC_VERSION));
+    application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/app-icon-256.png")));
 
     QLocale::setDefault(QLocale(QLocale::Chinese, QLocale::China));
     QQuickStyle::setStyle(QStringLiteral("Basic"));

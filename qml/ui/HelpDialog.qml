@@ -214,17 +214,12 @@ Popup {
 
             Item {
                 width: parent.width
-                height: 70
-                BrandMark { anchors.centerIn: parent; width: 64; height: 64 }
-            }
-            Text {
-                width: parent.width
-                text: qsTr("Mimic")
-                color: Ui.text
-                font.family: Ui.fontDisplay
-                font.pixelSize: 22
-                font.weight: 600
-                horizontalAlignment: Text.AlignHCenter
+                height: 58
+                BrandLogo {
+                    anchors.centerIn: parent
+                    width: 190
+                    height: 52
+                }
             }
             Text {
                 width: parent.width

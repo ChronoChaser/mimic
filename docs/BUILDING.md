@@ -17,7 +17,7 @@ openSUSE Tumbleweed 上对应的开发包通常包括：
 qt6-core-devel qt6-declarative-devel qt6-quick3d-devel qt6-httpserver-devel qt6-linguist-devel zlib-devel
 ```
 
-Windows 对应 MSVC（Visual Studio）+ Qt 6.12 + vcpkg 的 `zlib`，详见 [WINDOWS.md](WINDOWS.md)；macOS 对应 Xcode 16+、Qt 6.12 和 Apple Silicon，详见 [MACOS.md](MACOS.md)。
+Windows 对应 MSVC（Visual Studio）+ Qt 6.12 + vcpkg 的 `zlib`，详见 [WINDOWS.md](WINDOWS.md)；macOS 对应 Xcode 16+、Qt 6.12 和 Apple Silicon，详见 [MACOS.md](MACOS.md)。CI 工作流为 `.github/workflows/windows.yml` 和 `.github/workflows/macos.yml`；macOS 流程只生成未签名 DMG，不做 Developer ID 签名或公证。
 
 ## 构建
 

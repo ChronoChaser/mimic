@@ -20,6 +20,11 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
 
 find_package(ZLIB REQUIRED)
 
+if(APPLE)
+    set(MACOSX_BUNDLE_ICON_FILE "app-icon.icns")
+    set(MIMIC_APP_ICON_MACOS "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/app-icon.icns")
+endif()
+
 qt_standard_project_setup(REQUIRES 6.12)
 
 qt_add_executable(mimic
@@ -65,6 +70,9 @@ qt_add_resources(mimic "mimic_assets"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}"
     FILES
         ${MIMIC_QML_FILES}
+        assets/branding/app-icon-256.png
+        assets/branding/chest-mark.png
+        assets/branding/logo-on-dark.png
         LICENSE
         THIRD_PARTY_NOTICES.txt
 )
@@ -75,10 +83,27 @@ if(APPLE)
         OUTPUT_NAME "Mimic"
         MACOSX_BUNDLE_BUNDLE_NAME "Mimic"
         MACOSX_BUNDLE_GUI_IDENTIFIER "moe.suzuco.mimic"
+        MACOSX_BUNDLE_ICON_FILE "app-icon.icns"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2026 Suzuco Kitsuneko. GPL-3.0-or-later."
     )
+    set_source_files_properties("${MIMIC_APP_ICON_MACOS}" PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources
+    )
+    target_sources(mimic PRIVATE "${MIMIC_APP_ICON_MACOS}")
+endif()
+
+if(WIN32)
+    # Keep forward slashes in the quoted RC path: rc.exe treats the filename as
+    # a string literal, where native backslashes would be read as escapes.
+    set(MIMIC_APP_ICON_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/app-icon.ico")
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mimic.rc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/mimic.rc"
+        @ONLY
+    )
+    target_sources(mimic PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mimic.rc")
 endif()
 
 install(TARGETS mimic

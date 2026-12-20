@@ -51,29 +51,17 @@ Item {
             width: parent.width - 56
             spacing: 0
 
-            Row {
-                width: parent.width
-                spacing: 12
-                BrandMark {
-                    size: 42
-                    anchors.verticalCenter: parent.verticalCenter
+            Column {
+                spacing: 2
+                BrandLogo {
+                    width: 158
+                    height: 43
                 }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-                    Text {
-                        text: "Mimic"
-                        color: Ui.text
-                        font.family: Ui.fontDisplay
-                        font.pixelSize: 23
-                        font.weight: 600
-                    }
-                    Text {
-                        text: qsTr("轻量 3D 建模")
-                        color: Ui.textMuted
-                        font.family: Ui.fontFamily
-                        font.pixelSize: 11
-                    }
+                Text {
+                    text: qsTr("轻量 3D 建模")
+                    color: Ui.textMuted
+                    font.family: Ui.fontFamily
+                    font.pixelSize: 11
                 }
             }
 

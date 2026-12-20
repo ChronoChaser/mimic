@@ -17,6 +17,20 @@ Item {
         fileIo: fakeIo
     }
 
+    BrandMark {
+        id: brandMark
+        width: 44
+        height: 44
+        visible: false
+    }
+
+    BrandLogo {
+        id: brandLogo
+        width: 190
+        height: 52
+        visible: false
+    }
+
     TestCase {
         name: "HelpDialog"
         when: windowShown
@@ -41,6 +55,11 @@ Item {
             dialog.showMode("license")
             compare(dialog.mode, "license")
             compare(dialog.noticesText, "TEST LICENSE TEXT")
+        }
+
+        function test_brandAssetsLoad() {
+            tryVerify(function() { return brandMark.children[0].status === Image.Ready })
+            tryVerify(function() { return brandLogo.children[0].status === Image.Ready })
         }
     }
 }

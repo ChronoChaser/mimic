@@ -22,6 +22,7 @@
 - **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
 - **平台主题**。非 Windows 平台启动时使用 Qt 的 `generic` 平台主题，避免桌面主题插件在受限环境中读写 `~/.config`；Windows 使用原生 `windows` 平台主题。不要在 Windows 上强制 `generic`，`qwindows` 平台插件会在启动时访问冲突。
 - **字体只用系统回退**。文本和 Canvas 字体都从 `Qt.application.font.family` 取值，不打包字体，也不要硬编码 macOS/Windows 的字体名。缺少字形时依赖平台 fallback。
+- **品牌资源集中在 `assets/branding/`**。QML 通过 `BrandMark` / `BrandLogo` 使用新宝箱 mark 与横版 logo；不要再用 Canvas 重画旧金色宝箱。平台图标分别是 macOS 的 `app-icon.icns`、Windows 的 `app-icon.ico` 和运行时窗口图标 `app-icon-256.png`。
 - **UI 文案保持简短**。不要恢复大段说明性小字；必要的行为信息放进即时状态、tooltip、帮助页或文档，不要堆在属性面板里。
 - **许可证兼容**。Mimic 以 GPL-3.0-or-later 发布，Qt Quick 3D、Qt HTTP Server、Qt Quick Timeline 使用 GPLv3 开源模块。新增依赖或生成二进制时不得引入与 GPLv3 冲突的条款，并同步更新 `THIRD_PARTY_NOTICES.txt`。
 - **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步使用手册/帮助。后续新功能默认沿用这一原则。
@@ -39,6 +40,7 @@
 
 | 路径 | 职责 | 修改注意 |
 | --- | --- | --- |
+| `assets/branding/` | 应用图标、横版 logo、独立宝箱 mark 与品牌说明 | 改图标时同步 `.icns`、`.ico`、运行时 PNG 与 CMake/Windows 资源；不要重复造 Canvas 版本 |
 | `qml/Editor.qml` | 文档、选择、对象层级、骨骼、变换、历史、序列化 | 单一事实来源；`parentId`/空组/世界变换必须贯穿导入、导出、撤销；UI/MCP 都调用公开函数 |
 | `qml/js/mesh.js` | 基元生成、多边形/quad 拓扑、法线、边、顶点/面编辑 | 保持 `uniquePositions` / `faces` / `vertexToUnique` / `uniqueToVertices` 不变量；不要用渲染对角线作为拓扑边 |
 | `qml/js/skin.js` | 自动权重、绑定、线性混合蒙皮 | 目前是对象局部空间；修改坐标空间必须同步 arch 文档和测试 |
@@ -66,7 +68,7 @@
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
 | `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
 | `docs/MANUAL.md` / `docs/FILES.md` / `docs/BUILDING.md` | 用户手册、文件格式与构建测试 | README 只保留概览；具体行为与限制写入手册并保持链接 |
-| `CMakePresets.json` / `docs/WINDOWS.md` / `docs/MACOS.md` / `.github/workflows/windows.yml` | 跨平台构建入口 | `dev` 用于本地 Ninja；`windows-msvc` 需要 MSVC 环境、`QT_ROOT_DIR` 与 `VCPKG_ROOT`；`macos-arm64` 需要 macOS 14.4+、Qt 6.12 与 `QT_ROOT_DIR` |
+| `CMakePresets.json` / `docs/WINDOWS.md` / `docs/MACOS.md` / `.github/workflows/{windows,macos}.yml` | 跨平台构建与 CI 入口 | `dev` 用于本地 Ninja；`windows-msvc` 需要 MSVC 环境、`QT_ROOT_DIR` 与 `VCPKG_ROOT`；`macos-arm64` 需要 macOS 14.4+、Qt 6.12 与 `QT_ROOT_DIR`；macOS CI 只生成未签名 DMG |
 | `tests/` | QML 测试（editor/mesh/topology） | 改数据模型/撤销/蒙皮/拓扑时加断言 |
 | `scripts/mcp_smoke.py` | 黑盒 MCP 回归 | 新工具应加入覆盖 |
 
@@ -86,7 +88,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-完整的依赖、启动参数与测试说明见 [BUILDING.md](BUILDING.md)。Windows 构建使用 `windows-msvc` 预设，需在 MSVC 开发环境（如 VS Developer PowerShell）中运行；依赖、验证和 `windeployqt` 部署步骤见 [WINDOWS.md](WINDOWS.md)。macOS 构建使用 `macos-arm64` 预设，依赖、`macdeployqt` 和本地签名限制见 [MACOS.md](MACOS.md)。CI 工作流为 `.github/workflows/windows.yml`，会自动定位 runner 上当前的 Visual Studio 并加载开发环境；macOS 当前由用户本地编译。
+完整的依赖、启动参数与测试说明见 [BUILDING.md](BUILDING.md)。Windows 构建使用 `windows-msvc` 预设，需在 MSVC 开发环境（如 VS Developer PowerShell）中运行；依赖、验证和 `windeployqt` 部署步骤见 [WINDOWS.md](WINDOWS.md)。macOS 构建使用 `macos-arm64` 预设，依赖、`macdeployqt` 和本地签名限制见 [MACOS.md](MACOS.md)。CI 工作流为 `.github/workflows/windows.yml` 和 `.github/workflows/macos.yml`；Windows 流程会自动定位当前 Visual Studio 并加载开发环境，macOS 流程在 Apple Silicon runner 上编译、测试并生成未签名 DMG。
 
 如果新增了 QML 文件或修改了 CMake glob：
 
@@ -240,7 +242,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 50. **环切/多切割以选中对象为筛选器**。`topologyCandidateObjects()` 在 `selectedObjectIds` 非空时只返回选中对象（组会展开到子网格），否则返回全部可见可编辑网格；环切悬停要跨候选找最近边并 `activateObjectForTool()`，多切割对每个候选独立预检后一次事务应用。
 51. **多切割是单条连续非自交曲线**。`Mesh.freeformCut()` 当前按屏幕线段与网格边求交，每个面必须恰好有两个边界交点；自交/打结会产生分支或 >2 交点，必须明确拒绝而不是部分修改。`Mesh.polylineSelfIntersects()` 在编辑前检查。
 52. **绑定目标要有 active 兜底**。`bindSkin()` 不能只依赖 `selectedObjectIds`：先过滤选中网格，若为空再用 active mesh；对象局部非均匀缩放在绑定时必须用 `Mesh.applyScale()` 烘焙进网格并把 `object.scale` 置 1，不能直接在世界非均匀缩放下做局部 LBS，否则旋转会产生剪切/扭曲。所有目标应在 `performEdit` 前进 preflight，失败要报告具体原因，避免空撤销。
-53. **顶部栏以文本基线对齐**。`TopBar.barBaseline` 是唯一基线；文本菜单/品牌/状态/MCP 的状态文字都从这条基线定位（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。图标按钮中心按同一光学行对齐。
+53. **顶部栏文本以基线对齐**。`TopBar.barBaseline` 是文件/编辑/帮助菜单、状态、MCP 和场景标题等文本的唯一基线（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。左上角 `BrandLogo` 是图片，在栏高内垂直居中，不套用文本基线。图标按钮中心按同一光学行对齐。
 54. **骨骼控制点是逆变换后的世界点驱动**。选中关节时 Canvas 绘制头/尾/屏幕旋转环；头拖动调用 `_moveBoneSubtree()`，尾端用屏幕平面目标点旋转，旋转环用相机 forward 轴施加屏幕角增量。正常模式由 Viewport 包一次 `beginUserEdit/endUserEdit`，预览模式不写历史；不要在每次 mousemove 里 `performEdit`。
 55. **每根骨骼拥有出射段，不是入射线**。`Skin.boneSegments()` 必须用 `bone.head -> 第一个子关节 head`（叶关节用 `head + quat*length`），不能用 `parent.head -> bone.head`；否则多段链会把每根骨骼的权重挂到上一段，控制整体错位。骨骼线、尾端控制和 IK 目标也要使用同一出射段。
 56. **非均匀对象缩放在蒙皮前必须烘焙**。`Skin.deform` 在对象局部空间做 LBS；若再用非均匀 object scale 包住，世界旋转无法由局部四元数表示，会剪切/扭曲。`bindSkin` 对非均匀目标先用 `Mesh.applyScale()` 烘焙并重置 scale，再计算 `bindPose`；已绑定对象缩放后需要重新绑定。
@@ -313,6 +315,7 @@ ctest --test-dir build --output-on-failure
 - [ ] MCP.md 的工具列表/参数/示例是否同步？
 - [ ] ROADMAP 的完成/未完成状态是否同步？
 - [ ] translations 是否需要 lupdate？
+- [ ] 品牌图标/logo 是否同时更新了运行时 QML、平台图标与文档？
 - [ ] 测试与截图是否更新？
 
 如果以上有一项未完成，明确标注「文档待更新，原因」，不要默默留下过期文档。

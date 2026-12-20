@@ -4,8 +4,8 @@
 
 Mimic 使用 Qt 6.12 的 QML、Quick 3D 和本地 HTTP 服务。当前发布目标是
 **Apple Silicon（arm64）**，最低系统版本为 **macOS 14.4**。本仓库不提供
-已签名、已公证的 macOS 官方二进制；如果希望使用官方构建，请自行从源码
-编译。
+已签名、已公证的 macOS 官方二进制；GitHub Actions 的 `macOS build` 工作流
+会生成未签名的 Apple Silicon 测试包，也可以按本页自行编译。
 
 ## 依赖
 
@@ -77,6 +77,25 @@ ctest --test-dir build-macos --output-on-failure
 附带 `qmltestrunner`，QML 测试会被 CMake 跳过，请以 C++ 测试和 MCP smoke
 为准并自行确认。
 
+## GitHub Actions 未签名构建
+
+[.github/workflows/macos.yml](../.github/workflows/macos.yml) 会在 push、
+pull request 和手动触发时运行，使用 GitHub 托管的 Apple Silicon
+`macos-15` runner：
+
+1. 安装 Qt 6.12 和所需模块；
+2. 使用 `macos-arm64` 预设编译并运行 CTest；
+3. 用 `macdeployqt` 部署 Qt 框架和 QML 插件；
+4. 启动打包后的 `Mimic.app` 做一次原生 Cocoa 截图冒烟测试；
+5. 生成 `Mimic-<version>-macos-arm64-unsigned.dmg` 与 `.sha256`，上传为
+   Actions artifact；在对应运行页的 Artifacts 区域下载。
+
+该工作流不读取任何 Apple 凭据，也不做 Developer ID 签名或公证：
+`macdeployqt` 仅使用 ad-hoc 签名。下载的 DMG 首次打开时可能被 Gatekeeper
+拦截，请右键 `Mimic.app` 选择“打开”，或在“系统设置 → 隐私与安全性”中
+允许。DMG 根目录和应用包 `Contents/Resources` 都带 `LICENSE`、
+`THIRD_PARTY_NOTICES.txt`、`LICENSES/`，并附有 `UNSIGNED-BUILD.txt`。
+
 ## 本地运行
 
 构建完成后可以直接运行应用包内的可执行文件：
@@ -130,8 +149,8 @@ macdeployqt 默认使用 ad-hoc 签名，适合本机运行和开发测试。将
 3. 用 `xcrun notarytool` 提交公证，并把公证票据 staple 到 `.app`；
 4. 创建 DMG，允许用户直接把 `Mimic.app` 拖入 Applications。
 
-项目当前没有配置自动签名/公证和 GitHub macOS release workflow；如果后续
-需要官方 DMG，请另外申请开发者账号并配置签名凭据。
+项目当前配置了未签名 CI 构建，但没有自动签名/公证和正式发布 workflow；
+如果后续需要官方 DMG，请另外申请开发者账号并配置签名凭据。
 
 ## 分发源码构建的二进制
 
@@ -147,6 +166,8 @@ macdeployqt 默认使用 ad-hoc 签名，适合本机运行和开发测试。将
 
 - 当前只验证 Apple Silicon 构建；Intel Mac 不在本版本的发布目标内。
 - macOS 14.4 以下不受 Qt 6.12 支持。
-- 没有官方签名、公证、DMG 自动打包或 Mac App Store 分发。
-- 当前 macOS 构建由用户本地完成；如果以后提供 CI 构建产物，需要补充
-  对应的源码和第三方许可分发流程。
+- 没有官方签名、公证或 Mac App Store 分发；CI 产物只是未签名的测试构建。
+- CI 构建在 GitHub 托管 runner 上完成；打包后的原生 UI 仍建议在真实
+  Apple Silicon Mac 上人工验收。
+- Qt 安装包缺少 `qmltestrunner` 时，CI 中的 QML 测试会被跳过，C++ 测试和
+  MCP smoke 仍会运行。

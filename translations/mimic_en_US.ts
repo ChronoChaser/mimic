@@ -1202,23 +1202,23 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+230"/>
+        <location line="+225"/>
         <source>开源软件许可证</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-229"/>
+        <location line="-224"/>
         <source>操作与快捷键</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+234"/>
+        <location line="+229"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-198"/>
+        <location line="-193"/>
         <source>工具与选择</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1363,7 +1363,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+72"/>
         <source>轻量 3D 建模工具</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1378,7 +1378,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-168"/>
+        <location line="-163"/>
         <source>编辑</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1395,11 +1395,6 @@
     <message>
         <location line="+7"/>
         <source>文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+73"/>
-        <source>Mimic</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2503,7 +2498,7 @@
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../qml/panels/TopBar.qml" line="+94"/>
+        <location filename="../qml/panels/TopBar.qml" line="+83"/>
         <location line="+194"/>
         <source>文件</source>
         <translation type="unfinished"></translation>
@@ -3259,12 +3254,12 @@
 <context>
     <name>WelcomeOverlay</name>
     <message>
-        <location filename="../qml/viewport/WelcomeOverlay.qml" line="+72"/>
+        <location filename="../qml/viewport/WelcomeOverlay.qml" line="+61"/>
         <source>轻量 3D 建模</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <source>欢迎使用 Mimic</source>
         <translation type="unfinished"></translation>
     </message>

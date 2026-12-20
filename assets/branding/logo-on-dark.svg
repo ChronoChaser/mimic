@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730 200"><defs><linearGradient id="lid" x1="0" y1="0" x2=".65" y2="1"><stop stop-color="#A2F5D7"/><stop offset="1" stop-color="#27B6B4"/></linearGradient><linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#258E99"/><stop offset="1" stop-color="#176777"/></linearGradient><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#294C5D"/><stop offset="1" stop-color="#101C2E"/></linearGradient></defs><g transform="translate(-38 -77) scale(.34)"><g stroke="#122F40" stroke-width="12" stroke-linejoin="round">
+<path d="M230 480 610 550V760L230 690Z" fill="url(#body)"/>
+<path d="M610 550 790 438V648L610 760Z" fill="#14596C"/>
+<path d="M230 480 Q240 355 324 328 Q390 313 410 368 L790 438 Q770 383 704 398 Q620 425 610 550Z" fill="url(#lid)"/>
+<path d="M610 550 Q620 425 704 398 Q770 383 790 438Z" fill="#208A94"/>
+</g>
+<g fill="none" stroke="#125969" stroke-width="7" stroke-linejoin="round"><path d="M232 581 608 650"/><path d="M615 651 786 544"/></g>
+<g fill="none" stroke-linejoin="round">
+<path d="M300 493 Q310 368 394 341 Q460 326 480 381 M535 536 Q545 411 629 384 Q695 369 715 424" stroke="#184959" stroke-width="28"/>
+<path d="M300 493 Q310 368 394 341 Q460 326 480 381 M535 536 Q545 411 629 384 Q695 369 715 424" stroke="#FFC573" stroke-width="17"/>
+<path d="M300 493V703 M535 536V746 M230 480 610 550 790 438 M230 690 610 760 790 648" stroke="#15394A" stroke-width="27"/>
+<path d="M300 493V703 M535 536V746 M230 480 610 550 790 438 M230 690 610 760 790 648" stroke="#F4B35F" stroke-width="15"/>
+</g>
+<g transform="translate(421 531) skewY(10.4)">
+<path d="M-39 0H39V65L24 81H-24L-39 65Z" fill="#102F42" stroke="#FFC573" stroke-width="9" stroke-linejoin="round"/>
+<path d="M-24 52V23H-16L0 40 16 23H24V52H15V36L0 51-15 36V52Z" fill="#7BE5CB"/>
+</g>
+<g fill="#FFE0A0"><circle cx="300" cy="676" r="5"/><circle cx="535" cy="718" r="5"/><circle cx="748" cy="638" r="5"/></g></g><g transform="translate(282 41)"><g fill="none" stroke="#EAF6F2" stroke-width="15" stroke-linecap="square" stroke-linejoin="bevel"><path d="M16 94V24H29L62 64 95 24H108V94"/><path d="M140 24V94"/><path d="M173 94V24H186L219 64 252 24H265V94"/><path d="M298 24V94"/><path d="M393 34 380 24H347L333 38V80L347 94H380L393 84"/></g></g></svg>
