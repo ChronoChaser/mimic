@@ -12,11 +12,19 @@ Item {
     width: 720
     height: 480
 
+    // Exercise Qt sequence wrappers, not only native JavaScript arrays.
+    property list<real> coords: [0, 1, 0]
+
     Editor {
         id: editor
     }
 
     AnnotationDialog { id: noteDialog; editor: editor }
+
+    Connections {
+        target: editor
+        function onAnnotationRequested(draft) { noteDialog.showNote(draft) }
+    }
 
     TestCase {
         name: "EditorCore"
@@ -40,6 +48,47 @@ Item {
             compare(hit[0].faces, [0])
             compare(hit[0].vertices, [])
             compare(hit[0].edges, [])
+        }
+
+        function test_annotationCreation() {
+            editor.newScene()
+            editor.annotateSelection()
+            tryCompare(noteDialog, "opened", true)
+            keyClick(Qt.Key_A)
+            noteDialog.submit()
+            compare(noteDialog.errorText, "")
+            compare(editor.annotations.length, 1)
+            var obj = editor.addPrimitive("box")
+            editor.annotationRequested(editor.annotationDraft(coords, obj.id, coords))
+            tryCompare(noteDialog, "opened", true)
+            keyClick(Qt.Key_B)
+            noteDialog.submit()
+            compare(noteDialog.errorText, "")
+            compare(editor.annotations.length, 2)
+            compare(editor.annotations[1].objectId, obj.id)
+            compare(editor.annotation(editor.activeAnnotationId).normal, [0, 1, 0])
+
+            editor.annotationRequested(editor.annotationDraft(coords, obj.id, coords))
+            tryCompare(noteDialog, "opened", true)
+            keyClick(Qt.Key_C)
+            var attachment = findChild(noteDialog.contentItem, "annotationAttachment")
+            verify(attachment.active)
+            attachment.clicked()
+            verify(!attachment.active)
+            noteDialog.submit()
+            compare(noteDialog.errorText, "")
+            compare(editor.annotations.length, 3)
+            compare(editor.annotations[2].objectId, "")
+            compare(editor.annotations[2].position, [0, 1, 0])
+            compare(editor.annotations[2].normal, [0, 1, 0])
+
+            var invalid = editor.annotationDraft([0, NaN, 0])
+            invalid.content = "坐标无效"
+            editor.annotationRequested(invalid)
+            noteDialog.submit()
+            compare(noteDialog.errorText, "注记坐标无效，请重新放置")
+            compare(editor.annotations.length, 3)
+            noteDialog.close()
         }
 
         function test_annotationDialog() {

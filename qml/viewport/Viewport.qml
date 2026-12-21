@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick3D
 import "../ui"
 import "../js/math3d.js" as M
+import "../js/annotations.js" as Notes
 import "../js/mesh.js" as Mesh
 import "../js/theme.js" as Ui
 
@@ -1290,8 +1291,9 @@ Item {
         if (name.indexOf("mesh:") === 0) {
             var p = hit.scenePosition
             var n = hit.sceneNormal
-            editor.annotationRequested(editor.annotationDraft([p.x, p.y, p.z], name.slice(5),
-                                                               [n.x, n.y, n.z]))
+            var normal = n && [n.x, n.y, n.z]
+            if (!Notes.triple(normal) || !M.lengthSquared(normal)) normal = null
+            editor.annotationRequested(editor.annotationDraft([p.x, p.y, p.z], name.slice(5), normal))
             return
         }
         var t = editor.cameraTarget

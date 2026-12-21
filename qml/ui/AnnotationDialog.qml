@@ -31,6 +31,9 @@ Popup {
 
     function showNote(note) {
         loading = true
+        // Qt may deliver QML sequences through the signal. Detach the JSON
+        // record so coordinates are ordinary arrays, just as in scene files.
+        note = JSON.parse(JSON.stringify(note))
         draft = note
         errorText = ""
         content.text = note.content
@@ -72,6 +75,7 @@ Popup {
     }
 
     function submit() {
+        Qt.inputMethod.commit()
         try { saveChanges() }
         catch (e) { errorText = e.message }
     }
@@ -164,6 +168,7 @@ Popup {
                     }
                     FlatButton {
                         id: attached
+                        objectName: "annotationAttachment"
                         visible: !!draft && !!draft.objectId
                         text: active ? qsTr("跟随对象") : qsTr("固定在世界空间")
                         onClicked: active = !active

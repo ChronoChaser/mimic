@@ -44,18 +44,26 @@ function stamp(s) {
 }
 
 function validate(a, objects) {
-    if (!a || typeof a.id !== "string" || !/^ann-[1-9][0-9]{0,9}$/.test(a.id)
-            || !text(a.content) || !text(a.author) || ["user", "agent"].indexOf(a.origin) < 0
-            || typeof a.reply !== "string" || !triple(a.position)
-            || typeof a.objectId !== "string" || (a.objectId && !objects[a.objectId])
-            || ["point", "vector", "sphere"].indexOf(a.type) < 0
-            || (a.type === "sphere" && !(typeof a.radius === "number" && isFinite(a.radius) && a.radius > 0))
-            || (a.type === "vector" && (!triple(a.vector) || !M.lengthSquared(a.vector)))
-            || (a.normal != null && !triple(a.normal))
-            || (a.read !== null && !stamp(a.read))
-            || (a.resolution !== null && (!a.read || !stamp(a.resolution)
-                || outcomes.indexOf(a.resolution.type) < 0 || typeof a.resolution.response !== "string")))
-        throw new Error(qsTr("注记内容、定位或回执无效"))
+    if (!a || typeof a.id !== "string" || !/^ann-[1-9][0-9]{0,9}$/.test(a.id))
+        throw new Error(qsTr("注记编号无效"))
+    if (!text(a.content)) throw new Error(qsTr("请填写注记内容"))
+    if (!text(a.author) || ["user", "agent"].indexOf(a.origin) < 0)
+        throw new Error(qsTr("注记发起人无效"))
+    if (typeof a.reply !== "string") throw new Error(qsTr("用户回复格式无效"))
+    if (!triple(a.position)) throw new Error(qsTr("注记坐标无效，请重新放置"))
+    if (typeof a.objectId !== "string" || (a.objectId && !objects[a.objectId]))
+        throw new Error(qsTr("找不到注记附着的对象"))
+    if (["point", "vector", "sphere"].indexOf(a.type) < 0)
+        throw new Error(qsTr("请选择注记类型"))
+    if (a.type === "sphere" && !(typeof a.radius === "number" && isFinite(a.radius) && a.radius > 0))
+        throw new Error(qsTr("球形半径必须大于零"))
+    if (a.type === "vector" && (!triple(a.vector) || !M.lengthSquared(a.vector)))
+        throw new Error(qsTr("请输入非零的 XYZ 矢量"))
+    if (a.normal != null && !triple(a.normal)) throw new Error(qsTr("注记表面法线无效"))
+    if (a.read !== null && !stamp(a.read)) throw new Error(qsTr("已阅人或已阅时间无效"))
+    if (a.resolution !== null && (!a.read || !stamp(a.resolution)
+            || outcomes.indexOf(a.resolution.type) < 0 || typeof a.resolution.response !== "string"))
+        throw new Error(qsTr("注记处理记录无效"))
 }
 
 function validateList(notes, objects) {
