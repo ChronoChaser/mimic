@@ -128,6 +128,7 @@ Popup {
                                   { key: "Shift / Ctrl", label: qsTr("加选 / 切换") },
                                   { key: qsTr("左键拖拽"), label: qsTr("框选") },
                                   { key: "Enter / Backspace", label: qsTr("生成面确认 / 撤回") },
+                                  { key: qsTr("双击注记"), label: qsTr("编辑 · Ctrl+Enter 确认") },
                                   { key: "Esc", label: qsTr("取消 / 退出") }
                               ] },
                             { title: qsTr("视口"),

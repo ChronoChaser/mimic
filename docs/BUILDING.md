@@ -82,7 +82,7 @@ ctest --preset dev --output-on-failure
 - `mimic_fileformats_qml`：OBJ/ASCII FBX 的 UV、材质、贴图、层级与骨骼蒙皮转换。
 - `mimic_help_qml`：快捷键/关于/开源许可证页的模式切换和许可证文本加载。
 - `mimic_fbx_binary`、`mimic_glb_binary`：二进制 FBX 夹具与 GLB 读写往返。
-- `mimic_mcp_smoke`：自动启动无头 Mimic，覆盖 32 个工具、自定义网格、结构化网格分页、视口 PNG、保存/导出、对象分组、Origin 安全策略和错误处理。
+- `mimic_mcp_smoke`：自动启动无头 Mimic，覆盖 41 个工具、自定义网格、结构化网格分页、视口 PNG、保存/导出、对象分组、Origin 安全策略和错误处理。
 
 MCP 黑盒 smoke 也可以单独运行：
 
@@ -90,7 +90,7 @@ MCP 黑盒 smoke 也可以单独运行：
 python3 scripts/mcp_smoke.py --launch ./build/mimic
 ```
 
-该脚本默认自己启动一个新的 Mimic 进程，并验证 32 个工具及主要调用路径。应用使用系统默认字体与字形回退，不随仓库打包字体。
+该脚本默认自己启动一个新的 Mimic 进程，并验证 41 个工具及主要调用路径。应用使用系统默认字体与字形回退，不随仓库打包字体。
 
 ### 开发 QML
 

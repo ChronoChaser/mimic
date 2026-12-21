@@ -16,6 +16,7 @@ Item {
         : 6
     property bool welcomeActive: false
     // MCP viewport captures temporarily turn this off for a clean image.
+    property bool showAnnotations: true
     property bool showHud: true
     signal layoutRequested(string mode)
     signal welcomeDismissed()
@@ -54,7 +55,10 @@ Item {
     function refreshLabels() {
         if (!editor)
             return
-        if (editor.extrudeDragActive) {
+        if (editor.placingAnnotation || editor.activeAnnotationId) {
+            modeLabel = qsTr("注记")
+            detailLabel = editor.placingAnnotation ? qsTr("点击放置 · Esc 取消") : editor.activeAnnotationId
+        } else if (editor.extrudeDragActive) {
             modeLabel = qsTr("挤出")
             detailLabel = qsTr("拖动中 · %1 m").arg(editor.extrudeDragDistance.toFixed(2))
         } else if (editor.loopCutActive) {
@@ -153,6 +157,7 @@ Item {
     Connections {
         target: viewport.editor
         enabled: viewport.editor !== null
+        function onPlacingAnnotationChanged() { viewport.refreshLabels() }
         function onSelectionChanged() { viewport.refreshLabels() }
         function onSelectionModeChanged() { viewport.refreshLabels() }
         function onFaceCreateActiveChanged() { viewport.refreshLabels() }
@@ -1082,6 +1087,7 @@ Item {
 
         TransformGizmo {
             id: gizmo
+            visible: !!editor && editor.gizmoVisible && (viewport.showAnnotations || !editor.activeAnnotationId)
             editor: viewport.editor
             view3d: overlayView
             camera: overlayCamera
@@ -1264,6 +1270,36 @@ Item {
         }
     }
 
+    AnnotationOverlay {
+        id: notes
+        editor: viewport.editor
+        view: view3d
+        visible: viewport.showAnnotations && !!editor && editor.annotations.length > 0
+    }
+    Rectangle {
+        visible: viewport.showAnnotations && editor && editor.placingAnnotation && interaction.containsMouse && !dragMode
+        x: interaction.hoverX - 6; y: interaction.hoverY - 6
+        width: 12; height: 12; radius: 6
+        color: Ui.alpha(Ui.accent, 0.3); border.color: Ui.accent
+    }
+
+    function placeNote(x, y) {
+        var hit = view3d.pick(x, y)
+        var name = hit.objectHit ? hit.objectHit.objectName : ""
+        editor.placingAnnotation = false
+        if (name.indexOf("mesh:") === 0) {
+            var p = hit.scenePosition
+            var n = hit.sceneNormal
+            editor.annotationRequested(editor.annotationDraft([p.x, p.y, p.z], name.slice(5),
+                                                               [n.x, n.y, n.z]))
+            return
+        }
+        var t = editor.cameraTarget
+        var center = _viewRay(width / 2, height / 2)
+        var point = center && _rayPlanePoint(_viewRay(x, y), [t.x, t.y, t.z], center.dir)
+        if (point) editor.annotationRequested(editor.annotationDraft(point))
+    }
+
     MouseArea {
         id: interaction
         anchors.fill: parent
@@ -1272,6 +1308,8 @@ Item {
         property real hoverX: 0
         property real hoverY: 0
         cursorShape: {
+            if (editor && editor.placingAnnotation) return Qt.CrossCursor
+            if (notes.hovered) return Qt.PointingHandCursor
             if (dragMode === "orbit")
                 return Qt.ClosedHandCursor
             if (dragMode === "pan")
@@ -1309,6 +1347,11 @@ Item {
             marqueeEndX = mouse.x
             marqueeEndY = mouse.y
             var alt = (mouse.modifiers & Qt.AltModifier) !== 0
+            if (!alt && mouse.button === Qt.LeftButton && editor && !editor.activeTopologyTool
+                    && (editor.placingAnnotation || notes.hit(mouse.x, mouse.y))) {
+                dragMode = "annotation"
+                return
+            }
             if (editor && editor.bonePreviewActive && editor.ikTargetActive
                     && !alt && mouse.button === Qt.LeftButton
                     && _nearIKHandle(mouse.x, mouse.y)) {
@@ -1391,6 +1434,7 @@ Item {
         }
 
         onPositionChanged: function(mouse) {
+            notes.hovered = dragMode ? "" : notes.hit(mouse.x, mouse.y)
             hoverX = mouse.x
             hoverY = mouse.y
             var dx = mouse.x - lastX
@@ -1483,6 +1527,12 @@ Item {
         }
 
         onReleased: function(mouse) {
+            if (dragMode === "annotation") {
+                dragMode = ""
+                if (editor.placingAnnotation) placeNote(mouse.x, mouse.y)
+                else editor.selectAnnotation(notes.hit(mouse.x, mouse.y))
+                return
+            }
             if (boneDragMode !== "") {
                 _endBoneControlDrag()
                 dragMode = ""
@@ -1531,7 +1581,12 @@ Item {
         }
 
         onDoubleClicked: function(mouse) {
-            if (!(mouse.modifiers & Qt.AltModifier))
+            var id = notes.hit(mouse.x, mouse.y)
+            if (id && !(mouse.modifiers & Qt.AltModifier)) {
+                dragMode = ""
+                editor.selectAnnotation(id)
+                editor.annotationRequested(editor.annotation(id))
+            } else if (!(mouse.modifiers & Qt.AltModifier))
                 editor.frameSelection()
         }
 
@@ -1541,6 +1596,7 @@ Item {
         }
 
         onExited: {
+            notes.hovered = ""
             gizmo.hoverAxis = ""
             if (editor)
                 editor.setHoverTopology("", -1)

@@ -322,8 +322,11 @@ Node {
 
     function endDrag() {
         if (drag && drag.started
-                && !(editor.bonePreviewActive && editor.selectionMode === "bone"))
+                && !(editor.bonePreviewActive && editor.selectionMode === "bone")) {
             editor.endUserEdit()
+            var id = editor.activeAnnotationId
+            if (id && editor.annotation(id).resolution) editor.annotationMoved(id)
+        }
         drag = null
         activeAxis = ""
         hoverAxis = ""

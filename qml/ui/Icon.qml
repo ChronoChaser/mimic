@@ -284,6 +284,12 @@ Item {
                 dot(3.5, 16.5, 1.1)
                 dot(20.5, 5.2, 1.1)
                 break
+            case "annotation":
+                path([4,4,20,4,20,16,13,16,8,21,8,16,4,16], true)
+                dot(8,10,1)
+                dot(12,10,1)
+                dot(16,10,1)
+                break
             case "plus":
                 line(12, 5, 12, 19)
                 line(5, 12, 19, 12)

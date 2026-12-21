@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.11` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.12` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -38,7 +38,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
         │                               │
 ┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
 │ McpTools.js             │   │ MeshGeometry (C++)            │
-│ 32 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+│ 41 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
 └───────┬─────────────────┘   └───────────────────────────────┘
         │ QML signal bridge
 ┌───────▼─────────────────────────────────────────────────────┐
@@ -158,7 +158,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 **几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据；有图像贴图时 `Mesh.texturedTriangleVertexData()` 生成 `[pos(3), normal(3), uv(2)]`。`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`；`setTexturedTriangleData()` 额外注册 `TexCoord0Semantic`。
 
-**几何与渲染的持久化**：`.mimic` v4 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
+**几何与渲染的持久化**：`.mimic` v5 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
 
 ### 4.2.1 拓扑编辑
 
@@ -379,6 +379,11 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 **地面**：`GroundPlane.qml` 只绘制网格线，不再绘制不透明地板平面，因此 y=0 平面不会遮挡位于其下方或与其相交的模型。
 
+### 空间注记
+
+`Editor.annotations` 独立于 objects 和 bones。选择模式 `annotation` 仅允许移动。文档记录采用替换更新，快照共享未改变的记录。显隐由 `hiddenAnnotations` 单独保存。附着对象删除或组解散前先转换到世界坐标。
+`js/annotations.js` 负责局部/世界坐标转换、校验、状态推导和球与基础网格相交查询。`AnnotationOverlay.qml` 通过每个 View3D 的相机投影绘制固定像素图钉、矢量和范围。主视口处理拾取，`AnnotationDialog` 和 MCP 共用 Editor 的写入接口。
+
 ## 7. 撤销与文档
 
 - `Editor` 使用**快照式撤销**，栈上限 60。
@@ -391,12 +396,13 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 8. 项目格式
 
-扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 4`（加载器兼容 v1/v2/v3）。
+扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 5`（加载器兼容 v1/v2/v3/v4）。
 
 ```json
 {
   "format": "mimic-scene",
-  "version": 4,
+  "version": 5,
+  "annotations": [],
   "name": "宝箱怪 · 示例",
   "materials": [
     { "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,

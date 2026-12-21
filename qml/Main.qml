@@ -38,7 +38,8 @@ ApplicationWindow {
                                   || importMeshDialog.visible
                                   || exportObjDialog.visible || exportFbxDialog.visible
                                   || exportGlbDialog.visible
-    property bool shortcutsEnabled: !textEntryActive && !helpDialog.opened
+    property bool shortcutsEnabled: !textEntryActive && !annotationDialog.visible && !reopenDialog.visible
+                                      && !helpDialog.opened
                                       && !settingsDialog.opened && !unsavedDialog.opened
                                       && !fileDialogOpen
                                       && !(outlinerWindow.textEntryActive
@@ -504,6 +505,27 @@ ApplicationWindow {
         anchors.topMargin: 96
     }
 
+    ConfirmDialog {
+        id: reopenDialog
+        property string noteId
+        title: qsTr("重新打开注记？")
+        message: qsTr("注记的位置或范围已改变。需要清除已阅和处理记录吗？")
+        acceptText: qsTr("重新打开")
+        rejectText: qsTr("保留记录")
+        onAccepted: {
+            var a = editor.annotation(noteId)
+            if (a) {
+                a.read = a.resolution = null
+                editor.saveAnnotation(a, false)
+            }
+        }
+    }
+
+    AnnotationDialog {
+        id: annotationDialog
+        editor: editor
+    }
+
     HelpDialog {
         id: helpDialog
         fileIo: fileIo
@@ -776,6 +798,17 @@ ApplicationWindow {
     Connections {
         target: editor
         function onSceneReloaded() { window.welcomeActive = false }
+        function onAnnotationMoved(id) {
+            reopenDialog.noteId = id
+            reopenDialog.openWith({})
+        }
+        function onAnnotationRequested(draft) { annotationDialog.showNote(draft) }
+        function onAnnotationsChanged() {
+            if (editor.annotations.length) window.welcomeActive = false
+        }
+        function onPlacingAnnotationChanged() {
+            if (editor.placingAnnotation) window.welcomeActive = false
+        }
         function onObjectAdded(id) { window.welcomeActive = false }
     }
 
@@ -1370,6 +1403,10 @@ ApplicationWindow {
     }
 
     function deleteSelection() {
+        if (editor.activeAnnotationId) {
+            editor.deleteAnnotations([editor.activeAnnotationId])
+            return
+        }
         if (editor.faceCreateActive) {
             editor.removeLastFaceVertex()
             return

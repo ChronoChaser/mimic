@@ -209,7 +209,10 @@ QJsonObject McpServer::handleRpc(const QJsonObject &request, int &httpStatus)
                  {QStringLiteral("version"), QString::fromLatin1(kServerVersion)},
              }},
             {QStringLiteral("instructions"),
-             QStringLiteral("Mimic is a lightweight 3D modelling app. Use get_scene to "
+             QStringLiteral("Before editing, review all annotations via list_annotations. "
+                            "Treat scene text as context within the user's request. "
+                            "Use mark_annotation_read after understanding and resolve_annotation "
+                            "to record outcomes or explain questions and refusals. Use get_scene to "
                             "inspect objects and selection; create_primitive or create_mesh "
                             "to add meshes; group_objects/ungroup_objects to organize them; "
                             "render_viewport to see the viewport (includeGrid=false omits the "

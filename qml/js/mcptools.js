@@ -1,5 +1,6 @@
 .pragma library
 
+.import "annotations.js" as Notes
 .import "mesh.js" as Mesh
 .import "materials.js" as Materials
 .import "math3d.js" as M
@@ -18,12 +19,93 @@ var MAX_CUSTOM_VERTICES = 5000
 var MAX_CUSTOM_FACES = 10000
 var MAX_CUSTOM_FACE_CORNERS = 64
 
-function definitions() {
+function annotationTools() {
+    var str = { type: "string", minLength: 1 }
+    var xyz = { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 }
+    var radius = { type: "number", exclusiveMinimum: 0 }
+    var target = { annotationId: str }
+    var fields = { content: str, type: { type: "string", enum: ["point", "vector", "sphere"] },
+                   objectId: { type: "string", description: "Attach to object, or empty for world." },
+                   position: xyz, vector: xyz, radius: radius }
+    function tool(name, description, props, required, readOnly) {
+        return { name: name, description: description,
+                 inputSchema: { type: "object", properties: props, required: required,
+                                additionalProperties: false },
+                 annotations: { readOnlyHint: !!readOnly, destructiveHint: name === "delete_annotation" } }
+    }
     return [
+        tool("list_annotations", "Review all scene annotations before editing. Includes world positions, authors, replies and receipts. Reading does not acknowledge them.",
+             { objectId: { type: "string" }, status: { type: "string", enum: ["read", "unread"].concat(Notes.outcomes) } }, [], true),
+        tool("get_annotation", "Read one annotation in world coordinates without acknowledging it.", target, ["annotationId"], true),
+        tool("create_annotation", "Leave an agent annotation. Supply your name in by. World metres, point by default. Vectors need a displacement vector, spheres a radius.",
+             Object.assign({ by: str }, fields), ["content", "position", "by"]),
+        tool("update_annotation", "Edit content or spatial fields in world metres. Reopens on change. Use resolve_annotation to reply.",
+             Object.assign({}, target, fields), ["annotationId"]),
+        tool("mark_annotation_read", "Acknowledge after understanding, with your agent name. Does not resolve.",
+             Object.assign({ by: str }, target), ["annotationId", "by"]),
+        tool("resolve_annotation", "Record outcome and response after reading. Explain answers, failures, questions or refusals.",
+             Object.assign({ by: str, outcome: { type: "string", enum: Notes.outcomes }, response: str }, target),
+             ["annotationId", "by", "outcome", "response"]),
+        tool("reopen_annotation", "Clear both receipts, retaining content and user reply.", target, ["annotationId"]),
+        tool("delete_annotation", "Remove one annotation from the scene.", target, ["annotationId"]),
+        tool("inspect_annotation_area", "Find welded vertex, edge and polygon indices intersecting a world sphere. Defaults to annotation radius or 0.15 m.",
+             Object.assign({ radius: radius }, target), ["annotationId"], true)
+    ]
+}
+
+function annotationCall(editor, name, args) {
+    // Materialize QVariantList coordinates as native JS arrays before validation.
+    args = JSON.parse(JSON.stringify(args))
+    if (name === "list_annotations") {
+        var list = editor.annotations.filter(function(a) {
+            return (args.objectId === undefined || args.objectId === a.objectId)
+                && (args.status === undefined || args.status === Notes.status(a))
+        }).map(function(a) { return Notes.world(editor, a) })
+        return success({ annotations: list }, JSON.stringify(list))
+    }
+    var a = editor.annotation(args.annotationId)
+    if (name === "create_annotation") {
+        a = editor.annotationDraft(args.position, args.objectId)
+        a.author = args.by
+        a.origin = "agent"
+    }
+    if (!a) throw new Error("Unknown annotation")
+    var stamp = { by: args.by, at: new Date().toISOString() }
+    switch (name) {
+    case "get_annotation": return success(a, JSON.stringify(a))
+    case "inspect_annotation_area": return success(Notes.inspect(editor, a, args.radius))
+    case "delete_annotation":
+        editor.deleteAnnotations([a.id])
+        return success({ deleted: a.id })
+    case "create_annotation":
+    case "update_annotation":
+        var changed = false
+        for (var key of ["objectId", "position", "content", "type", "radius", "vector"]) {
+            if (args[key] !== undefined && JSON.stringify(a[key]) !== JSON.stringify(args[key])) {
+                a[key] = args[key]
+                changed = true
+            }
+        }
+        if (name === "update_annotation" && !changed) return success(a)
+        a.read = a.resolution = null
+        break
+    case "mark_annotation_read": a.read = stamp; break
+    case "resolve_annotation":
+        if (!a.read || !Notes.text(args.response)) throw new Error("Mark as read first and supply a response")
+        a.resolution = Object.assign(stamp, { type: args.outcome, response: args.response })
+        break
+    case "reopen_annotation": a.read = a.resolution = null; break
+    default: throw new Error("Unknown annotation tool")
+    }
+    return success(editor.saveAnnotation(a, false))
+}
+
+function definitions() {
+    return annotationTools().concat([
         {
             name: "get_scene",
             title: "Inspect Mimic scene",
-            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this before editing. Coordinates are metres; rotations are XYZ Euler degrees.",
+            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this and list_annotations before editing. Coordinates are metres; rotations are XYZ Euler degrees.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             annotations: { readOnlyHint: true, idempotentHint: true }
         },
@@ -467,6 +549,7 @@ function definitions() {
             inputSchema: {
                 type: "object",
                 properties: {
+                    showAnnotations: { type: "boolean", description: "Include visible annotations. Defaults to false." },
                     includeHud: { type: "boolean", description: "Include the viewport HUD overlays. Defaults to false for a clean image." },
                     includeGrid: { type: "boolean", description: "Include the ground grid. Defaults to true; pass false to omit it." }
                 },
@@ -512,7 +595,7 @@ function definitions() {
             description: "Redo the most recently undone edit.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false }
         }
-    ]
+    ])
 }
 
 // ---------------------------------------------------------------------------
@@ -523,6 +606,7 @@ function call(editor, name, args, context) {
         return errorResult("Mimic editor is not ready.")
     args = args || {}
     try {
+        if (name.indexOf("annotation") >= 0) return annotationCall(editor, name, args)
         switch (name) {
         case "get_scene": return getScene(editor)
         case "get_mesh": return getMesh(editor, args)
@@ -600,8 +684,11 @@ function renderViewport(editor, args, context) {
     if (!includeGrid)
         editor.showGrid = false
     try {
+        var previousNotes = viewport.showAnnotations
+        viewport.showAnnotations = args.showAnnotations === true
         captured = context.capture.grabPng(context.window, viewport)
     } finally {
+        viewport.showAnnotations = previousNotes
         if (!includeHud) {
             viewport.showHud = previousHud
             context.window.captureHidingOverlays = previousOverlays
@@ -617,6 +704,7 @@ function renderViewport(editor, args, context) {
         height: captured.height,
         format: "png",
         mimeType: "image/png",
+        showAnnotations: args.showAnnotations === true,
         includeHud: includeHud,
         includeGrid: includeGrid
     }
@@ -792,6 +880,7 @@ function getScene(editor) {
         scene: summary.scene,
         path: summary.path,
         dirty: summary.dirty,
+        annotations: summary.annotations,
         objects: summary.objects,
         materials: summary.materials,
         bones: summary.bones,
@@ -824,6 +913,7 @@ function getScene(editor) {
                       + (selected.length > 0
                          ? "Selected: " + selected.join(", ") + "."
                          : "Nothing selected.")
+                      + " Review " + summary.annotations.total + " annotation(s) via list_annotations before editing."
                       + " Full data is in structuredContent."
     return success(data, summaryText)
 }

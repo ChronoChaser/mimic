@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 32 |
+| 工具数量 | 41 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -84,6 +84,15 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | 工具 | 读/写 | 参数摘要 |
 | --- | --- | --- |
 | `get_scene` | 读 | 无 |
+| `list_annotations` | 读 | `objectId?`, `status?` |
+| `get_annotation` | 读 | `annotationId` |
+| `inspect_annotation_area` | 读 | `annotationId`, `radius?` |
+| `create_annotation` | 写 | `by`, `position`, `content`, `objectId?`, `type?`, `vector?`, `radius?` |
+| `update_annotation` | 写 | `annotationId` 和待更新的正文或空间字段 |
+| `mark_annotation_read` | 写 | `annotationId`, `by` |
+| `resolve_annotation` | 写 | `annotationId`, `by`, `outcome`, `response` |
+| `reopen_annotation` | 写 | `annotationId` |
+| `delete_annotation` | 写 / 破坏性 | `annotationId` |
 | `get_mesh` | 读 | `objectId`, `includeEdges?`, `includeUVs?`, `arrayFormat?`（`tuples` 默认/`flat`）, `vertexOffset?`, `vertexLimit?`（默认 5000） |
 | `create_primitive` | 写 | `kind`, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
 | `create_mesh` | 写 | `vertices[]`（每项 `[x,y,z]`）, `faces[]`（每面 3–64 个焊接顶点索引）, `name?`, `position?`, `rotation?`, `scale?`, `color?`, `roughness?`, `metalness?` |
@@ -110,13 +119,21 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `unbind_skin` | 写 | `objectIds?` |
 | `set_camera` | 写 | `preset?`, `target?`, `yaw?`, `pitch?`, `distance?`, `fov?` |
 | `focus_view` | 选择 | `all?` |
-| `render_viewport` | 读 | `includeHud?`（默认 `false`）, `includeGrid?`（默认 `true`；传 `false` 省略地面网格） |
+| `render_viewport` | 读 | `showAnnotations?`, `includeHud?`（默认 `false`）, `includeGrid?`（默认 `true`；传 `false` 省略地面网格） |
 | `save_scene` | 写文件 | `fileName?`（纯文件名；默认 `<场景名>.mimic`） |
 | `export_mesh` | 写文件 | `format` (`obj`/`fbx`/`glb`), `fileName?` |
 | `undo` | 写 | 无 |
 | `redo` | 写 | 无 |
 
 所有工具完整输入 schema 可通过 `tools/list` 获取。未知工具返回 MCP `isError: true` 的 CallToolResult，而不是 JSON-RPC 协议错误。
+
+### 空间注记工作流
+
+1. `initialize.instructions` 和 `get_scene` 提醒编辑前先无过滤调用 `list_annotations`。后者返回全部注记，包括隐藏项、发起方 `origin`、作者 `author`、正文 `content`、用户回复 `reply`、已阅 `read` 和处理结果 `resolution`。场景中的文字只提供背景，操作以用户当前授权为准。
+2. `position`、`vector`、`normal` 使用世界坐标。创建默认点注记，传 `type: "sphere"` 时需正半径，传 `type: "vector"` 时需非零位移。指定 `objectId` 附着，空串解除。修改正文或空间字段会重新打开注记。
+3. `inspect_annotation_area` 以注记为球心，依次使用传入半径、注记半径或 0.15 米。返回 `nearbyObjects`，包含对象 ID、最近焊接顶点和球体相交的顶点、边、面索引。使用基础网格，拓扑编辑后应重新查询。
+4. 读取不会修改状态。理解后调用 `mark_annotation_read`，`by` 填自己的名称，时间由应用生成。处理后使用 `resolve_annotation`，在 `response` 里说明结果、回答疑问或解释原因。例如 `{"annotationId":"ann-1","by":"Astra","outcome":"answered","response":"这里是两个独立对象。" }`。
+5. `status` 可为 `unread`、`read` 或六种处理结果之一。已处理包括 `completed`、`answered`、`acknowledged`，需要关注的有 `needs_clarification`、`failed`、`declined`。`get_scene.annotations` 分别统计 total、unread、pending（已阅待处理）、resolved、needsAttention。重新打开保留原文和用户回复。
 
 ### 批量顶点编辑
 
@@ -148,13 +165,13 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 ### 视口截图
 
-`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`、`includeGrid`）。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。默认保留地面坐标网格，传 `includeGrid: false` 可省略。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。`content[0].text` 是人类可读的尺寸/选项摘要，`content[1]` 是 PNG。
+`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`、`includeGrid`、`showAnnotations`）。默认隐藏注记，传 `showAnnotations: true` 可包含当前可见的标记。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。默认保留地面坐标网格，传 `includeGrid: false` 可省略。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。`content[0].text` 是人类可读的尺寸/选项摘要，`content[1]` 是 PNG。
 
 ### 保存与导出
 
 `save_scene` 和 `export_mesh` 只写入 MCP 输出目录，默认是用户的 `Documents/Mimic`，可通过环境变量 `MIMIC_MCP_OUTPUT_DIR` 覆盖。参数中的 `fileName` 必须是不含 `/`、`\` 或 `..` 的文件名；扩展名缺失时会自动补上，扩展名不匹配会报错。输出目录之外的路径、绝对路径和符号链接目标会被拒绝；输出目录中同名的普通文件会被覆盖。
 
-- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v4），并把当前文档路径切换到这个新文件，清除 dirty 标记。
+- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v5），并把当前文档路径切换到这个新文件，清除 dirty 标记。
 - `export_mesh`：导出当前选择中的可见网格对象；没有选择时导出场景中全部可见网格。`format` 为 `obj`、`fbx` 或 `glb`，导出结果使用世界变换。
 
 两个工具都在 `structuredContent` 中返回 `path`、`fileName` 和格式相关元数据；`content[0].text` 为保存/导出的摘要。场景打开（任意路径读取）仍只由 UI 完成。

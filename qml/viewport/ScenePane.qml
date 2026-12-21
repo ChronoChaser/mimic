@@ -127,6 +127,7 @@ Item {
     }
 
     View3D {
+        id: sceneView
         anchors.fill: parent
         camera: root.projectionMode === "orthographic" ? orthoCamera : perspectiveCamera
 
@@ -203,6 +204,8 @@ Item {
         GroundPlane { editor: root.editor }
         MeshLayer { editor: root.editor }
     }
+
+    AnnotationOverlay { editor: root.editor; view: sceneView }
 
     Rectangle {
         id: viewButton

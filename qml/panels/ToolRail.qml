@@ -30,7 +30,7 @@ Item {
             tooltip: qsTr("选择 (Q)")
             tipSide: "right"
             active: root.editor && root.editor.transformTool === "select"
-                    && root.editor.activeTopologyTool === ""
+                    && root.editor.activeTopologyTool === "" && !root.editor.placingAnnotation
             buttonSize: 34
             iconSize: 18
             onClicked: root.editor.setTransformTool("select")
@@ -45,6 +45,7 @@ Item {
             onClicked: root.editor.setTransformTool("move")
         }
         IconButton {
+            enabled: root.editor && !root.editor.activeAnnotationId
             icon: "rotate"
             tooltip: qsTr("旋转 (E)")
             tipSide: "right"
@@ -60,7 +61,7 @@ Item {
             active: root.editor && root.editor.transformTool === "scale"
             buttonSize: 34
             iconSize: 18
-            enabled: root.editor ? root.editor.selectionMode !== "bone" : false
+            enabled: root.editor ? root.editor.selectionMode !== "bone" && !root.editor.activeAnnotationId : false
             onClicked: root.editor.setTransformTool("scale")
         }
 
@@ -132,6 +133,18 @@ Item {
             }
         }
 
+        IconButton {
+            icon: "annotation"
+            buttonSize: 34
+            tooltip: qsTr("注记工具 · 点击表面或空白处放置")
+            tipSide: "right"
+            active: root.editor && root.editor.placingAnnotation
+            onClicked: {
+                var next = !root.editor.placingAnnotation
+                root.editor.setTransformTool("select")
+                root.editor.placingAnnotation = next
+            }
+        }
         IconButton {
             icon: "wireframe"
             tooltip: qsTr("切换线框显示")

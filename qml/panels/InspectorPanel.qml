@@ -7,7 +7,7 @@ Item {
     property var editor: null
     property var fileIo: null
     property int tab: 0
-    property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染")]
+    property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染"), qsTr("注记")]
     property string panelId: "inspector"
     property bool floating: false
     signal uvEditRequested()
@@ -87,7 +87,8 @@ Item {
                            : Ui.textFaint
                 }
                 Text {
-                    text: root.editor && root.editor.selectionMode === "bone" ? qsTr("骨骼")
+                    text: root.editor && root.editor.activeAnnotationId ? qsTr("注记")
+                          : root.editor && root.editor.selectionMode === "bone" ? qsTr("骨骼")
                           : root.editor && root.editor.selectionMode === "vertex" ? qsTr("顶点")
                           : root.editor && root.editor.selectionMode === "edge" ? qsTr("边")
                           : root.editor && root.editor.selectionMode === "face" ? qsTr("面")
@@ -173,11 +174,20 @@ Item {
                     : root.tab === 1 ? Qt.resolvedUrl("inspector/ModelingPage.qml")
                     : root.tab === 2 ? Qt.resolvedUrl("inspector/MaterialPage.qml")
                     : root.tab === 3 ? Qt.resolvedUrl("inspector/BonePage.qml")
+                    : root.tab === 5 ? Qt.resolvedUrl("inspector/AnnotationPage.qml")
                     : Qt.resolvedUrl("inspector/RenderPage.qml")
             onEditorChanged: if (item) item.editor = editor
             onFileIoChanged: if (root.tab === 2 && item) item.fileIo = root.fileIo
             onLoaded: {
                 item.editor = editor
+                if (root.tab === 5) {
+                    item.reveal.connect(function(top, bottom) {
+                        if (top < flick.contentY) flick.contentY = top
+                        else if (bottom + 28 > flick.contentY + flick.height)
+                            flick.contentY = bottom + 28 - flick.height
+                    })
+                    Qt.callLater(item.follow)
+                }
                 if (root.tab === 2) {
                     item.fileIo = root.fileIo
                     if (item.uvEditRequested)

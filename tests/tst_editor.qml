@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest 6.0
 import "../qml"
+import "../qml/ui"
+import "../qml/js/annotations.js" as Notes
 import "../qml/js/math3d.js" as M
 import "../qml/js/mesh.js" as Mesh
 import "../qml/js/fileformats.js" as FileFormats
@@ -14,6 +16,8 @@ Item {
         id: editor
     }
 
+    AnnotationDialog { id: noteDialog; editor: editor }
+
     TestCase {
         name: "EditorCore"
         when: windowShown
@@ -21,6 +25,127 @@ Item {
         function init() {
             editor.loadDemo()
             editor.clearSelection()
+        }
+
+        function test_annotationArea() {
+            editor.newScene()
+            var box = editor.addPrimitive("box", {position: [0,0,0]})
+            var face = box.mesh.faces[0]
+            var p = [0,0,0]
+            for (var i of face)
+                p = M.add(p, Mesh.uniqueVertexPosition(box.mesh, i))
+            p = editor.objectWorldPoint(box, M.mul(p, 1 / face.length))
+            var hit = Notes.inspect(editor, editor.annotationDraft(p), 0.01).nearbyObjects
+            compare(hit.length, 1)
+            compare(hit[0].faces, [0])
+            compare(hit[0].vertices, [])
+            compare(hit[0].edges, [])
+        }
+
+        function test_annotationDialog() {
+            editor.newScene()
+            var draft = editor.annotationDraft([0, 1, 0])
+            draft.content = "位置正确吗？"
+            draft.origin = "agent"
+            draft.author = "Tester"
+            var a = editor.saveAnnotation(draft, true)
+            noteDialog.showNote(a)
+            tryCompare(noteDialog, "opened", true)
+            keyClick(Qt.Key_Y)
+            keyClick(Qt.Key_Return, Qt.ControlModifier)
+            tryCompare(noteDialog, "visible", false)
+            compare(editor.annotation(a.id).reply, "y")
+            compare(editor.annotation(a.id).content, draft.content)
+            var item = editor.annotation(a.id)
+            item.read = { by: "Agent", at: "2026-12-21T12:03:44.123Z" }
+            item.resolution = { type: "completed", by: "Agent", at: item.read.at, response: "Done" }
+            noteDialog.showNote(editor.saveAnnotation(item, false))
+            noteDialog.submit()
+            compare(noteDialog.errorText, "")
+            compare(editor.annotation(a.id).read.at, item.read.at)
+            compare(editor.annotation(a.id).resolution.response, "Done")
+            noteDialog.showNote(editor.annotation(a.id))
+            noteDialog.reopen()
+            noteDialog.submit()
+            compare(editor.annotation(a.id).status, "unread")
+        }
+
+        function test_annotationLifecycle() {
+            editor.newScene()
+            var obj = editor.addPrimitive("box", {position: [1,0,0]})
+            var draft = editor.annotationDraft([1,1,0], obj.id, [0,1,0])
+            draft.type = "vector"
+            draft.vector = [0,1,0]
+            draft.content = "矢量"
+            draft.reply = "保留回复"
+            var note = editor.saveAnnotation(draft, true)
+            compare(editor.activeAnnotationId, note.id)
+            compare(editor.selectedObjectIds.length, 0)
+            editor.setTransformTool("move")
+            editor.setTransformTool("scale")
+            compare(editor.transformTool, "move")
+            editor.setObjectTransform(obj.id, {position: [2,0,0], scale: [1,2,1], rotation: [0,0,90]})
+            note = editor.annotation(note.id)
+            verify(M.distance(note.position, [0,0,0]) < 1e-5)
+            verify(M.distance(note.vector, [-2,0,0]) < 1e-5)
+            verify(M.distance(note.normal, [-1,0,0]) < 1e-5)
+            var depth = editor.undoStack.length
+            editor.beginUserEdit("drag")
+            editor.translateSelection([1,0,0])
+            editor.translateSelection([0,1,0])
+            editor.endUserEdit()
+            compare(editor.undoStack.length, depth+1)
+            verify(M.distance(editor.annotation(note.id).position, [1,1,0]) < 1e-5)
+            editor.undo()
+            verify(M.distance(editor.annotation(note.id).position, [0,0,0]) < 1e-5)
+            editor.redo()
+            editor.deleteObjects([obj.id])
+            compare(editor.annotation(note.id).objectId, "")
+            verify(M.distance(editor.annotation(note.id).position, [1,1,0]) < 1e-5)
+            editor.undo()
+            compare(editor.annotation(note.id).objectId, obj.id)
+            editor.frameSelection()
+            fuzzyCompare(editor.cameraTarget.x, 1, 0.001)
+            editor.setAnnotationsVisible([note.id], false)
+            verify(!editor.gizmoVisible)
+            var saved = editor.serializeScene()
+            verify(editor.loadScene(saved, ""), editor.lastError)
+            compare(editor.annotation(note.id).reply, "保留回复")
+            verify(!editor.hiddenAnnotations[note.id])
+            var data = JSON.parse(saved)
+            compare(data.version, 5)
+            data.annotations[0].position = [1,2]
+            verify(!editor.loadScene(JSON.stringify(data), ""))
+            compare(editor.annotations.length, 1)
+            editor.deleteAnnotations([note.id])
+            compare(editor.annotations.length, 0)
+            editor.undo()
+            compare(editor.annotations.length, 1)
+            data.version = 4
+            delete data.annotations
+            verify(editor.loadScene(JSON.stringify(data), ""))
+            compare(editor.annotations.length, 0)
+        }
+
+        function test_annotationReceipts() {
+            editor.newScene()
+            var draft = editor.annotationDraft([1,2,3])
+            draft.content = "回答？"
+            draft.origin = "agent"
+            draft.author = "Tester"
+            draft.read = {by: "Tester", at: new Date().toISOString()}
+            draft.resolution = {by: "Tester", at: draft.read.at, type: "answered", response: "OK"}
+            var a = editor.saveAnnotation(draft, false)
+            compare(editor.sceneSummary().annotations.resolved, 1)
+            a.reply = "补充说明"
+            editor.saveAnnotation(a, false)
+            compare(editor.annotation(a.id).content, draft.content)
+            a.content = "新问题"
+            editor.saveAnnotation(a, false)
+            compare(editor.annotation(a.id).status, "unread")
+            editor.undo()
+            compare(editor.annotation(a.id).resolution.response, "OK")
+            compare(editor.annotation(a.id).reply, "补充说明")
         }
 
         function test_demoScene() {

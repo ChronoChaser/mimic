@@ -138,9 +138,12 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
         "loop_cut", "extrude_faces", "extrude_edges", "create_face",
         "save_scene", "export_mesh",
+        "list_annotations", "get_annotation", "create_annotation", "update_annotation",
+        "mark_annotation_read", "resolve_annotation", "reopen_annotation",
+        "delete_annotation", "inspect_annotation_area",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
-    require(len(tool_names) == 32, f"expected 32 tools, found {len(tool_names)}")
+    require(len(tool_names) == 41, f"expected 41 tools, found {len(tool_names)}")
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
@@ -160,6 +163,31 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     })
     cube_id = created["id"]
     require(created["name"] == "MCP smoke cube", "created object name mismatch")
+    note = call_tool(url, "create_annotation", {
+        "by": "smoke", "position": [3, 0.5, 1], "objectId": cube_id,
+        "type": "sphere", "radius": 2, "content": "Check geometry",
+    })
+    require(note["origin"] == "agent", "wrong author type")
+    target = {"annotationId": note["id"]}
+    notes = call_tool(url, "list_annotations", {"objectId": cube_id, "status": "unread"})
+    require(notes["annotations"][0]["id"] == note["id"], "missing note")
+    require(call_tool(url, "get_annotation", target)["read"] is None, "read mutated receipt")
+    area = call_tool(url, "inspect_annotation_area", target)
+    nearby = next(o for o in area["nearbyObjects"] if o["id"] == cube_id)
+    require(len(nearby["vertices"]) == 8 and len(nearby["edges"]) == 12
+            and len(nearby["faces"]) == 6, "wrong topology near note")
+    shot = call_tool(url, "render_viewport", {"showAnnotations": True})
+    require(shot["showAnnotations"], "annotation overlay not enabled")
+    call_tool(url, "update_annotation", {**target, "type": "vector", "vector": [1, 0, 0]})
+    read = call_tool(url, "mark_annotation_read", {**target, "by": "smoke"})
+    require(read["read"]["at"].endswith("Z"), "missing UTC receipt")
+    resolved = call_tool(url, "resolve_annotation", {
+        **target, "by": "smoke", "outcome": "answered", "response": "Checked",
+    })
+    require(resolved["resolution"]["response"] == "Checked", "wrong response")
+    reopened = call_tool(url, "reopen_annotation", target)
+    require(reopened["read"] is None and reopened["resolution"] is None, "not reopened")
+    call_tool(url, "delete_annotation", target)
     scene_after_create = call_tool(url, "get_scene")
     raw_scene = rpc(url, "tools/call", {"name": "get_scene", "arguments": {}})
     require(raw_scene["content"][0]["text"].startswith("Scene "),

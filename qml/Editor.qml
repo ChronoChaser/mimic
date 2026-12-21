@@ -1,4 +1,5 @@
 import QtQuick
+import "js/annotations.js" as Notes
 import "js/math3d.js" as M
 import "js/mesh.js" as Mesh
 import "js/skin.js" as Skin
@@ -15,6 +16,107 @@ Item {
 
     // -----------------------------------------------------------------
     // Document state
+
+    // Annotation records are replaced, never mutated. Editor API uses world coordinates.
+    property var annotations: []
+    property double nextAnnotationSerial: 1
+    property var hiddenAnnotations: ({})
+    property string selectedAnnotation: ""
+    readonly property string activeAnnotationId: selectionMode === "annotation" ? selectedAnnotation : ""
+    property bool placingAnnotation: false
+    signal annotationRequested(var draft)
+    signal annotationMoved(string id)
+
+    function annotation(id) {
+        for (var a of annotations)
+            if (a.id === id) return Notes.world(editor, a)
+        return null
+    }
+
+    function annotationDraft(point, objectId, normal) {
+        return { id: "", origin: "user", author: qsTr("用户"), content: "", reply: "",
+                 objectId: objectId || "", position: point, normal: normal || null,
+                 type: "point", read: null, resolution: null }
+    }
+
+    function annotateSelection() {
+        var p = [cameraTarget.x, cameraTarget.y, cameraTarget.z]
+        if (activeAnnotationId) p = annotation(activeAnnotationId).position
+        else if (activeObjectData || selectionMode === "bone") {
+            var points = _selectionWorldPoints()
+            if (points.length) {
+                p = [0, 0, 0]
+                for (var point of points) p = M.add(p, point)
+                p = M.mul(p, 1 / points.length)
+            }
+        }
+        annotationRequested(annotationDraft(p, selectionMode !== "bone" &&
+                            selectedObjectIds.length === 1 ? activeObjectId : ""))
+    }
+
+    function selectAnnotation(id) {
+        if (!annotation(id)) return
+        if (bonePreviewActive) exitBonePreview()
+        placingAnnotation = false
+        selectedAnnotation = id
+        selectionMode = "annotation"
+        activeTopologyTool = ""
+        loopCutActive = faceCreateActive = false
+        selectedVertices = []
+        selectedEdges = []
+        selectedFaces = []
+        if (transformTool !== "select") transformTool = "move"
+        _setSelectedObjectIds([])
+    }
+
+    function saveAnnotation(draft, selectAfter) {
+        var a = Object.assign({}, draft)
+        var old = a.id ? annotation(a.id) : null
+        if (a.id && !old) throw new Error(qsTr("注记不存在"))
+        if (!old) a.id = "ann-" + nextAnnotationSerial
+        if (old && old.content !== a.content) a.read = a.resolution = null
+        var record = Notes.local(editor, a)
+        if (old && JSON.stringify(old) === JSON.stringify(a)) {
+            if (selectAfter) selectAnnotation(a.id)
+            return old
+        }
+        performEdit(old ? qsTr("编辑注记") : qsTr("添加注记"), function() {
+            if (!old) nextAnnotationSerial++
+            annotations = old ? annotations.map(function(n) { return n.id === a.id ? record : n })
+                              : annotations.concat([record])
+            if (selectAfter) selectAnnotation(a.id)
+            else _refreshInteraction()
+        })
+        return annotation(a.id)
+    }
+
+    function deleteAnnotations(ids) {
+        var kept = annotations.filter(function(a) { return ids.indexOf(a.id) < 0 })
+        if (kept.length === annotations.length) return
+        performEdit(qsTr("删除注记"), function() {
+            if (ids.indexOf(selectedAnnotation) >= 0 && previewPreviousSelectionMode === "annotation")
+                previewPreviousSelectionMode = "object"
+            if (ids.indexOf(activeAnnotationId) >= 0) clearSelection()
+            annotations = kept
+        })
+    }
+
+    function setAnnotationsVisible(ids, show) {
+        var hidden = Object.assign({}, hiddenAnnotations)
+        for (var id of ids) hidden[id] = !show
+        hiddenAnnotations = hidden
+        _refreshInteraction()
+    }
+
+    function detachAnnotations(removed) {
+        annotations = annotations.map(function(a) {
+            if (!removed[a.objectId]) return a
+            var detached = Notes.world(editor, a)
+            detached.objectId = ""
+            delete detached.status
+            return detached
+        })
+    }
 
     property var objects: []
     property var objectById: ({})
@@ -155,6 +257,7 @@ Item {
     }
 
     function setTopologyTool(tool) {
+        placingAnnotation = false
         if (tool !== "" && tool !== "split" && tool !== "extrude"
                 && tool !== "loopcut" && tool !== "face" && tool !== "multicut")
             return
@@ -1183,6 +1286,7 @@ Item {
     }
 
     function clearSelection() {
+        placingAnnotation = false
         faceCreateActive = false
         loopCutActive = false
         activeTopologyTool = ""
@@ -1489,6 +1593,7 @@ Item {
     }
 
     function setSelectionMode(mode, keepTool) {
+        placingAnnotation = false
         if (mode !== "object" && mode !== "vertex" && mode !== "edge"
                 && mode !== "face" && mode !== "bone")
             return
@@ -1546,6 +1651,8 @@ Item {
     }
 
     function setTransformTool(tool) {
+        placingAnnotation = false
+        if (activeAnnotationId && (tool === "rotate" || tool === "scale")) return
         if (tool !== "select" && tool !== "move" && tool !== "rotate" && tool !== "scale")
             return
         if (activeTopologyTool !== "")
@@ -1579,6 +1686,8 @@ Item {
             boneCopies.push(boneCopy)
         }
         return {
+            annotations: annotations.slice(),
+            selectedAnnotation: activeAnnotationId,
             objects: objectCopies,
             materials: materialCopies,
             activeMaterialId: activeMaterialId,
@@ -1663,6 +1772,9 @@ Item {
         for (var b = 0; b < state.bones.length; ++b)
             restoredBones.push(cloneBone(state.bones[b]))
 
+        placingAnnotation = false
+        annotations = state.annotations.slice()
+        selectedAnnotation = state.selectedAnnotation
         objects = restoredObjects
         bones = restoredBones
         nextObjectSerial = state.nextObjectSerial || 1
@@ -1675,6 +1787,7 @@ Item {
         _rebuildBoneModel()
 
         selectionMode = state.selectionMode || "object"
+        if (activeAnnotationId && transformTool !== "select") transformTool = "move"
         lastComponentMode = state.lastComponentMode || "vertex"
         faceCreateActive = state.faceCreateActive === true
         loopCutActive = false
@@ -2396,6 +2509,9 @@ Item {
                     if (objects[o].id !== group.id)
                         kept.push(objects[o])
                 }
+                var detached = Object.create(null)
+                detached[group.id] = true
+                detachAnnotations(detached)
                 objects = kept
                 delete objectById[group.id]
                 delete objectCollapsedIds[group.id]
@@ -2590,6 +2706,7 @@ Item {
                 else
                     kept.push(objects[o])
             }
+            detachAnnotations(toDelete)
             objects = kept
             _rebuildObjectMap()
             _rebuildObjectModel()
@@ -2725,6 +2842,7 @@ Item {
     }
 
     function canTransformSelection() {
+        if (activeAnnotationId) return transformTool === "move"
         if (selectionMode === "bone")
             return !!activeBoneData
         if (selectionMode === "vertex")
@@ -2782,6 +2900,12 @@ Item {
     }
 
     function translateSelection(delta) {
+        if (activeAnnotationId) {
+            var a = annotation(activeAnnotationId)
+            a.position = M.add(a.position, delta)
+            saveAnnotation(a, false)
+            return
+        }
         if (selectionMode === "bone") {
             if (bonePreviewActive) {
                 notify(qsTr("预览模式只支持旋转和 IK 控制点；退出预览后可移动关节"), "info")
@@ -4582,7 +4706,11 @@ Item {
         _refreshVertexOverlay()
         var pivot = [0, 0, 0]
         var visible = false
-        if (selectionMode === "bone") {
+        var note = activeAnnotationId && annotation(activeAnnotationId)
+        if (note) {
+            pivot = note.position
+            visible = transformTool === "move" && !hiddenAnnotations[note.id]
+        } else if (selectionMode === "bone") {
             if (activeBoneData) {
                 pivot = activeBoneData.head.slice()
                 visible = true
@@ -4737,6 +4865,15 @@ Item {
     }
 
     function frameSelection() {
+        if (activeAnnotationId) {
+            var note = annotation(activeAnnotationId)
+            var p = note.position
+            cameraTarget = Qt.vector3d(p[0], p[1], p[2])
+            var r = note.radius || (note.vector ? M.length(note.vector) : 0.25)
+            cameraDistance = Math.max(0.35, 1.2 * r / (Math.sin(cameraFov * Math.PI / 360)
+                                      * Math.min(1, viewportAspect)))
+            return
+        }
         var points = _selectionWorldPoints()
         if (points.length === 0) {
             cameraTarget = Qt.vector3d(0, 1, 0)
@@ -4845,7 +4982,8 @@ Item {
         }
         var project = {
             format: "mimic-scene",
-            version: 4,
+            version: 5,
+            annotations: annotations,
             name: nameOverride || sceneName,
             objects: objectData,
             materials: materialData,
@@ -4897,7 +5035,7 @@ Item {
         }
         if (!data || data.format !== "mimic-scene"
                 || (data.version !== 1 && data.version !== 2 && data.version !== 3
-                    && data.version !== 4)) {
+                    && data.version !== 4 && data.version !== 5)) {
             lastError = qsTr("这不是有效的 Mimic 场景文件")
             return false
         }
@@ -4973,6 +5111,8 @@ Item {
             var loadedIds = Object.create(null)
             for (var no = 0; no < newObjects.length; ++no)
                 loadedIds[newObjects[no].id] = newObjects[no]
+            var loadedNotes = data.version === 5 ? data.annotations : []
+            Notes.validateList(loadedNotes, loadedIds)
             for (var np = 0; np < newObjects.length; ++np) {
                 var parentId = newObjects[np].parentId
                 if (parentId !== "" && (!loadedIds[parentId] || parentId === newObjects[np].id))
@@ -4997,6 +5137,12 @@ Item {
         previewRestLocal = ({})
         ikTargetActive = false
         ikDragging = false
+        placingAnnotation = false
+        hiddenAnnotations = ({})
+        nextAnnotationSerial = 1
+        for (var loaded of loadedNotes)
+            nextAnnotationSerial = Math.max(nextAnnotationSerial, Number(loaded.id.slice(4)) + 1)
+        annotations = loadedNotes
         objects = newObjects
         objectCollapsedIds = ({})
         bones = newBones
@@ -5076,6 +5222,10 @@ Item {
     }
 
     function _resetDocument(name) {
+        annotations = []
+        nextAnnotationSerial = 1
+        hiddenAnnotations = ({})
+        placingAnnotation = false
         objects = []
         bones = []
         objectById = ({})
@@ -5355,6 +5505,7 @@ Item {
             scene: sceneName,
             path: filePath,
             dirty: dirty,
+            annotations: Notes.counts(annotations),
             objects: objectSummaries,
             materials: materialSummaries,
             bones: boneSummaries,
@@ -5362,6 +5513,7 @@ Item {
                 objects: selectedObjectIds.slice(),
                 activeObjectId: activeObjectId,
                 activeBoneId: activeBoneId,
+                activeAnnotationId: activeAnnotationId,
                 mode: selectionMode,
                 vertices: selectedVertices.slice(),
                 edges: selectedEdges.slice(),
