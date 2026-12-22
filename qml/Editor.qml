@@ -1,4 +1,5 @@
 import QtQuick
+import "js/diorama.js" as Diorama
 import "js/annotations.js" as Notes
 import "js/math3d.js" as M
 import "js/mesh.js" as Mesh
@@ -5294,140 +5295,101 @@ Item {
         cameraYaw = 33
         cameraPitch = 17
         cameraDistance = 6
+        cameraFov = 38
+        showGrid = true
+        backgroundColor = "#15191F"
+        exposure = 1.0
+        keyLightIntensity = 1.25
         selectionMode = "object"
         wireframeOverlay = true
     }
 
     function loadDemo() {
-        _resetDocument(qsTr("宝箱怪 · 示例"))
-
-        var body = _createObject("roundedBox", {
-            name: qsTr("箱体"),
-            meshOptions: { width: 2.2, height: 1.12, depth: 1.5,
-                           radius: 0.095, segments: 5 },
-            position: [0, 0.56, 0],
-            material: Materials.fromPreset("walnut")
-        })
-        body.name = qsTr("箱体")
-        _appendObject(body)
-
-        var lid = _createObject("barrelLid", {
-            name: qsTr("箱盖"),
-            meshOptions: { width: 2.26, depth: 1.54, height: 0.72, segments: 22 },
-            position: [0, 1.12, -0.77],
-            material: Materials.fromPreset("darkWood")
-        })
-        lid.name = qsTr("箱盖")
-        _appendObject(lid)
-
-        var interior = _createObject("box", {
-            name: qsTr("内衬"),
-            meshOptions: { width: 1.98, height: 0.06, depth: 1.3 },
-            position: [0, 1.125, 0],
-            material: Materials.fromPreset("graphite")
-        })
-        interior.name = qsTr("内衬")
-        _appendObject(interior)
-
-        var eyes = _createObject("eyePair", {
-            name: qsTr("眼睛"),
-            meshOptions: { radius: 0.135, separation: 0.37, z: 0.0 },
-            position: [0, 1.31, 0.25],
-            material: Materials.fromPreset("mimicEye")
-        })
-        eyes.name = qsTr("眼睛")
-        _appendObject(eyes)
-
-        var pupils = _createObject("eyePair", {
-            name: qsTr("瞳孔"),
-            meshOptions: { radius: 0.05, separation: 0.37, z: 0.0 },
-            position: [0, 1.315, 0.374],
-            material: Materials.fromPreset("graphite")
-        })
-        pupils.name = qsTr("瞳孔")
-        _appendObject(pupils)
-
-        var teeth = _createObject("toothStrip", {
-            name: qsTr("牙齿"),
-            meshOptions: { width: 1.65, count: 9, toothHeight: 0.16, depth: 0.1 },
-            position: [0, 1.12, 0.5],
-            material: Materials.fromPreset("ivory")
-        })
-        teeth.name = qsTr("牙齿")
-        _appendObject(teeth)
-
-        var lock = _createObject("box", {
-            name: qsTr("锁扣"),
-            meshOptions: { width: 0.23, height: 0.3, depth: 0.075 },
-            position: [0, 0.74, 0.755],
-            material: Materials.fromPreset("brass")
-        })
-        lock.name = qsTr("锁扣")
-        _appendObject(lock)
-
-        var coin1 = _createObject("cylinder", {
-            name: qsTr("金币 · 一"),
-            meshOptions: { radius: 0.21, height: 0.055 },
-            position: [1.28, 0.0275, 0.48],
-            rotation: [0, 22, 0],
-            scale: [1, 1, 1],
-            material: Materials.fromPreset("gold")
-        })
-        coin1.name = qsTr("金币 · 一")
-        _appendObject(coin1)
-
-        var coin2 = _createObject("cylinder", {
-            name: qsTr("金币 · 二"),
-            meshOptions: { radius: 0.19, height: 0.05 },
-            position: [1.48, 0.025, 0.15],
-            rotation: [0, -16, 0],
-            material: Materials.fromPreset("gold")
-        })
-        coin2.name = qsTr("金币 · 二")
-        _appendObject(coin2)
-
-        _ensureMaterialLibrary()
-        if (materials.length > 0)
-            activeMaterialId = materials[0].id
-
-        var hinge = {
-            id: "bone-1",
-            name: qsTr("箱盖铰链"),
-            parentId: "",
-            head: [0, 1.12, -0.77],
-            quat: M.quatIdentity(),
-            length: 0.7,
-            limit: 75
+        var scene = Diorama.build()
+        _resetDocument(qsTr("Mimi & Mimic · 发现宝箱了！"))
+        var list = [], collapsed = {}, library = {}
+        // Populate the document in one pass. MeshLayer builds its nodes
+        // once on sceneReloaded, after groups and skinning are complete.
+        for (var g of scene.groups) {
+            var group = _createObject("group", {
+                group:true, name:g.name, position:g.position, rotation:[g.pitch || 0,g.yaw,0],
+                // Protect the world-space bind pose from parent transforms.
+                locked:g === scene.mimi || g === scene.chest || g === scene.tail || g === scene.lid,
+                parentId:g.parent ? g.parent.id : ""
+            })
+            g.id = group.id
+            collapsed[g.id] = true
+            list.push(group)
+            objectById[group.id] = group
+            for (var p of g.parts) {
+                var geom = Diorama.geometry(p)
+                if (!geom.mesh) throw new Error(qsTr("示例网格创建失败：%1").arg(p.name))
+                var key = p.material.name
+                if (!library[key]) library[key] = _addMaterialEntry(p.material,key)
+                var obj = _createObject("custom", {
+                    name:p.name, mesh:geom.mesh, position:geom.position,
+                    parentId:g.id, material:library[key]
+                })
+                list.push(obj)
+                objectById[obj.id] = obj
+            }
         }
-        bones = [hinge]
-        nextBoneSerial = 2
+        objects = list
+        objectCollapsedIds = collapsed
+        _ensureMaterialLibrary()
+
+        var hinge = {id:_newBoneId(), name:qsTr("箱盖铰链"), parentId:"",
+                     head:objectWorldPoint(scene.lid.id,[0,0,0]),
+                     quat:objectWorldTransform(scene.lid.id).quaternion,
+                     length:.65, limit:75}
+        var chain = [], path = scene.tailPath
+        for (var i=0;i<path.length-1;i+=2) {
+            var head = objectWorldPoint(scene.tail.id,path[i].slice(0,3))
+            var end = objectWorldPoint(scene.tail.id,path[Math.min(i+2,path.length-1)].slice(0,3))
+            var dir = M.normalize(M.sub(end,head))
+            chain.push({id:_newBoneId(), name:qsTr("尾巴 %1").arg(chain.length+1),
+                        parentId:chain.length ? chain[chain.length-1].id : "",
+                        head:head, length:M.distance(head,end), limit:60,
+                        quat:M.quatNormalize([1+dir[1],dir[2],0,-dir[0]])})
+        }
+        bones = [hinge].concat(chain)
         _rebuildBoneMap()
+        for (var o of objects) {
+            if (o.parentId === scene.lid.id || o.parentId === scene.tail.id)
+                o.skin = Skin.bind(o.mesh,o.parentId === scene.lid.id ? [hinge] : chain,
+                                   o,objectWorldTransform(o))
+        }
+        hinge.quat = M.quatMul(hinge.quat,M.quatFromAxisAngle([1,0,0],-13))
         _rebuildBoneModel()
-        var skin = Skin.bind(lid.mesh, bones, lid)
-        lid.skin = skin
-        _updateObjectRow(lid)
-        // Open the lid by posing the joint after bind; this makes the starter
-        // scene immediately demonstrate a live skin deformation.
-        hinge.quat = M.quatFromAxisAngle([1, 0, 0], -32)
+        _rebuildObjectModel()
         _rebuildBoneVisuals()
 
-        selectedObjectIds = [body.id]
-        _setActiveObject(body.id)
-        _setActiveBone("")
-        selectionMode = "object"
-        cameraTarget = Qt.vector3d(0, 1.05, 0)
-        cameraYaw = 33
-        cameraPitch = 17
-        cameraDistance = 6.4
+        function line(id, author, groupId, position, content) {
+            return {id:id, author:author, origin:"user", type:"point", objectId:groupId,
+                    position:position, content:content, reply:"", read:null, resolution:null}
+        }
+        annotations = [
+            line("ann-1","Mimi",scene.mimi.id,[0,2.91,.22],
+                 qsTr("发现了一个没有上锁的宝箱！看起来很安全，可以帮我打开它吗？✨")),
+            line("ann-2","Mimic",scene.chest.id,[.47,.92,-.77],qsTr("嘘。别告诉她。"))
+        ]
+        nextAnnotationSerial = 3
+        hiddenAnnotations = ({"ann-1":true,"ann-2":true})
+        setTransformTool("select")
+        cameraTarget = Qt.vector3d(-.06, 1.29, 0)
+        cameraYaw = 12
+        cameraPitch = 15
+        cameraDistance = Math.max(8.5, 10.38 / Math.max(.1, viewportAspect))
         cameraFov = 38
-        backgroundColor = "#15191F"
-        exposure = 1.0
-        keyLightIntensity = 1.25
+        backgroundColor = "#182238"
+        exposure = 1.37
+        keyLightIntensity = 1.44
         shadows = true
         ambientOcclusion = true
-        showGrid = true
+        shadingMode = "material"
+        showGrid = false
         showSkeleton = false
-        wireframeOverlay = true
+        wireframeOverlay = false
         dirty = false
         dataRevision++
         skeletonRevision++

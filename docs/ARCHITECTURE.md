@@ -404,7 +404,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
   "format": "mimic-scene",
   "version": 5,
   "annotations": [],
-  "name": "宝箱怪 · 示例",
+  "name": "木箱练习",
   "materials": [
     { "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
       "metalness": 0, "opacity": 1, "emissive": 0,
@@ -458,11 +458,17 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 `Main.qml` 启动时不调用 `editor.loadDemo()`，因此 Editor 保持空文档。`Viewport` 在 `welcomeActive && objectCount === 0` 时显示 `WelcomeOverlay`：
 
 - 「空白场景」→ 只关闭欢迎层；视口保持干净，不再显示中央空场景提示。
-- 「宝箱怪 · 示例」→ `Main.requestAction("example")` → `Editor.loadDemo()`。
+- 「Mimi & Mimic · 示例」→ `Main.requestAction("example")` → `Editor.loadDemo()`。
 - 「打开已有项目」→ `Main.requestAction("open")` → 原生文件对话框。
 - 任何 `sceneReloaded` / `objectAdded` 都会关闭欢迎层，避免在用户已开始工作后重新出现。
 
 欢迎层只遮挡视口并拦截视口输入；顶栏和侧栏仍可使用。这样默认场景保持干净，同时示例项目仍然是一键可达的“欢迎示例”。
+
+### 示例场景的生成
+
+`qml/js/diorama.js` 用截面放样、路径扫掠和倒角块生成按部件与材质拆分的三角面和四边面。几何数据通过 `Mesh.fromFaces` 建立正常的可编辑拓扑，部件原点取包围盒中心。石台与拱门在组坐标中投影 UV，三张贴图由 CMake 打包到 `qrc:/assets/demo/`。
+
+`Editor.loadDemo()` 一次构建对象树和材质库，再使用对象世界变换为四块箱盖网格绑定同一铰链，为尾巴绑定独立的七关节链。铰链在绑定后打开 13°。含蒙皮的组默认锁定变换，未蒙皮的子网格仍可编辑。两条点注记分别附着在角色组上。初始化不写历史，场景沿用 v5 保存流程。
 
 ## 11.1 顶部菜单与设置
 

@@ -32,7 +32,9 @@ Item {
         when: windowShown
 
         function init() {
-            editor.loadDemo()
+            editor.newScene()
+            editor.addPrimitive("box")
+            editor.addPrimitive("sphere")
             editor.selectObject("obj-1", false, false)
         }
 
@@ -47,9 +49,10 @@ Item {
         }
 
         function test_textureFieldUpdates() {
-            editor.setObjectMaterial("obj-1", { texture: "file:///tmp/mimic-texture.png" })
-            compare(page.textureUrl, "file:///tmp/mimic-texture.png")
-            compare(page.textureName, "mimic-texture.png")
+            var path = String(Qt.resolvedUrl("../assets/demo/wood.png"))
+            editor.setObjectMaterial("obj-1", { texture: path })
+            compare(page.textureUrl, path)
+            compare(page.textureName, "wood.png")
             editor.setObjectMaterial("obj-1", { texture: "" })
             compare(page.textureName, qsTr("无贴图"))
         }
@@ -78,8 +81,6 @@ Item {
         }
 
         function test_uvPaneOpensWithLayout() {
-            editor.loadDemo()
-            editor.selectObject("obj-1", false, false)
             uvPane.objectId = "obj-1"
             uvPane.prepare()
             verify(uvPane.visible)

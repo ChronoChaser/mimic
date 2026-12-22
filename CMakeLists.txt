@@ -73,6 +73,9 @@ qt_add_resources(mimic "mimic_assets"
         assets/branding/app-icon-256.png
         assets/branding/chest-mark.png
         assets/branding/logo-on-dark.png
+        assets/demo/paving.png
+        assets/demo/wall.png
+        assets/demo/wood.png
         LICENSE
         THIRD_PARTY_NOTICES.txt
 )

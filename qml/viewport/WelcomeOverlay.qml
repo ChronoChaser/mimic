@@ -160,7 +160,7 @@ Item {
                             }
                         }
                         Text {
-                            text: qsTr("宝箱怪 · 示例")
+                            text: qsTr("Mimi & Mimic · 示例")
                             color: Ui.accentBright
                             font.family: Ui.fontFamily
                             font.pixelSize: 14

@@ -82,6 +82,7 @@ ApplicationWindow {
 
     Editor {
         id: editor
+        viewportAspect: mainViewport.height > 0 ? mainViewport.width / mainViewport.height : 1.7
     }
 
     McpServer {
@@ -889,7 +890,7 @@ ApplicationWindow {
             window.welcomeActive = false
             outliner.tab = 0
             inspector.tab = 0
-            editor.notify(qsTr("已加载宝箱怪示例场景"), "info")
+            editor.notify(qsTr("已加载 Mimi & Mimic 示例场景"), "info")
         } else if (action === "quit") {
             forceClose = true
             mcp.stop()

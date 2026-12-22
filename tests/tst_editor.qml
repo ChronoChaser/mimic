@@ -30,9 +30,23 @@ Item {
         name: "EditorCore"
         when: windowShown
 
-        function init() {
-            editor.loadDemo()
+        // Keep unrelated editing tests independent of the example artwork.
+        function setupMeshes() {
+            editor.newScene()
+            editor.addPrimitive("roundedBox", {position:[0,.56,0]})
+            var lid = editor.addPrimitive("box", {position:[0,1.5,0]})
+            editor.addPrimitive("plane")
+            editor.addPrimitive("cylinder")
+            editor.addBone({head:[0,1,-.77]})
+            lid.skin = Skin.bind(lid.mesh, editor.bones, lid)
             editor.clearSelection()
+            editor.setSelectionMode("object")
+            editor.undoStack = []
+            editor.dirty = false
+        }
+
+        function init() {
+            setupMeshes()
         }
 
         function test_componentModesBeforeSelection() {
@@ -288,13 +302,63 @@ Item {
         }
 
         function test_demoScene() {
-            compare(editor.objectCount, 9)
-            compare(editor.boneCount, 1)
-            compare(editor.boneList.count, 1)
-            compare(editor.objectList.count, 9)
-            verify(editor.objectById["obj-2"].skin.enabled)
-            verify(editor.objectById["obj-2"].mesh.uniqueToVertices.length > 0)
-            compare(editor.objectById["obj-1"].name, qsTr("箱体"))
+            editor.loadDemo()
+            compare(editor.objectList.count, 4)
+            compare(editor.objectList.get(0).name, "Mimi")
+            compare(editor.objectList.get(1).name, "Mimic")
+            compare(editor.boneCount, 8)
+            verify(!editor.dirty && !editor.undoStack.length)
+            verify(!editor.wireframeOverlay && !editor.showGrid)
+            compare(editor.annotations.length, 2)
+            Notes.validateList(editor.annotations, editor.objectById)
+            verify(editor.hiddenAnnotations["ann-1"])
+            var count = editor.objects.length, tris = 0, skins = 0
+            for (var obj of editor.objects) {
+                if (!obj.mesh) continue
+                checkMeshValid(obj.mesh,obj.name)
+                verify(!!editor.materialById[obj.materialId])
+                tris += obj.mesh.triangleCount
+                if (obj.skin) {
+                    verify(Skin.validForBones(obj.skin, editor.bones))
+                    ++skins
+                }
+            }
+            verify(tris > 20000 && tris < 80000)
+            compare(skins,5)
+            verify(editor.loadScene(editor.serializeScene(), ""))
+            compare(editor.objects.length,count)
+            compare(editor.annotations[1].author,"Mimic")
+            compare(editor.boneCount,8)
+            // Exercise both rigs in their original parent spaces after reload.
+            var textured = 0, restoredTris = 0
+            for (var part of editor.objects) {
+                if (!part.mesh) continue
+                restoredTris += part.mesh.triangleCount
+                verify(part.mesh.uniqueToVertices.every(function(vertices) {
+                    return vertices.length > 0
+                }),part.name + " lost a welded vertex")
+                if (part.material.texture) {
+                    compare(part.mesh.faceUVs.length,part.mesh.faces.length)
+                    ++textured
+                }
+                if (!part.skin) continue
+                var joint = editor.boneById[part.skin.boneIds[0]]
+                var world = editor.objectWorldTransform(part)
+                var rest = Skin.deform(part.mesh,part.skin,editor.bones,part,world)
+                var saved = joint.quat
+                joint.quat = M.quatMul(saved,M.quatFromAxisAngle([1,0,0],-12))
+                var posed = Skin.deform(part.mesh,part.skin,editor.bones,part,world)
+                joint.quat = saved
+                var delta = 0
+                for (var i=0;i<posed.positions.length;++i)
+                    delta = Math.max(delta,Math.abs(rest.positions[i]-posed.positions[i]))
+                verify(delta > .01,part.name)
+            }
+            compare(restoredTris,tris)
+            compare(textured,4)
+            editor.newScene()
+            verify(editor.showGrid && editor.wireframeOverlay)
+            compare(editor.annotations.length,0)
         }
 
         function checkMeshValid(mesh, label) {
@@ -326,7 +390,7 @@ Item {
             var text = editor.serializeScene()
             verify(editor.loadScene(text, "/tmp/mimic-test.mimic"))
             verify(editor.objectById["obj-2"].visible === false)
-            verify(editor.objectCount === 9)
+            verify(editor.objectCount === 4)
         }
 
         function test_transformAndLockedSkin() {
@@ -397,7 +461,7 @@ Item {
             var text = editor.serializeScene()
             verify(editor.loadScene(text, "/tmp/mimic-roundtrip.mimic"))
             compare(editor.selectedObjectIds.length, 2)
-            compare(editor.objectCount, 9)
+            compare(editor.objectCount, 4)
             compare(editor.boneCount, 1)
             fuzzyCompare(editor.cameraYaw, 12, 0.001)
             fuzzyCompare(editor.cameraDistance, 9, 0.001)
@@ -757,7 +821,6 @@ Item {
         }
 
         function test_importExportMeshParts() {
-            editor.loadDemo()
             var before = editor.objects.length
             var objText = editor.exportMeshText("obj")
             verify(objText.indexOf("o ") >= 0)
@@ -809,7 +872,6 @@ Item {
         }
 
         function test_materialLibraryPersistence() {
-            editor.loadDemo()
             editor.selectObject("obj-1", false, false)
             editor.selectObject("obj-2", true, false)
             var entry = editor.createMaterial("jade", true)
@@ -863,7 +925,6 @@ Item {
 
 
         function test_v2InlineMaterialMigration() {
-            editor.loadDemo()
             var data = JSON.parse(editor.serializeScene())
             data.version = 2
             delete data.materials
@@ -898,7 +959,7 @@ Item {
             editor.undo()
             verify(Math.abs(editor.objects[0].mesh.faceUVs[0][0][0] - 0.1) > 0.001)
 
-            editor.loadDemo()
+            setupMeshes()
             verify(!editor.ensureObjectFaceUVs("obj-2"))
         }
 
@@ -945,7 +1006,6 @@ Item {
 
 
         function test_bonePreviewDoesNotEnterHistoryOrSavePose() {
-            editor.loadDemo()
             editor.selectBone("bone-1")
             var rest = editor.boneById["bone-1"].quat.slice()
             var undoCount = editor.undoStack.length
@@ -960,7 +1020,6 @@ Item {
 
 
         function test_glbExportParts() {
-            editor.loadDemo()
             editor.selectObject("obj-1", false, false)
             var parts = editor.exportBinaryParts()
             compare(parts.length, 1)

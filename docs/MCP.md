@@ -195,7 +195,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 ```json
 {
-  "scene": "宝箱怪 · 示例",
+  "scene": "木箱练习",
   "path": "/home/user/example.mimic",
   "dirty": false,
   "objects": [{
