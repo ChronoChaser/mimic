@@ -15,6 +15,7 @@ Mimic 使用 **Qt 6 + QML + Quick3D** 构建。场景、网格拓扑、材质、
 - **建模**：多对象 Mesh、quad-first 拓扑、对象/顶点/边/面选择、Gizmo 变换，以及挤出、环切、自由多切割和生成面。支持对象分组/取消分组并保留世界变换，操作可撤销，已锁定或已蒙皮对象会被保护。
 - **材质与 UV**：场景级共享材质库、10 个内置材质预设、基础色贴图，以及可实时重建网格的 UV 编辑器。
 - **骨骼与蒙皮**：关节层级、绑定/解绑、权重、单轴约束预览与 CCD IK，以及 Live2D 风格的头部/尾端/旋转环控制点。
+- **选择与建模**：默认使用选择工具。无需预选对象，按 F9/F10/F11 即可直接选点、边、面。右键打开上下文菜单，右键拖动快速切换模式。
 - **界面与视图**：可浮动/停靠的面板、单/双/四视图、每个窗格独立的视角与投影切换，以及线框/实体/材质显示模式。
 - **空间注记**：用点、矢量和球形范围标明位置，用户与 Agent 可以互相留言、确认已阅并记录处理结果。见[使用手册](docs/MANUAL.md#空间注记)。
 - **文件交换**：Mimic `.mimic` 场景（v5），以及 OBJ、FBX、GLB 的导入导出；FBX 支持二进制导入并保留节点层级、骨架与蒙皮，GLB 支持三角网格、UV 与 PBR 材质。
@@ -81,10 +82,15 @@ translations/ I18N 源语言与翻译脚手架
 
 Mimic 的取舍很简单：能拖就不弹窗；常用视口与快捷键优先对齐 Maya；领域行为保持在 QML/JS，C++ 只做桥接；每个场景修改都进入撤销栈；文档与实现同一次变更更新。
 
+## Contributors · 贡献者
+
+- 项目作者与维护者 · [Suzuco Kitsuneko](https://github.com/Suzuco)
+- AI 开发协作 · DeepSeek、Codex / GPT
+
 ## 许可证
 
 Mimic 自有代码以 **GNU GPL v3.0 或更高版本（GPL-3.0-or-later）** 发布。Qt Quick 3D、Qt HTTP Server 和 Qt Quick Timeline 的开源版使用 GPLv3；包含这些模块的二进制组合作品需按 GPLv3 条款分发。第三方组件和字体说明见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。应用内「关于 Mimic → 开源软件许可证」也可查看同一份声明。
 
 ## 已知限制
 
-当前是 v0.12.0 核心基础版本，不做动画、权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。
+当前是 v0.13.0 核心基础版本，不做动画、权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。

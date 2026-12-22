@@ -106,26 +106,6 @@ Item {
             }
         }
 
-        Item { width: 5; height: 1 }
-
-        IconButton {
-            y: root.barBaseline - 4 - 14
-            icon: "undo"
-            tooltip: editor && editor.undoLabel !== ""
-                     ? qsTr("撤销 %1").arg(editor.undoLabel) : qsTr("撤销")
-            enabled: editor ? editor.undoStack.length > 0 : false
-            buttonSize: 28
-            onClicked: editor.undo()
-        }
-        IconButton {
-            y: root.barBaseline - 4 - 14
-            icon: "redo"
-            tooltip: editor && editor.redoLabel !== ""
-                     ? qsTr("重做 %1").arg(editor.redoLabel) : qsTr("重做")
-            enabled: editor ? editor.redoStack.length > 0 : false
-            buttonSize: 28
-            onClicked: editor.redo()
-        }
     }
 
     Item {

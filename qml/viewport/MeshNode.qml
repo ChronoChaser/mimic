@@ -12,6 +12,11 @@ Node {
     property string objectId: ""
     property var objectData: null
     property bool selected: false
+    readonly property bool hovered: !!editor && editor.hoveredObjectId === objectId
+    readonly property bool allEdges: !!editor && (editor.shadingMode === "wireframe"
+        || editor.wireframeOverlay || (editor.selectionMode === "edge" && editor.activeObjectId === objectId))
+    onAllEdgesChanged: syncGeometry()
+    onHoveredChanged: syncAppearance()
 
     onObjectIdChanged: syncAll()
 
@@ -103,15 +108,7 @@ Node {
 
         var wireBounds = Mesh.positionsBounds(uniquePositions)
         var wireData = Mesh.wireVertexData(mesh, uniquePositions)
-        var activeComponents = editor.activeObjectId === objectId
-                               && (editor.selectionMode === "vertex"
-                                   || editor.selectionMode === "edge"
-                                   || editor.selectionMode === "face")
-        var mode = editor.shadingMode
-        var edgeIndices = (mode === "wireframe"
-                           || (editor.selectionMode === "edge" && activeComponents)
-                           || editor.wireframeOverlay)
-                          ? mesh.edges : mesh.featureEdges
+        var edgeIndices = allEdges ? mesh.edges : mesh.featureEdges
         wireGeometry.setLineData(wireData.buffer, edgeIndices.buffer,
                                  Qt.vector3d(wireBounds.min[0], wireBounds.min[1], wireBounds.min[2]),
                                  Qt.vector3d(wireBounds.max[0], wireBounds.max[1], wireBounds.max[2]))
@@ -165,10 +162,11 @@ Node {
                                || editor.selectionMode === "face")
                               && editor.activeObjectId === objectId
         var showAllWire = editor.wireframeOverlay
-        var showWire = mode === "wireframe" || selected || inComponentMode || showAllWire
+        var showWire = hovered || mode === "wireframe" || selected || inComponentMode || showAllWire
         wireModel.visible = objectData.visible !== false && showWire
         wireModel.opacity = 1
-        if (mode === "wireframe")
+        if (hovered) wireMaterial.baseColor = Ui.info
+        else if (mode === "wireframe")
             wireMaterial.baseColor = selected ? Ui.accentBright : "#B5C1D0"
         else if (selected && !inComponentMode)
             wireMaterial.baseColor = Ui.accentBright
@@ -176,7 +174,7 @@ Node {
             wireMaterial.baseColor = "#C4D0DF"
         else
             wireMaterial.baseColor = "#94A2B4"
-        wireMaterial.opacity = selected && !inComponentMode ? 1.0
+        wireMaterial.opacity = hovered || selected && !inComponentMode ? 1.0
                               : (mode === "wireframe" ? 0.9
                                  : (inComponentMode ? 0.82
                                     : (showAllWire ? 0.30 : 0.55)))
@@ -198,22 +196,10 @@ Node {
             if (root.objectData && Skin.validForBones(root.objectData.skin, root.editor.bones))
                 root.syncGeometry()
         }
-        function onShadingModeChanged() {
-            root.syncGeometry()
-            root.syncAppearance()
-        }
-        function onSelectionModeChanged() {
-            root.syncGeometry()
-            root.syncAppearance()
-        }
-        function onActiveObjectIdChanged() {
-            root.syncGeometry()
-            root.syncAppearance()
-        }
-        function onWireframeOverlayChanged() {
-            root.syncGeometry()
-            root.syncAppearance()
-        }
+        function onShadingModeChanged() { root.syncAppearance() }
+        function onSelectionModeChanged() { root.syncAppearance() }
+        function onActiveObjectIdChanged() { root.syncAppearance() }
+        function onWireframeOverlayChanged() { root.syncAppearance() }
         function onShadowsChanged() {
             root.syncAppearance()
         }

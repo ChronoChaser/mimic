@@ -35,6 +35,96 @@ Item {
             editor.clearSelection()
         }
 
+        function test_componentModesBeforeSelection() {
+            editor.newScene()
+            for (var mode of ["vertex","edge","face"]) {
+                editor.setSelectionMode(mode)
+                compare(editor.selectionMode,mode)
+                compare(editor.activeObjectId,"")
+            }
+            var a = editor.addPrimitive("box")
+            var b = editor.addPrimitive("plane")
+            editor.clearSelection()
+            editor.setSelectionMode("face")
+            var depth = editor.undoStack.length
+            verify(editor.targetMesh(a.id))
+            editor.selectFaces([0],false,false)
+            editor.convertSelection("edge")
+            compare(editor.selectedEdges.length,4)
+            editor.convertSelection("vertex")
+            compare(editor.selectedVertices.length,4)
+            verify(editor.targetMesh(b.id))
+            compare(editor.selectedVertices.length,0)
+            compare(editor.selectionMode,"vertex")
+            compare(editor.selectedObjectIds,[b.id])
+            compare(editor.undoStack.length,depth)
+            editor.setObjectVisible(a.id,false)
+            verify(!editor.targetMesh(a.id))
+            compare(editor.activeObjectId,b.id)
+        }
+
+        function test_blankFaceDraft() {
+            editor.newScene()
+            editor.setTopologyTool("face")
+            editor.appendDraftPoint([0,0,0])
+            editor.deactivateTopologyTool()
+            compare(editor.draftPoints.length,0)
+            compare(editor.undoStack.length,0)
+            verify(!editor.dirty)
+            editor.setTopologyTool("face")
+            editor.appendDraftPoint([0,0,0])
+            editor.appendDraftPoint([1,0,0])
+            editor.appendDraftPoint([1,1,0])
+            compare(editor.objectCount,0)
+            editor.appendDraftPoint([0,1,0])
+            compare(editor.objectCount,1)
+            compare(editor.objects[0].mesh.faces[0].length,4)
+            compare(editor.selectedFaces,[0])
+            compare(editor.undoStack.length,1)
+            editor.undo()
+            compare(editor.objectCount,0)
+            editor.redo()
+            compare(editor.objectCount,1)
+        }
+
+        function test_cancelPreservesHistory() {
+            editor.newScene()
+            var a = editor.addPrimitive("box")
+            editor.addPrimitive("plane")
+            editor.undo()
+            editor.dirty = false
+            editor.beginUserEdit("drag")
+            editor.translateSelection([1,0,0])
+            editor.endUserEdit(false)
+            verify(!editor.dirty)
+            compare(editor.undoStack.length,1)
+            compare(editor.redoStack.length,1)
+            editor.redo()
+            compare(editor.objectCount,2)
+        }
+
+        function test_toolAndPivot() {
+            editor.newScene()
+            editor.setTransformTool("select")
+            editor.armPlacement("annotation")
+            compare(editor.currentTool,"annotation")
+            editor.setTopologyTool("extrude")
+            compare(editor.currentTool,"extrude")
+            editor.armPlacement("joint")
+            compare(editor.currentTool,"joint")
+            editor.setTransformTool("move")
+            compare(editor.currentTool,"move")
+            var a = editor.addPrimitive("box",{position:[0,0,0]})
+            var b = editor.addPrimitive("box",{position:[4,0,0],rotation:[0,0,90]})
+            editor.selectObjects([a.id,b.id])
+            editor.centerPivot = true
+            fuzzyCompare(editor.gizmoPivot.x,2,0.001)
+            editor.localAxes = true
+            verify(M.distance(editor.scaleOffset([0,1,0],[2,1,1]),[0,2,0]) < 0.0001)
+            editor.localAxes = false
+            editor.centerPivot = false
+        }
+
         function test_annotationArea() {
             editor.newScene()
             var box = editor.addPrimitive("box", {position: [0,0,0]})
@@ -493,12 +583,10 @@ Item {
             var mesh = editor.objectById[cube.id].mesh
             editor.setTopologyTool("split")
             compare(editor.activeTopologyTool, "split")
-            editor.setHoverTopology("edge", 0)
             var beforeVerts = mesh.uniquePositions.length / 3
-            verify(editor.applyTopologyToolHover())
+            verify(editor.splitEdgeAt(0))
             verify(mesh.uniquePositions.length / 3 > beforeVerts)
             compare(editor.activeTopologyTool, "split")
-            compare(editor.hoverTopologyType, "")
             editor.deactivateTopologyTool()
             compare(editor.activeTopologyTool, "")
 

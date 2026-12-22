@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.12` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.13` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -174,7 +174,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 - **合并顶点**：选中顶点求平均位置，重映射所有面；面中重复的角点被折叠去重，而不是整面删除。因此合并一条边时，相邻的四边形会变为合法三角形，边消失但面保留；只有在去重后少于 3 个角点或面积为零时才移除。
 - **挤出边**：沿相邻面的平均法线复制端点，每个选中边生成一个四边面。开放网格的所有面使用 NoCulling，避免背面消失。
 - **挤出面**：对选中多边形的顶点做区域级复制；只在区域边界生成四边侧壁，内部共享新顶点；原始面被移除，新顶面替换它们。
-- **边环循环切割**：`Mesh._edgeLoopPlan()` 从种子边的两个相邻四边面出发，沿每个面的对边向两侧遍历；每个面用 `[v0,p,q,v3]` / `[p,v1,v2,q]` 一分为二。所有 rung 边共享从种子边传播的同一物理比例；遇到非四边面、不可达或无有效面环时返回 null。`previewEdgeLoopCut()` 只生成线段预览，`loopCutEdgeLoop()` 写回拓扑。`Editor.previewLoopCutAt()` 鼠标靠近边即确定种子边，沿边投影 offset；无预览时 `loopCutActive=false`，点击不写网格。旧平面切片函数保留给其他工具，不再用于边环工具。
+- **边环循环切割**：`Mesh._edgeLoopPlan()` 从种子边的两个相邻四边面出发，沿每个面的对边向两侧遍历；每个面用 `[v0,p,q,v3]` / `[p,v1,v2,q]` 一分为二。所有 rung 边共享从种子边传播的同一物理比例；遇到非四边面、不可达或无有效面环时返回 null。`previewEdgeLoopCut()` 只生成线段预览，`loopCutEdgeLoop()` 写回拓扑。
 - **自由多切割（Multi-Cut）**：`Mesh.freeformCut(mesh, screenPoints, projectLocal)` 把焊接边投影到屏幕，筛选与屏幕曲线相交的边；每个被曲线穿过的面必须恰有两个交点，按边界顺序拆成两个多边形。这样等价于用曲线沿视角扫出的曲面贯穿模型，前后表面都会切开。端点沿首尾切线延长 24 px，避免起笔/收笔在边上的漏交。每个面得到两个交点后只做一次 `_applyTopology`；整个手势一个撤销节点。
 - **生成面**：`Mesh.addFace()` 从选中的 3–4 个焊接顶点构造一个多边形；按点击顺序确定绕向，并可选择朝向相机；重复/重叠面与共线面被拒绝。第 4 个顶点自动完成；空白点击通过 `Mesh.addVertex()` 在活动对象表面或构造平面上创建孤立顶点，且始终先做现有顶点的 13 px 屏幕命中。
 
@@ -184,17 +184,17 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ### 4.2.2 拓扑工具与操作
 
-顶部 `TopologyToolBar.qml` 分成两组。**工具**有五个：添加顶点、挤出、环切、生成面、多切割；`Editor.activeTopologyTool` 只保存这些工具。**操作**是合并顶点、删除：它们是即时按钮，不设置 `activeTopologyTool`，直接调用 `mergeSelectedVertices()` / `deleteSelectedComponents()` 处理当前选择。工具可在没有活动对象时先启用；选择对象后保持工具。激活工具会把 `transformTool` 设为 `select`，而 Q/W/E/R 的变换工具会退出拓扑工具，两者互斥。
+左侧 `ToolRail.qml` 通过 `Editor.currentTool` 显示当前工具，启动时为选择。Q/W/E/R、拓扑工具、关节与注记放置互斥。`SelectionBar.qml` 提供选择模式、撤销/重做、坐标轴、吸附和多选枢轴，挤出所选、合并与删除直接调用 Editor 操作。
 
 工具执行不依赖当前 `selectionMode`：
 
 - `split`：悬停边，点击调用 `splitEdgeAt()`；内部切到 edge 模式后拆分，再保留工具。
 - `extrude`：按住 LMB 拖动面或边。拖动超过 3 px 后调用 `beginExtrudeDrag()`，先以极小距离建立挤出拓扑，随后 `updateExtrudeDrag(distance)` 根据鼠标在投影法线上的位移移动新顶面/顶边；松开 LMB 时 `endExtrudeDrag()` 一次提交撤销节点。新元素在拖动期间实时跟随。
-- `loopcut`：候选对象由 `topologyCandidateObjects()` 决定：有选中对象时只取选中对象（组展开到子网格），否则取全部可见可编辑网格。鼠标在候选中找最近边并临时激活该对象，调用 `previewLoopCutAt(edge, t)` 计算**四边面环**预览；指针沿边投影决定统一比例。单击执行当前面环并继续跟随。无有效边、面环含非四边面、预览为空或解算异常时清除预览，点击不执行。
-- `face`：工具启动时调用 `beginFaceCreation(true)`；没有对象时先保持工具，选中对象后再启动；第 4 点自动确认，成功后退出工具。
+- `loopcut` 通过 `componentHit` 找到指针附近的边，使用沿边投影或固定比例生成面环预览。单击时将该次命中的预览传给 `previewLoopCutAt` 后调用 `applyLoopCut`。交互与选边命令共用 `_commitLoopCut`，在副本上执行切割，成功后才写入历史并更新原网格。
+- `face` 有活动网格时在其上生成面。没有活动网格时，首次点击模型确定目标，首次点空白则在相机目标平面上累积 `draftPoints`，三点按 Enter 或第四点自动提交新网格。
 - `multicut`：按住 LMB 在屏幕空间采样曲线（`multiCutPoints`），Canvas 实时绘制；松开后 `Editor.applyFreeformCut(points, projectorForObject)` 对 `topologyCandidateObjects()` 的每个对象独立预检并切割，选中对象作为范围筛选。工具保持开启，可连续绘制。曲线先经 `Mesh.polylineSelfIntersects()` 检查；自交/打结会明确拒绝，因为当前算法要求每个面恰有两个边界交点，不处理分支切缝。
 
-`Viewport.updateTopologyHover()` 在工具激活且鼠标移动时执行组件拾取，并把 `hoverTopologyType/hoverTopologyIndex` 写给 `Editor`；环切使用 `updateLoopCutToolHover()` 同时计算种子边、面环与比例；多切割使用 Canvas 路径和屏幕投影回调。`TopologyOverlay` 用蓝色显示悬停边/面，`VertexOverlay` 用蓝色放大点显示悬停顶点。悬停/环切预览不改变文档、选择或撤销栈。F8–F11、Q/W/E/R、对象切换或 Esc 会退出当前拓扑工具。
+`Viewport.updatePreview()` 通过 `componentHit()` 生成临时命中结果。蓝色悬停与环切预览由视口 Canvas 绘制，悬停不修改活动对象和历史。单击右键退出拓扑工具或打开上下文菜单，拖动右键通过 `ModeWheel` 在释放时选择模式，Alt + 右键留给相机。
 
 ## 4.2.3 图像贴图与 UV
 
@@ -289,7 +289,7 @@ position = target + distance * [cos(pitch)sin(yaw), sin(pitch), cos(pitch)cos(ya
 
 ## 4.5 多视图窗格
 
-`Main.qml` 的 `viewportLayout` 控制主工作区：`single`、`dual`（左前视 + 右主透视）、`quad`（左上/右上/左下前/顶/侧平行投影，右下主透视）和 `uv`（主透视 + UV 编辑）。只有一个主 `Viewport`，负责全部拾取、Gizmo、拓扑交互和 HUD；辅助窗格是只读的 `ScenePane`，复用同一个 `Editor`，因此对象、材质、选择、骨骼、蒙皮和拓扑永远同步。辅助窗格（`ScenePane.qml`）各自保存视角方向、自由轨道参数和投影模式，默认显示平行投影的前/顶/侧视图；每个窗格都有视角菜单，可切到自由视角或其他方向，并在透视/平行投影间切换。自由视角下 Alt+左/中/右键可环绕/平移/推拉，固定视角也可平移和缩放。辅助窗格不参与拾取/Gizmo，但共享同一个 Editor 场景。主视口通过 HUD 的投影按钮或视角菜单在透视/平行间切换；平行相机与透视相机共享轨道位置和 lookAt，overlay 相机同步切换以保证拾取。主视图底部模式条在窄于 640 px 时隐藏，避免四窗格下溢出。
+`Main.qml` 的 `viewportLayout` 控制主工作区：`single`、`dual`（左前视 + 右主透视）、`quad`（左上/右上/左下前/顶/侧平行投影，右下主透视）和 `uv`（主透视 + UV 编辑）。只有一个主 `Viewport`，负责全部拾取、Gizmo、拓扑交互和 HUD；辅助窗格是只读的 `ScenePane`，复用同一个 `Editor`，因此对象、材质、选择、骨骼、蒙皮和拓扑永远同步。辅助窗格（`ScenePane.qml`）各自保存视角方向、自由轨道参数和投影模式，默认显示平行投影的前/顶/侧视图；每个窗格都有视角菜单，可切到自由视角或其他方向，并在透视/平行投影间切换。自由视角下 Alt+左/中/右键可环绕/平移/推拉，固定视角也可平移和缩放。辅助窗格不参与拾取/Gizmo，但共享同一个 Editor 场景。主视口通过 HUD 的投影按钮或视角菜单在透视/平行间切换；平行相机与透视相机共享轨道位置和 lookAt，overlay 相机同步切换以保证拾取。顶部选择栏由所有布局共用。
 
 平行投影使用 `OrthographicCamera`；实测其 magnification 是屏幕缩放而非世界高度，因此主视口/辅助窗格都使用 `height / orthoHeight` 作为 vertical/horizontal magnification（`orthoHeight = 2 * distance * tan(fov/2)`），否则模型会缩成几个像素。
 
@@ -338,11 +338,12 @@ Viewport.qml
 │   ├── 复制相机
 │   ├── SkeletonOverlay
 │   ├── VertexOverlay
-│   ├── TopologyOverlay（选中/悬停的边面轮廓、填充与循环切割预览）
+│   ├── TopologyOverlay（选中的边面轮廓、填充与循环切割预览）
 │   └── TransformGizmo
 ├── Vignette Canvas
+├── Canvas（悬停高亮、生成面草稿与切割预览）
 ├── MouseArea
-└── HUD（选中信息、视角/着色、模式切换、吸附、轴指示器）
+└── HUD（选中信息、视角/着色、显示菜单、轴指示器）
 ```
 
 **为什么有两个 View3D**：Quick3D 没有内建的「始终显示在几何体之上」材质选项。将 Gizmo、顶点、骨架放到第二个透明 View3D 中，可以保证它们不会被模型遮挡，同时保持同一台相机与屏幕坐标一致。主视图的拾取仍由主 View3D 完成。
@@ -366,12 +367,12 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 - **对象模式**：通过 `View3D.pick(x, y)` 获取最近的 Model，`objectName` 形如 `mesh:<objectId>`；`Shift` 加选，`Ctrl` 切换。F8 在对象/上次组件模式之间切换，F9/F10/F11 直接进入顶点/边/面模式（Maya 预设）。
 - **顶点模式**：通过投影每个焊接顶点，找 13 px 内的最近点；同一对象的焊接顶点参与选择。点击空白清除顶点选择。
-- **边模式**：把焊接边投影为屏幕线段，找 9 px 内的最近边。通过相邻面的世界法线与相机方向过滤背面边，避免选中被遮挡的边。
+- **边模式**。拾取 10 px 内最近的焊接边，利用相邻面投影绕序过滤背面。单个网格的投影和邻接表按需缓存，相机、视口尺寸或场景数据变更时失效。
 - **面模式**：用 `View3D.pick` 得到精确表面点，转换到对象局部空间后对多边形做三角化重心/平面测试，找到最近面并只选择该面；Shift/Ctrl 用于加选/切换。框选按面中心选择矩形内的面。
 - **骨骼模式**：通过投影每个关节 head，找 16 px 内的最近关节。
 - 骨骼/顶点/线框/拓扑叠加层的 Model 不可拾取，避免干扰主对象拾取。
 
-当前组件选择只作用于活动对象；点击其他对象不会在组件模式下悄悄切换活动对象。`TopologyOverlay` 在透明叠加视图中绘制选中的金色边、边端点和半透明面填充，并在生成面模式下绘制顶点顺序预览。边模式下 `MeshNode` 显示全部拓扑边，其他模式显示特征边；默认开启线框叠加。选择变化不进入撤销栈；内容修改才进入。
+组件模式可在空选时进入。点击可编辑网格通过 `Editor.targetMesh()` 确定活动对象，切换网格时清空旧索引，保留模式。同一时刻只有一个网格持有组件选择。`TopologyOverlay` 在透明叠加视图中绘制选中的金色边、边端点和半透明面填充，并在生成面模式下绘制顶点顺序预览。边模式下 `MeshNode` 显示全部拓扑边，其他模式显示特征边；默认开启线框叠加。选择变化不进入撤销栈；内容修改才进入。
 
 **框选**：在视口左键拖拽超过 4 px 进入框选，不再触发相机或 Gizmo。对象模式按屏幕包围盒与矩形相交选择；顶点/边/面模式选择活动对象中投影落在矩形内的顶点、边中点或面中心。Shift 添加，Ctrl 切换。生成面/环切工具进行中禁用框选，避免破坏工具状态。
 
@@ -388,7 +389,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 - `Editor` 使用**快照式撤销**，栈上限 60。
 - 一个快照包括对象（含网格、蒙皮）、材质库、骨骼、选择、当前模式、生成面交互状态、当前场景名和 ID 计数器；对象只保存 `materialId`，恢复时从克隆后的库重新绑定引用。若在骨骼预览中因其他文档操作产生快照，骨骼使用预览前的原始 head/quat。快照不包含相机/渲染设置、`activeTopologyTool`、`loopCutActive`、`extrudeDragActive` 或悬停状态。撤销会退出当前拓扑工具；预览期间撤销/重做直接拒绝。
-- 连续操作：`beginUserEdit(label)` 拍快照；连续修改通过 `performEdit` 自动检测已有事务，不再重复入栈；`endUserEdit()` 落事务并标记 dirty。
+- 连续操作由 `beginUserEdit(label)` 暂存快照。提交时 `endUserEdit()` 将快照写入撤销栈，取消时 `endUserEdit(false)` 恢复快照和脏标记，保留重做记录。
 - 单次操作：`performEdit(label, op)` 自动开始/结束事务。
 - `restoreSnapshot` 重建对象/骨骼 map、ListModel，并通过 `sceneReloaded` 让 `MeshLayer` 重建所有节点。
 - 文件脏标记在 `endUserEdit()` 中设置，保存后清空。打开/新建会重置历史。

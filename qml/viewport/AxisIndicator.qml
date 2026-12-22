@@ -35,7 +35,6 @@ Item {
             ]
             ctx.lineCap = "round"
             ctx.lineWidth = 1.8
-            ctx.font = "600 9px '" + String(Ui.monoFamily).replace(/'/g, "") + "'"
             ctx.textAlign = "center"
             ctx.textBaseline = "middle"
 

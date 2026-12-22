@@ -56,10 +56,9 @@ Node {
                                      Qt.vector3d(ringBounds.max[0], ringBounds.max[1], ringBounds.max[2]))
     }
 
+    readonly property var basisRotation: editor ? editor.axisRotation : M.quatIdentity()
     function axisVector(axis) {
-        if (axis === "x") return [1, 0, 0]
-        if (axis === "y") return [0, 1, 0]
-        return [0, 0, 1]
+        return M.quatRotate(basisRotation, axis === "x" ? [1,0,0] : axis === "y" ? [0,1,0] : [0,0,1])
     }
 
     function pivotArray() {
@@ -80,6 +79,8 @@ Node {
         } else {
             u = [1, 0, 0]; v = [0, 1, 0]
         }
+        u = M.quatRotate(basisRotation, u)
+        v = M.quatRotate(basisRotation, v)
         var points = []
         var count = 48
         for (var i = 0; i <= count; ++i) {
@@ -91,7 +92,7 @@ Node {
     }
 
     function hitTest(sx, sy) {
-        if (!editor || !view3d || !editor.gizmoVisible)
+        if (!visible || !editor || !view3d || !editor.gizmoVisible)
             return ""
         var mouse = { x: sx, y: sy }
         var pivot = pivotArray()
@@ -203,7 +204,6 @@ Node {
         var axis = drag.axis
 
         if (tool === "move") {
-            _beginTransactionIfNeeded()
             if (axis === "screen") {
                 var pivot = pivotArray()
                 var cam = [camera.position.x, camera.position.y, camera.position.z]
@@ -213,6 +213,7 @@ Node {
                           : M.worldPerPixel(editor.cameraFov, view3d.height, distance)
                 var basis = M.cameraBasis(editor.cameraYaw, editor.cameraPitch)
                 var delta = M.sub(M.mul(basis.right, dx * wpp), M.mul(basis.up, dy * wpp))
+                _beginTransactionIfNeeded()
                 editor.translateSelection(delta)
             } else {
                 var dir = axisVector(axis)
@@ -240,12 +241,12 @@ Node {
                 }
                 var apply = snapped - drag.appliedUnits
                 if (Math.abs(apply) > 1e-9) {
+                    _beginTransactionIfNeeded()
                     editor.translateSelection(M.mul(dir, apply))
                     drag.appliedUnits = snapped
                 }
             }
         } else if (tool === "rotate") {
-            _beginTransactionIfNeeded()
             var screenPivot = projectPoint(pivotArray())
             var angle = Math.atan2(sy - screenPivot.y, sx - screenPivot.x)
             var deltaAngle = (angle - drag.lastAngle) * 180 / Math.PI
@@ -268,12 +269,12 @@ Node {
                                       camera.position.z], pivotArray())
                 var facing = M.dot(rotateAxis, toCamera)
                 var handedness = facing >= 0 ? -1 : 1
+                _beginTransactionIfNeeded()
                 editor.rotateSelection(rotateAxis, rotateBy * handedness)
                 drag.appliedAngle = appliedAngle
             }
             drag.lastAngle = angle
         } else if (tool === "scale") {
-            _beginTransactionIfNeeded()
             var factor = 1.0
             if (axis === "screen") {
                 drag.accPixels += dx - dy
@@ -282,6 +283,7 @@ Node {
                                       factor / drag.appliedFactor,
                                       factor / drag.appliedFactor]
                 if (Math.abs(uniformFactors[0] - 1) > 1e-7) {
+                    _beginTransactionIfNeeded()
                     editor.scaleSelection(uniformFactors)
                     drag.appliedFactor = factor
                 }
@@ -310,6 +312,7 @@ Node {
                     if (axis === "x") factors[0] = ratio
                     else if (axis === "y") factors[1] = ratio
                     else factors[2] = ratio
+                    _beginTransactionIfNeeded()
                     editor.scaleSelection(factors)
                     drag.appliedFactor = factor
                 }
@@ -371,6 +374,7 @@ Node {
 
     Node {
         id: scaled
+        rotation: M.qtQuaternion(root.basisRotation)
         scale: Qt.vector3d(root.visualScale, root.visualScale, root.visualScale)
 
         Node {

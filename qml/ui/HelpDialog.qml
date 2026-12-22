@@ -117,6 +117,7 @@ Popup {
                             { title: qsTr("工具与选择"),
                               rows: [
                                   { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
+                                  { key: qsTr("右键"), label: qsTr("上下文菜单 · 拖动切换模式") },
                                   { key: "F8", label: qsTr("对象 / 组件") },
                                   { key: "F9 / F10 / F11", label: qsTr("顶点 / 边 / 面") },
                                   { key: "4 / 5 / 6", label: qsTr("线框 / 实体 / 材质") },
@@ -237,6 +238,13 @@ Popup {
                 font.family: Ui.monoFamily
                 font.pixelSize: 9
                 horizontalAlignment: Text.AlignHCenter
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 11
+                color: Ui.textSecondary
+                text: qsTr("AI 开发协作") + "  ·  DeepSeek  ·  Codex / GPT"
             }
         }
 

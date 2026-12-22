@@ -65,6 +65,11 @@ Node {
     }
 
     PrincipledMaterial {
+        id: jointHover
+        baseColor: Ui.info
+        lighting: PrincipledMaterial.NoLighting
+    }
+    PrincipledMaterial {
         id: jointActive
         baseColor: Ui.accentBright
         lighting: PrincipledMaterial.NoLighting
@@ -101,7 +106,7 @@ Node {
                     var r = jointNode.active ? 0.052 : 0.032
                     return Qt.vector3d(r / 100, r / 100, r / 100)
                 }
-                materials: [jointNode.active ? jointActive : jointIdle]
+                materials: [root.editor.hoveredBoneId === modelData.id ? jointHover : jointNode.active ? jointActive : jointIdle]
                 pickable: false
                 castsShadows: false
                 receivesShadows: false

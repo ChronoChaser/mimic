@@ -60,11 +60,11 @@
 | `qml/panels/PanelDockHandle.qml` / `PanelResizeHandle.qml` / `PanelDropOverlay.qml` | 面板拖动、缩放与落点预览 | 面板通过重设 parent 复用同一对象；落点用 Main 的 workspace 坐标判定 |
 | `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件、面板布局与 MCP 输出目录 | 最近文件最多 10 条；面板布局用 `panelLayout` 保存；`qrc:` 文本读取和 MCP 输出路径安全都在这里 |
 | `src/viewportcapture.*` | MCP 主视口 PNG 捕获的薄桥接 | 只裁剪窗口渲染并编码 PNG；隐藏 HUD/Toast 由 QML 负责 |
-| `qml/panels/TopologyToolBar.qml` | 顶部拓扑工具 + 操作入口 | 工具调用 `setTopologyTool()`；合并/删除是即时操作，不设 active 工具 |
+| `qml/panels/SelectionBar.qml` | 选择模式、变换选项、撤销重做与即时操作 | 交互工具放在 `ToolRail.qml`，通过 `currentTool` 高亮 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
 | `src/glbbinary.cpp` | GLB (glTF 2.0) 读写、节点变换、UV、PBR 材质、嵌入贴图 | 仅三角网格；不解析动画/蒙皮/复杂扩展 |
 | `src/fbxbinary.cpp` | 二进制 FBX 6.x/7.x 解析（zlib、32/64 位节点、UV/材质连接、Model 层级、LimbNode 骨骼、Deformer/Cluster 权重） | 不导出二进制、不导入 morph/动画/复杂材质节点图 |
-| `qml/viewport/TopologyOverlay.qml` | 选中/悬停边面、生成面与环切预览 | 世界坐标；悬停为蓝色、选中为金色；监听 tool/hover/selection/dataRevision |
+| `qml/viewport/TopologyOverlay.qml` | 已选边面和生成面预览 | 使用世界坐标，蓝色悬停由主视口 Canvas 绘制 |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
 | `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
@@ -145,7 +145,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 1. 在 `qml/js/mesh.js` 的拓扑层实现纯函数：输入 `mesh.uniquePositions` 与 `mesh.faces` 的拷贝，输出新数组；`faces` 中每个面是 3/4（或更高阶）顶点数组，不要直接操作渲染顶点。
 2. 调 `_applyTopology(mesh, positions, faces)` 重建渲染数据。保留四边形；不要为了三角化把对角线写回 `faces`。注意生成面工具可能留下合法的孤立顶点；不要无条件假设每个 `uniqueToVertices` 组非空。
 3. 在 `Editor.qml` 包装 `performEdit`，操作后设置正确模式/选择并调用 `_touchObject` + `selectionChanged`。一次操作只能有一个撤销节点。
-4. 在 `TopologyToolBar.qml` 加入工具入口，在 `Editor.setTopologyTool()` 注册，并在 `Viewport.updateTopologyHover()` 里定义支持元素与优先级；纯选择变换操作用按钮直接调用 Editor，不要塞进工具状态。属性面板只放选项/说明。
+4. 在 `ToolRail.qml` 加入工具入口，在 `Editor.setTopologyTool()` 注册，并在 `Viewport.componentHit()` 里定义支持元素与优先级；纯选择变换操作用按钮直接调用 Editor，不要塞进工具状态。属性面板只放选项/说明。
 5. 若对同一对象重复编辑，验证保存 → 加载后的 quad 拓扑仍可继续操作；场景保存必须包含 logicalPositions/faces。
 6. 增加 `tst_topology.qml` 纯算法测试和 `tst_editor.qml` 状态/撤销测试；MCP 工具加入 `mcptools.js` 与 `mcp_smoke.py`。
 
@@ -172,7 +172,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 - 组件索引约定：顶点=焊接顶点；边=`mesh.edges/2` 的索引；面=`mesh.faces` 的索引。
 - 拓扑变化会改变索引；任何拓扑操作后必须清空并重建选择，不能沿用旧索引。
 - 拓扑工具的悬停索引是临时数据；操作前应清空悬停，操作后由鼠标移动重新计算。
-- 新增拓扑工具时，在 `TopologyToolBar.qml` 加入口、在 `Editor.setTopologyTool()` 注册、在 `Viewport.updateTopologyHover()` 给出支持类型和优先级，并在 `TopologyOverlay`/`VertexOverlay` 验证蓝色悬停。
+- 新增拓扑工具时，在 `ToolRail.qml` 加入口、在 `Editor.setTopologyTool()` 注册、在 `Viewport.componentHit()` 给出支持类型和优先级，并在 主视口 Canvas 验证蓝色悬停。
 - 环切预览由 `Mesh.previewEdgeLoopCut()` 提供；实际写入只走 `Mesh.loopCutEdgeLoop()`，预览不能改网格或撤销栈。
 - 生成面空白点击的构造平面/表面逻辑在 `Viewport.faceConstructionPoint()`；新顶点通过 `Editor.addFaceVertex()` 进入撤销栈。
 - 面点击用 `Mesh.faceAtPoint()` 找多边形面并只选择该面；框选按面中心选择。
@@ -206,9 +206,9 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 14. **WelcomeOverlay 只存在于启动空场景**；任何 `sceneReloaded`/`objectAdded` 都要关闭它，New 之后也不应再次出现。
 15. **生成面是临时交互状态**。`faceCreateActive` 时左键点击只追加/移除顶点，禁用框选、Gizmo 和顶点合并/删除；第 4 个顶点自动确认，Backspace 撤回，Esc 取消。空白点击会创建孤立顶点；优先调用 `nearestVertex`，不要反过来让构造平面抢走现有顶点。
 16. **生成面空白点必须来自真实视线**。`Viewport._viewRay()` 使用 `mapTo3DScene`；`_surfaceHitWorld()` 返回世界坐标，最后只做一次逆变换。误把局部坐标再逆变换一次会把顶点放到地面以下（本轮修过）。
-17. **拓扑工具与选择模式解耦**。工具入口在 `TopologyToolBar.qml`，状态是 `Editor.activeTopologyTool`；悬停组件由 `Viewport.updateTopologyHover()` 计算，`TopologyOverlay`/`VertexOverlay` 画蓝色高亮。工具内部调用 `setSelectionMode(mode, true)` 时不会退出工具；用户通过 F8–F11/QWER 等正常入口切换时会退出工具。合并/删除是操作，不是 `activeTopologyTool` 的取值。
-18. **不要把工具按钮放回 ModelingPage**。该页只保留网格信息、当前工具/选项（如环切位置滑杆）；工具与操作按钮在顶部栏。
-19. **环切是悬停预览**。`loopCutActive` 现在表示当前有有效预览；`Viewport.updateLoopCutToolHover()` 选中最近边并调用 `previewLoopCutAt()`，点击应用。无有效边、预览线段为空或异常时必须清除预览，点击无效。移动鼠标离开视口时保留冻结预览以便使用滑杆，但重新进入会立即更新。
+17. **拓扑工具与选择模式解耦**。工具入口在 `ToolRail.qml`，状态是 `Editor.activeTopologyTool`；悬停组件由 `Viewport.componentHit()` 计算，主视口 Canvas 画蓝色高亮。工具内部调用 `setSelectionMode(mode, true)` 时不会退出工具；用户通过 F8–F11/QWER 等正常入口切换时会退出工具。合并/删除是操作，不是 `activeTopologyTool` 的取值。
+18. **不要把工具按钮放回 ModelingPage**。该页只保留网格信息、当前工具/选项（如环切位置滑杆）；工具在左侧，操作按钮在顶部。
+19. **环切预览**。视口预览保存在 `previewHit`，悬停不改变活动对象。确认有效命中后才切换目标并执行环切。无效预览不得写入历史。
 20. **挤出是拖动事务**。`beginExtrudeDrag()` 只在 LMB 拖动超过阈值后调用，内部 `beginUserEdit()` 一次；拖动中 `_writeUniquePositions` 移动新顶面/顶边，松开 `endExtrudeDrag()` 提交。不要在拖动中创建多个撤销节点，也不要让单击触发一次性挤出。
 21. **合并顶点必须折叠重复角点而不是删面**。面重映射后去重重复索引；四边形折叠一条边后会成为三角形。只有去重后 <3 个角点或零面积时才删面，否则相邻面会错误消失。
 22. **框选与点击共享左键**：移动超过 4 px 进入框选，原点击逻辑不再执行；拓扑工具激活时禁用框选。生成面/环切工具期间同样禁用。
@@ -223,12 +223,12 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 31. **UV 接缝影响渲染顶点**。`rebuildRenderFromFaces()` 必须在 auto-smooth 分组之外再按逐角 UV 拆分渲染顶点；`mesh.uvs` 与 `uniqueToVertices` 必须同步。`_applyTopology()` 不传 `faceUVs` 时必须清空旧 UV，不能保留错位数据。
 32. **骨骼 Gizmo 拖动必须走 `_afterBoneTransform()`**。只修改 `bone.head/quat` 而不重建 `boneVisuals`/发出 `skeletonChanged` 会导致骨架和蒙皮延迟；属性页的 `setBoneHead/Rotation` 仍走 `_afterBoneMutation()` 完整路径。
 33. **缩放 Gizmo 的可视手柄与命中轴是分开的**。视觉用立方体，`hitTest` 仍沿轴线检测；改视觉时不要改变 `axis` 名称或拖动数学。
-34. **工具可先于对象启用**。工具分支在视口里必须检查 `activeObjectData`；没有对象时让点击穿透到普通对象选择，`_setActiveObject` 要保留 `activeTopologyTool`。工具激活时 `transformTool` 设为 `select`，W/E/R 会退出工具。
+34. **工具和组件模式可先于对象启用**。通过 `targetMesh()` 确定编辑目标，跨网格保持模式并清理旧组件索引。生成面支持无对象草稿。
 35. **不要启动独立本地服务器替代 `dsh web`**；如果必须验证 Web 产物，遵循运行环境说明。
 36. **UV 编辑器必须实时重建但只撤销一次**。`UVEditorPane` 拖动期间调用 `beginUserEdit` 一次，后续 `setObjectFaceUVs(..., true)` 走实时路径；松开才 `endUserEdit`。不要每帧入栈，也不要跳过 `rebuildRenderFromFaces`，否则视口贴图不会更新。UV 编辑会改变渲染顶点顺序，已蒙皮对象必须禁止。
 37. **骨骼预览必须可逆且不脏文档**。进入快照 head/quat 和局部静止四元数；旋转用 `_clampPreviewBone` 限制，IK 用 `moveIKTarget` 的 CCD 并逐关节约束。Gizmo 在预览中跳过 `beginUserEdit/endUserEdit`；退出恢复快照，`serializeScene` 在预览中写原始姿态。不要用普通 `performEdit` 包预览旋转。
 38. **旋转箭头按切线绘制**。`Icon.qml` 的旋转类图形统一用 `arcArrow()`，箭头位于圆弧终点并沿切线；不要手写 `arrow()` 坐标导致箭头反向。
-39. **多窗格只有一个交互主视口**。`Main.qml` 的 `viewportLayout` 为 `single/dual/quad/uv`。默认排列：双视图左前视/右主透视；四视图左上/右上/左下为前/顶/侧，右下为主透视。辅助 `ScenePane` 只共享 Editor 渲染，不复制拾取/Gizmo；它有自己的视角菜单、自由轨道和投影模式，每个窗格可独立切前/后/左/右/顶/底/自由视角和透视/平行。布局切换是 UI 状态，不进入撤销栈或场景文件。窄主窗格（<640 px）要隐藏底部模式条/统计。
+39. **多窗格只有一个交互主视口**。`Main.qml` 的 `viewportLayout` 为 `single/dual/quad/uv`。默认排列：双视图左前视/右主透视；四视图左上/右上/左下为前/顶/侧，右下为主透视。辅助 `ScenePane` 只共享 Editor 渲染，不复制拾取/Gizmo；它有自己的视角菜单、自由轨道和投影模式，每个窗格可独立切前/后/左/右/顶/底/自由视角和透视/平行。布局切换是 UI 状态，不进入撤销栈或场景文件。窄主窗格（<640 px）要隐藏底部统计。
 40. **UV 编辑是停靠窗格，不再是模态框**。材质页按钮发出 `uvEditRequested`，由 `InspectorPanel` 转给 `Main.openUVEditor()`；打开时记录 `layoutBeforeUV`，关闭恢复。不要再恢复旧的 `Popup`/`UVDialog` 遮罩实现。
 41. **OrthographicCamera 的 magnification 是屏幕缩放而不是世界高度**。ScenePane/主视口用 `Math.max(1, height) / orthoHeight` 同时设置 vertical/horizontal magnification，才能得到正确大小的平行视图；直接填世界高度会缩成几像素。主视口和 ScenePane 两侧的透视/平行相机都要随视角切换 `camera` 引用和 lookAt。
 42. **GLB 的 UV V 轴与 Mimic 相反**。读写 GLB 时在 C++ 中做 `v = 1 - v`；材质贴图写入 GLB 时要嵌入 PNG/JPEG，外部 file URL 通过 QImage 重新编码。GLB 只导出三角网格（渲染顶点/法线/UV），对象变换烘焙进顶点；不要声称保留骨骼/蒙皮。
@@ -240,7 +240,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 47. **FBX 导入的节点/骨骼/蒙皮**。Model 层级转为组对象，Geometry/primitive 网格作为节点子对象；LimbNode/Limb 进入 `bones`（世界 head/quat），网格保持节点局部坐标。Deformer/Cluster 的每控制点权重必须映射到渲染顶点，并用导入骨骼当前静止姿态构造 `bindPose`；ASCII 和二进制都要保留 `nodeId`/`parentId`/`skin`。不要再用 `Skin.bind()` 覆盖导入权重。
 48. **骨骼旋转面板是局部欧拉角**。`BonePage` 用 `boneLocalEuler()` / `setBoneLocalRotationEuler()`；`boneEuler()` / `setBoneRotationEuler()` 仍是世界空间，MCP 继续使用。Gizmo 旋转的屏幕角度是 Y-down 的顺时针正值，需按 `dot(axis, camera-pivot)` 翻转符号，否则测试姿态会朝视觉反方向转。
 49. **网格与骨骼选择是两个独立集合**。`selectBone()` 不要求清空 `selectedObjectIds`；绑定应作用于选中网格（未选时回退 active object），不要要求两者互斥。BonePage 的绑定目标来自 `bindTargets`，绑定前过滤掉空组。
-50. **环切/多切割以选中对象为筛选器**。`topologyCandidateObjects()` 在 `selectedObjectIds` 非空时只返回选中对象（组会展开到子网格），否则返回全部可见可编辑网格；环切悬停要跨候选找最近边并 `activateObjectForTool()`，多切割对每个候选独立预检后一次事务应用。
+50. **多切割以选中对象为筛选器**。`topologyCandidateObjects()` 优先使用选中对象并展开组，空选时返回可见可编辑网格。环切直接跟随指针所在网格。
 51. **多切割是单条连续非自交曲线**。`Mesh.freeformCut()` 当前按屏幕线段与网格边求交，每个面必须恰好有两个边界交点；自交/打结会产生分支或 >2 交点，必须明确拒绝而不是部分修改。`Mesh.polylineSelfIntersects()` 在编辑前检查。
 52. **绑定目标要有 active 兜底**。`bindSkin()` 不能只依赖 `selectedObjectIds`：先过滤选中网格，若为空再用 active mesh；对象局部非均匀缩放在绑定时必须用 `Mesh.applyScale()` 烘焙进网格并把 `object.scale` 置 1，不能直接在世界非均匀缩放下做局部 LBS，否则旋转会产生剪切/扭曲。所有目标应在 `performEdit` 前进 preflight，失败要报告具体原因，避免空撤销。
 53. **顶部栏文本以基线对齐**。`TopBar.barBaseline` 是文件/编辑/帮助菜单、状态、MCP 和场景标题等文本的唯一基线（`Text.y = barBaseline - baselineOffset`），不能用不同字号的 `verticalCenter` 硬凑。左上角 `BrandLogo` 是图片，在栏高内垂直居中，不套用文本基线。图标按钮中心按同一光学行对齐。
@@ -261,7 +261,7 @@ ctest --test-dir build --output-on-failure
 
 期望：
 
-- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/分组与取消分组/自定义网格/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼控制点/本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化/注记等 53 个测试函数）。
+- `mimic_editor_qml` 全部通过（场景/撤销/材质库/UV 编辑/批量选择/拓扑工具/连续环切/生成面/孤立顶点/导入材质与 UV/对象层级/分组与取消分组/自定义网格/FBX 层级与骨骼/蒙皮导入/GLB 导出部件/骨骼控制点/本地旋转/骨骼预览约束与 IK/网格+骨骼选择/多切割筛选/蒙皮/序列化/注记等 57 个测试函数）。
 - `mimic_mesh_qml` 全部通过（基元/焊接/数学/权重/quad 边/UV 盒式与持久化/孤立顶点/多切割自交检测、批量顶点移动、连续骨链分段权重等 14 个测试函数）。
 - `mimic_topology_qml` 全部通过（quad/拆分/合并并保留相邻面/挤出/边环切割/自由曲线切割/生成面等 13 个测试函数）。
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
@@ -279,7 +279,7 @@ ctest --test-dir build --output-on-failure
 3. 对象选择、Shift/Ctrl 多选、空处取消；左键拖拽框选对象。
 4. 顶点/边/面选择；点击面只选单面；选中边/面叠加与 Gizmo；F8–F11 与 4/5/6。
 5. Quad 显示：线框不出现三角化对角线；环切四边面后仍为四边形。
-6. 顶部拓扑工具栏：五个工具可进入/退出；工具在无对象时也能启用，选择对象后保持；激活工具后移动/旋转/缩放不应同时高亮。合并/删除是操作按钮。
+6. 左侧工具轨：五个工具可进入/退出；工具在无对象时也能启用，选择对象后保持；激活工具后移动/旋转/缩放不应同时高亮。合并/删除是操作按钮。
 7. 挤出：按住 LMB 拖动面或边，新顶面/顶边在拖动时跟随，松开确认；撤销只回退一次；单击不拖动不应挤出。
 8. 环切：选择工具后移动鼠标即预览；预览必须是边两侧四边面构成的面环，所有 rung 边同一比例；非四边面环/空处无预览且点击无效。
 9. 多切割：按住 LMB 画过模型两侧的曲线，松开生成新顶点/面；曲线可见；前后表面都切；无效线不修改网格。

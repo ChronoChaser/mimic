@@ -213,7 +213,7 @@ ApplicationWindow {
             }
         }
 
-        TopologyToolBar {
+        SelectionBar {
             Layout.fillWidth: true
             Layout.preferredHeight: 40
             editor: editor
@@ -303,6 +303,7 @@ ApplicationWindow {
                         editor: editor
                         layoutMode: window.viewportLayout
                         welcomeActive: window.welcomeActive
+                        onDeleteRequested: window.deleteSelection()
                         onLayoutRequested: function(mode) { window.setViewportLayout(mode) }
                         onWelcomeDismissed: window.welcomeActive = false
                         onWelcomeExampleRequested: {
@@ -702,10 +703,11 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         sequence: "Return"
         enabled: window.shortcutsEnabled
-                 && (editor.faceCreateActive || editor.loopCutActive)
+                 && (editor.faceCreateActive || editor.activeTopologyTool === "loopcut" || editor.draftPoints.length > 0)
         onActivated: {
-            if (editor.loopCutActive)
-                editor.endLoopCut()
+            if (editor.draftPoints.length) editor.commitDraftFace()
+            else if (editor.activeTopologyTool === "loopcut")
+                editor.deactivateTopologyTool()
             else
                 editor.finishFaceCreation()
         }
@@ -805,6 +807,12 @@ ApplicationWindow {
         function onAnnotationRequested(draft) { annotationDialog.showNote(draft) }
         function onAnnotationsChanged() {
             if (editor.annotations.length) window.welcomeActive = false
+        }
+        function onActiveTopologyToolChanged() {
+            if (editor.activeTopologyTool === "face") window.welcomeActive = false
+        }
+        function onPlacingJointChanged() {
+            if (editor.placingJoint) window.welcomeActive = false
         }
         function onPlacingAnnotationChanged() {
             if (editor.placingAnnotation) window.welcomeActive = false
@@ -1403,6 +1411,10 @@ ApplicationWindow {
     }
 
     function deleteSelection() {
+        if (editor.draftPoints.length) {
+            editor.draftPoints = editor.draftPoints.slice(0,-1)
+            return
+        }
         if (editor.activeAnnotationId) {
             editor.deleteAnnotations([editor.activeAnnotationId])
             return
@@ -1441,6 +1453,11 @@ ApplicationWindow {
     }
 
     function escapeAction() {
+        if (mainViewport.cancelGesture()) return
+        if (editor.placingAnnotation || editor.placingJoint) {
+            editor.setTransformTool("select")
+            return
+        }
         if (editor.activeTopologyTool !== "") {
             editor.deactivateTopologyTool()
             return

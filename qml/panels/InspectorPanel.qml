@@ -6,6 +6,7 @@ Item {
     id: root
     property var editor: null
     property var fileIo: null
+    property bool pinned: false
     property int tab: 0
     property var tabLabels: [qsTr("对象"), qsTr("建模"), qsTr("材质"), qsTr("骨骼"), qsTr("渲染"), qsTr("注记")]
     property string panelId: "inspector"
@@ -63,9 +64,20 @@ Item {
             iconSize: 12
             onClicked: root.panelToggleRequested(root.panelId)
         }
+        IconButton {
+            anchors.right: parent.right
+            anchors.rightMargin: 39
+            anchors.verticalCenter: parent.verticalCenter
+            icon: root.pinned ? "lock" : "unlock"
+            active: root.pinned
+            buttonSize: 24
+            iconSize: 13
+            tooltip: root.pinned ? qsTr("恢复自动切页") : qsTr("固定当前页")
+            onClicked: root.pinned = !root.pinned
+        }
         Rectangle {
             anchors.right: parent.right
-            anchors.rightMargin: 40
+            anchors.rightMargin: 69
             anchors.verticalCenter: parent.verticalCenter
             height: 20
             width: modeChip.implicitWidth + 14
@@ -216,7 +228,7 @@ Item {
 
     Connections {
         target: root.editor
-        enabled: root.editor !== null
+        enabled: root.editor !== null && !root.pinned
         function onSelectionModeChanged() {
             var mode = root.editor.selectionMode
             if (mode === "bone" && root.tab !== 3)

@@ -27,8 +27,6 @@ Node {
     function rebuild() {
         edgeModel.visible = false
         faceModel.visible = false
-        hoverEdgeModel.visible = false
-        hoverFaceModel.visible = false
         edgePointData = []
         if (!editor || !componentMode() || !editor.activeObjectData)
             return
@@ -235,77 +233,6 @@ Node {
             }
         }
 
-        // Tool hover preview: a cool-blue highlight that is independent from
-        // the current selection and from the active selection mode.
-        if (editor.activeTopologyTool !== "" && !editor.loopCutActive
-                && editor.hoverTopologyType !== "" && editor.hoverTopologyIndex >= 0) {
-            if (editor.hoverTopologyType === "edge") {
-                var he = editor.hoverTopologyIndex * 2
-                if (he + 1 < mesh.edges.length) {
-                    var ha = worldPoint(object, Mesh.uniqueVertexPosition(mesh, mesh.edges[he]))
-                    var hb = worldPoint(object, Mesh.uniqueVertexPosition(mesh,
-                                                                         mesh.edges[he + 1]))
-                    var hoverPositions = [ha[0], ha[1], ha[2], hb[0], hb[1], hb[2]]
-                    var hoverBounds = Mesh.positionsBounds(hoverPositions)
-                    hoverEdgeGeometry.setLineData(Mesh.lineData(hoverPositions, null,
-                                                                null).buffer,
-                                                  new Uint32Array([0, 1]).buffer,
-                                                  Qt.vector3d(hoverBounds.min[0],
-                                                              hoverBounds.min[1],
-                                                              hoverBounds.min[2]),
-                                                  Qt.vector3d(hoverBounds.max[0],
-                                                              hoverBounds.max[1],
-                                                              hoverBounds.max[2]))
-                    hoverEdgeModel.visible = true
-                }
-            } else if (editor.hoverTopologyType === "face") {
-                var hf = editor.hoverTopologyIndex
-                var hface = mesh.faces[hf]
-                if (hface && hface.length >= 3) {
-                    var hp = []
-                    var hi = []
-                    var hn = Mesh.faceNormal(mesh, hf)
-                    var hrot = editor.objectWorldTransform(object).quaternion
-                    var hwn = M.quatRotate(hrot, hn)
-                    for (var hv = 0; hv < hface.length; ++hv) {
-                        var hw = worldPoint(object,
-                            Mesh.uniqueVertexPosition(mesh, hface[hv]))
-                        hp.push(hw[0], hw[1], hw[2], hwn[0], hwn[1], hwn[2])
-                    }
-                    for (var ht = 1; ht + 1 < hface.length; ++ht)
-                        hi.push(0, ht, ht + 1)
-                    var hbnds = Mesh.positionsBounds(hp)
-                    hoverFaceGeometry.setTriangleData(new Float32Array(hp).buffer,
-                                                      new Uint32Array(hi).buffer,
-                                                      Qt.vector3d(hbnds.min[0], hbnds.min[1],
-                                                                  hbnds.min[2]),
-                                                      Qt.vector3d(hbnds.max[0], hbnds.max[1],
-                                                                  hbnds.max[2]))
-                    hoverFaceModel.visible = true
-                    // Boundary line, so hovering remains readable on top of
-                    // the translucent fill.
-                    var hbp = []
-                    var hbi = []
-                    for (var hbe = 0; hbe < hface.length; ++hbe) {
-                        var hba = worldPoint(object,
-                            Mesh.uniqueVertexPosition(mesh, hface[hbe]))
-                        var hbb = worldPoint(object,
-                            Mesh.uniqueVertexPosition(mesh, hface[(hbe + 1) % hface.length]))
-                        var hbase = hbp.length / 3
-                        hbp.push(hba[0], hba[1], hba[2], hbb[0], hbb[1], hbb[2])
-                        hbi.push(hbase, hbase + 1)
-                    }
-                    var hbbnds = Mesh.positionsBounds(hbp)
-                    hoverEdgeGeometry.setLineData(Mesh.lineData(hbp, null, null).buffer,
-                                                  new Uint32Array(hbi).buffer,
-                                                  Qt.vector3d(hbbnds.min[0], hbbnds.min[1],
-                                                              hbbnds.min[2]),
-                                                  Qt.vector3d(hbbnds.max[0], hbbnds.max[1],
-                                                              hbbnds.max[2]))
-                    hoverEdgeModel.visible = true
-                }
-            }
-        }
     }
 
     Component.onCompleted: rebuild()
@@ -321,8 +248,6 @@ Node {
         function onLoopCutOffsetChanged() { root.rebuild() }
         function onLoopCutPreviewSegmentsChanged() { root.rebuild() }
         function onActiveTopologyToolChanged() { root.rebuild() }
-        function onHoverTopologyTypeChanged() { root.rebuild() }
-        function onHoverTopologyIndexChanged() { root.rebuild() }
         function onActiveObjectIdChanged() { root.rebuild() }
         function onDataRevisionChanged() { root.rebuild() }
         function onSceneReloaded() { root.rebuild() }
@@ -390,38 +315,4 @@ Node {
         depthBias: -3.0
     }
 
-    Model {
-        id: hoverFaceModel
-        visible: false
-        geometry: MeshGeometry { id: hoverFaceGeometry }
-        materials: PrincipledMaterial {
-            baseColor: Ui.info
-            lighting: PrincipledMaterial.NoLighting
-            opacity: 0.24
-            alphaMode: PrincipledMaterial.Blend
-            cullMode: PrincipledMaterial.NoCulling
-        }
-        pickable: false
-        castsShadows: false
-        receivesShadows: false
-        depthBias: -4.0
-    }
-
-    Model {
-        id: hoverEdgeModel
-        visible: false
-        geometry: MeshGeometry { id: hoverEdgeGeometry }
-        materials: PrincipledMaterial {
-            baseColor: Ui.info
-            lighting: PrincipledMaterial.NoLighting
-            opacity: 1.0
-            alphaMode: PrincipledMaterial.Blend
-            cullMode: PrincipledMaterial.NoCulling
-            lineWidth: 4
-        }
-        pickable: false
-        castsShadows: false
-        receivesShadows: false
-        depthBias: -5.0
-    }
 }

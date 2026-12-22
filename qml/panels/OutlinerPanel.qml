@@ -249,6 +249,8 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         onClicked: function(mouse) {
+                            if (root.editor.componentMode && root.editor.targetMesh(objectRow.objectId))
+                                return
                             root.editor.selectObject(objectRow.objectId,
                                                      (mouse.modifiers & Qt.ShiftModifier) !== 0,
                                                      (mouse.modifiers & Qt.ControlModifier) !== 0)

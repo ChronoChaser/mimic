@@ -19,6 +19,7 @@ Item {
     // MCP viewport captures temporarily turn this off for a clean image.
     property bool showAnnotations: true
     property bool showHud: true
+    signal deleteRequested()
     signal layoutRequested(string mode)
     signal welcomeDismissed()
     signal welcomeExampleRequested()
@@ -56,7 +57,10 @@ Item {
     function refreshLabels() {
         if (!editor)
             return
-        if (editor.placingAnnotation || editor.activeAnnotationId) {
+        if (editor.placingJoint) {
+            modeLabel = qsTr("创建关节")
+            detailLabel = qsTr("点击放置 · Esc 退出")
+        } else if (editor.placingAnnotation || editor.activeAnnotationId) {
             modeLabel = qsTr("注记")
             detailLabel = editor.placingAnnotation ? qsTr("点击放置 · Esc 取消") : editor.activeAnnotationId
         } else if (editor.extrudeDragActive) {
@@ -72,16 +76,7 @@ Item {
                           .arg(editor.selectedVertices.length)
         } else if (editor.activeTopologyTool !== "") {
             modeLabel = editor.topologyToolLabel(editor.activeTopologyTool)
-            if (editor.hoverTopologyType !== "") {
-                var hoverName = editor.hoverTopologyType === "vertex" ? qsTr("顶点")
-                              : editor.hoverTopologyType === "edge" ? qsTr("边")
-                              : qsTr("面")
-                detailLabel = editor.activeTopologyTool === "extrude"
-                              ? qsTr("按住拖动%1挤出 · Esc 退出").arg(hoverName)
-                              : qsTr("点击%1应用 · Esc 退出").arg(hoverName)
-            } else {
-                detailLabel = editor.topologyToolHint(editor.activeTopologyTool)
-            }
+            detailLabel = editor.topologyToolHint(editor.activeTopologyTool)
         } else if (editor.selectionMode === "vertex") {
             modeLabel = qsTr("顶点模式")
             detailLabel = editor.activeObjectData
@@ -158,6 +153,7 @@ Item {
     Connections {
         target: viewport.editor
         enabled: viewport.editor !== null
+        function onPlacingJointChanged() { viewport.refreshLabels() }
         function onPlacingAnnotationChanged() { viewport.refreshLabels() }
         function onSelectionChanged() { viewport.refreshLabels() }
         function onSelectionModeChanged() { viewport.refreshLabels() }
@@ -166,8 +162,6 @@ Item {
         function onLoopCutOffsetChanged() { viewport.refreshLabels() }
         function onLoopCutAppliedChanged() { viewport.refreshLabels() }
         function onActiveTopologyToolChanged() { viewport.refreshLabels() }
-        function onHoverTopologyTypeChanged() { viewport.refreshLabels() }
-        function onHoverTopologyIndexChanged() { viewport.refreshLabels() }
         function onActiveObjectIdChanged() { viewport.refreshLabels() }
         function onActiveBoneIdChanged() { viewport.refreshLabels() }
         function onDataRevisionChanged() { viewport.refreshLabels() }
@@ -196,7 +190,7 @@ Item {
         var points = Mesh.boundsCorners(object.mesh.bounds)
         var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9
         for (var i = 0; i < points.length; ++i) {
-            var world = _worldPointFor(object, points[i])
+            var world = editor.objectWorldPoint(object, points[i])
             var s = overlayView.mapFrom3DScene(Qt.vector3d(world[0], world[1], world[2]))
             minX = Math.min(minX, s.x)
             minY = Math.min(minY, s.y)
@@ -215,11 +209,11 @@ Item {
         var additive = (pressModifiers & Qt.ShiftModifier) !== 0
         var toggle = (pressModifiers & Qt.ControlModifier) !== 0
 
-        if (editor.selectionMode === "object") {
+        if (editor.selectionMode === "object" || editor.activeAnnotationId) {
             var ids = []
             for (var o = 0; o < editor.objects.length; ++o) {
                 var obj = editor.objects[o]
-                if (obj.visible === false)
+                if (!obj.mesh || !editor.isObjectEffectiveVisible(obj))
                     continue
                 var box = _objectScreenRect(obj)
                 if (!(box.x2 < rect.x1 || box.x1 > rect.x2
@@ -230,15 +224,40 @@ Item {
             return
         }
 
-        var object = editor.activeObjectData
-        if (!object || object.visible === false)
+        if (editor.componentMode) {
+            var id = hitObjectId(pressX,pressY) || hitObjectId((rect.x1+rect.x2)/2,(rect.y1+rect.y2)/2)
+            if (!id && !editor.activeEditableObject()) {
+                // A marquee started on empty space may contain an entire mesh.
+                for (var candidate of editor.objects) {
+                    if (!editor.canPickComponents(candidate)) continue
+                    var bounds = _objectScreenRect(candidate)
+                    if (bounds.x1 <= rect.x2 && bounds.x2 >= rect.x1 &&
+                            bounds.y1 <= rect.y2 && bounds.y2 >= rect.y1) {
+                        id = candidate.id
+                        break
+                    }
+                }
+            }
+            if (id && !editor.targetMesh(id)) return
+            if (!editor.activeEditableObject()) return
+        }
+        if (editor.selectionMode === "bone") {
+            for (var bone of editor.bones) {
+                if (_insideMarquee(bone.head,rect)) {
+                    editor.selectBone(bone.id)
+                    break
+                }
+            }
             return
+        }
+        var object = editor.activeEditableObject()
+        if (!object) return
         var mesh = object.mesh
         if (editor.selectionMode === "vertex") {
             var verts = []
             for (var v = 0; v < mesh.uniqueToVertices.length; ++v) {
                 var local = Mesh.uniqueVertexPosition(mesh, v)
-                var world = _worldPointFor(object, local)
+                var world = editor.objectWorldPoint(object, local)
                 if (_insideMarquee(world, rect))
                     verts.push(v)
             }
@@ -250,7 +269,7 @@ Item {
                 var lb = Mesh.uniqueVertexPosition(mesh, mesh.edges[e + 1])
                 var mid = [(la[0] + lb[0]) * 0.5, (la[1] + lb[1]) * 0.5,
                            (la[2] + lb[2]) * 0.5]
-                var wmid = _worldPointFor(object, mid)
+                var wmid = editor.objectWorldPoint(object, mid)
                 if (_insideMarquee(wmid, rect))
                     edgeList.push(e / 2)
             }
@@ -259,21 +278,11 @@ Item {
             var faceList = []
             for (var f = 0; f < mesh.faces.length; ++f) {
                 var center = Mesh.faceCenter(mesh, f)
-                var wcenter = _worldPointFor(object, center)
+                var wcenter = editor.objectWorldPoint(object, center)
                 if (_insideMarquee(wcenter, rect))
                     faceList.push(f)
             }
             editor.selectFaces(faceList, additive, toggle)
-        } else if (editor.selectionMode === "bone") {
-            var boneIds = []
-            for (var b = 0; b < editor.bones.length; ++b) {
-                if (_insideMarquee(editor.bones[b].head, rect))
-                    boneIds.push(editor.bones[b].id)
-            }
-            if (boneIds.length > 0)
-                editor.selectBone(boneIds[boneIds.length - 1])
-            else if (!additive && !toggle)
-                editor.selectBone("")
         }
     }
 
@@ -341,7 +350,7 @@ Item {
         var selectedWorld = []
         for (var i = 0; i < editor.selectedVertices.length; ++i) {
             var lp = Mesh.uniqueVertexPosition(object.mesh, editor.selectedVertices[i])
-            selectedWorld.push(_worldPointFor(object, lp))
+            selectedWorld.push(editor.objectWorldPoint(object, lp))
         }
         var size = Mesh.boundsCorners(object.mesh.bounds)
         var min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9]
@@ -352,7 +361,7 @@ Item {
             }
         }
         var center = M.mul(M.add(min, max), 0.5)
-        var centerWorld = _worldPointFor(object, center)
+        var centerWorld = editor.objectWorldPoint(object, center)
         var objectSize = Math.max(0.1, M.length(M.sub(max, min)))
         var point = null
         // Three selected vertices define the polygon's plane; a new fourth
@@ -400,13 +409,13 @@ Item {
             if (!point)
                 return null
         }
-        return _localPointFor(object, point)
+        return editor.objectWorldToLocalPoint(object, point)
     }
 
     function _multiCutProjectorFor(object, local) {
         if (!editor || !object)
             return null
-        var world = _worldPointFor(object, local)
+        var world = editor.objectWorldPoint(object, local)
         var screen = overlayView.mapFrom3DScene(
                     Qt.vector3d(world[0], world[1], world[2]))
         return { x: screen.x, y: screen.y }
@@ -418,8 +427,8 @@ Item {
         var object = editor.activeObjectData
         var pivot = editor.extrudeDragPivot
         var normal = editor.extrudeDragNormal
-        var wp = _worldPointFor(object, pivot)
-        var wt = _worldPointFor(object, [pivot[0] + normal[0], pivot[1] + normal[1],
+        var wp = editor.objectWorldPoint(object, pivot)
+        var wt = editor.objectWorldPoint(object, [pivot[0] + normal[0], pivot[1] + normal[1],
                                    pivot[2] + normal[2]])
         var sp = overlayView.mapFrom3DScene(Qt.vector3d(wp[0], wp[1], wp[2]))
         var st = overlayView.mapFrom3DScene(Qt.vector3d(wt[0], wt[1], wt[2]))
@@ -448,229 +457,184 @@ Item {
         return Math.max(0.0005, distance)
     }
 
-    function updateLoopCutToolHover(mx, my) {
-        if (!editor || editor.activeTopologyTool !== "loopcut")
-            return
-        var candidates = editor.topologyCandidateObjects()
-        var chosen = null
-        var chosenEdge = -1
-        var chosenDistance = 12
-        for (var c = 0; c < candidates.length; ++c) {
-            var info = _nearestEdgeForObject(candidates[c], mx, my, 11)
-            if (info.edge >= 0 && info.distance < chosenDistance) {
-                chosen = candidates[c]
-                chosenEdge = info.edge
-                chosenDistance = info.distance
-            }
-        }
-        if (!chosen) {
-            editor.clearLoopCutPreview()
-            editor.setHoverTopology("", -1)
-            return
-        }
-        editor.activateObjectForTool(chosen.id)
-        var object = chosen
-        var mesh = object.mesh
-        var ai = mesh.edges[chosenEdge * 2]
-        var bi = mesh.edges[chosenEdge * 2 + 1]
-        var wa = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, ai))
-        var wb = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, bi))
-        var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
-        var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
-        var dx = sb.x - sa.x
-        var dy = sb.y - sa.y
-        var len2 = dx * dx + dy * dy
-        if (len2 < 16) {
-            editor.clearLoopCutPreview()
-            editor.setHoverTopology("", -1)
-            return
-        }
-        var t = ((mx - sa.x) * dx + (my - sa.y) * dy) / len2
-        var ok = false
-        try {
-            ok = editor.previewLoopCutAt(chosenEdge, t)
-        } catch (error) {
-            ok = false
-        }
-        if (ok) {
-            editor.setHoverTopology("edge", chosenEdge)
-        } else {
-            editor.clearLoopCutPreview()
-            editor.setHoverTopology("", -1)
-        }
+    // At most one projected mesh is retained. Hover never switches selection.
+    property var projectedMesh: null
+    property var previewHit: null
+    function invalidatePick() {
+        projectedMesh = null
+        clearPreview()
+        if (draftCanvas) draftCanvas.requestPaint()
+    }
+    function clearPreview() {
+        previewHit = null
+        if (!editor) return
+        editor.hoveredObjectId = ""
+        editor.hoveredBoneId = ""
+    }
+    onWidthChanged: invalidatePick()
+    onHeightChanged: invalidatePick()
+    Connections {
+        target: viewport.editor
+        function onDataRevisionChanged() { viewport.invalidatePick() }
+        function onCurrentToolChanged() { viewport.clearPreview() }
+        function onSelectionModeChanged() { viewport.clearPreview() }
+        function onDraftPointsChanged() { draftCanvas.requestPaint() }
+    }
+    Connections {
+        target: overlayView.camera
+        ignoreUnknownSignals: true
+        function onSceneTransformChanged() { viewport.invalidatePick() }
+        function onVerticalMagnificationChanged() { viewport.invalidatePick() }
+        function onFieldOfViewChanged() { viewport.invalidatePick() }
+    }
+    Connections {
+        target: overlayView
+        function onCameraChanged() { viewport.invalidatePick() }
     }
 
-    function updateTopologyHover(mx, my) {
-        if (!editor || editor.activeTopologyTool === "" || !editor.activeObjectData) {
-            if (editor)
-                editor.setHoverTopology("", -1)
-            return
+    function projections(obj) {
+        if (projectedMesh && projectedMesh.object === obj) return projectedMesh
+        var mesh = obj.mesh, t = editor.objectWorldTransform(obj)
+        var points = []
+        for (var i = 0; i < mesh.uniqueToVertices.length; ++i) {
+            var v = M.hadamard(t.scale, Mesh.uniqueVertexPosition(mesh, i))
+            points.push(M.project(overlayView, M.add(t.position, M.quatRotate(t.quaternion, v))))
         }
+        projectedMesh = { object: obj, points: points, edges: null }
+        return projectedMesh
+    }
+
+    function hitObjectId(x, y) {
+        var hit = view3d.pick(x, y)
+        var name = hit.objectHit ? hit.objectHit.objectName : ""
+        return name.indexOf("mesh:") === 0 ? name.slice(5) : ""
+    }
+
+    function componentHit(x, y, mode) {
+        var point = {x:x, y:y}
+        var id = hitObjectId(x,y)
+        var obj = editor.objectById[id]
+        if (editor.faceCreateActive) obj = editor.activeEditableObject()
+        // Silhouettes are selectable from either side of the mesh boundary.
+        if (!obj && mode !== "face") {
+            for (var d of [[-7,0],[7,0],[0,-7],[0,7]]) {
+                obj = editor.objectById[hitObjectId(x+d[0],y+d[1])]
+                if (obj) break
+            }
+            if (!obj) obj = editor.activeEditableObject()
+        }
+        if (!editor.canPickComponents(obj)) return null
+        var mesh = obj.mesh
+        var cache = projections(obj), pts = cache.points
+        var best = -1, distance = mode === "vertex" ? 13 : 10
+        if (mode === "vertex") {
+            for (var i = 0; i < pts.length; ++i) {
+                var p = pts[i]
+                if (p.z <= 0 || Math.abs(p.x-x) > distance) continue
+                var delta = M.screenDistance(point,p)
+                if (delta < distance || (delta === distance && best >= 0 && p.z < pts[best].z)) {
+                    distance = delta
+                    best = i
+                }
+            }
+            return best < 0 ? null : {object:obj, type:mode, index:best, points:[pts[best]]}
+        }
+        if (mode !== "face") {
+            if (!cache.edges) cache.edges = Mesh.buildEdgeFaces(mesh)
+            for (var j = 0; j < mesh.edges.length; j += 2) {
+                var ai = mesh.edges[j], bi = mesh.edges[j+1]
+                var a = pts[ai], b = pts[bi]
+                if (a.z <= 0 || b.z <= 0 || Math.min(a.x,b.x) > x+distance
+                    || Math.max(a.x,b.x) < x-distance) continue
+                var dist = M.screenSegmentDistance(point,a,b)
+                if (dist >= distance) continue
+                var neighbors = cache.edges[Mesh.edgeKey(ai,bi)] || []
+                var front = !neighbors.length
+                for (var f of neighbors) {
+                    var face = mesh.faces[f]
+                    var u = pts[face[0]], v = pts[face[1]], w = pts[face[2]]
+                    if ((v.x-u.x)*(w.y-u.y) < (v.y-u.y)*(w.x-u.x)) { front = true; break }
+                }
+                if (front) { distance = dist; best = j }
+            }
+            if (best >= 0) {
+                var pair = [pts[mesh.edges[best]], pts[mesh.edges[best+1]]]
+                var hit = {object:obj, type:"edge", index:best/2, points:pair}
+                if (mode === "loopcut") {
+                    var dx = pair[1].x-pair[0].x, dy = pair[1].y-pair[0].y
+                    var len = dx*dx+dy*dy
+                    if (len < 16) return null
+                    hit.offset = editor.fixedCutOffset ? editor.cutFraction : M.clamp(((x-pair[0].x)*dx+(y-pair[0].y)*dy)/len,0.02,0.98)
+                    var plan = Mesh.previewEdgeLoopCut(mesh,mesh.edges[best],mesh.edges[best+1],hit.offset)
+                    if (!plan || !plan.segments.length) return null
+                    hit.plan = plan
+                    hit.lines = plan.segments.map(function(s) {
+                        return [M.project(overlayView,editor.objectWorldPoint(obj,s.a)),
+                                M.project(overlayView,editor.objectWorldPoint(obj,s.b))]
+                    })
+                }
+                return hit
+            }
+            if (mode !== "extrude") return null
+        }
+        var world = _surfaceHitWorld(x,y,obj)
+        if (!world) return null
+        var index = Mesh.faceAtPoint(mesh,editor.objectWorldToLocalPoint(obj,world))
+        if (index < 0) return null
+        return {object:obj, type:"face", index:index,
+                points:mesh.faces[index].map(function(i) { return pts[i] })}
+    }
+
+    function updatePreview(x,y) {
         var tool = editor.activeTopologyTool
-        var type = ""
-        var index = -1
-        if (tool === "split") {
-            index = nearestEdge(mx, my, 11)
-            if (index >= 0)
-                type = "edge"
-        } else if (tool === "face") {
-            index = nearestVertex(mx, my)
-            if (index >= 0)
-                type = "vertex"
-        } else if (tool === "extrude") {
-            index = nearestEdge(mx, my, 8)
-            if (index >= 0) {
-                type = "edge"
-            } else {
-                index = faceIndexAt(mx, my)
-                if (index >= 0)
-                    type = "face"
-            }
+        if (notes.hovered || editor.placingAnnotation || editor.placingJoint || gizmo.hoverAxis
+                || editor.draftPoints.length || tool === "multicut") {
+            clearPreview()
+            return
         }
-        editor.setHoverTopology(type, index)
-    }
-
-    function hitObjectId(mx, my) {
-        var result = view3d.pick(mx, my)
-        if (!result || !result.objectHit)
-            return ""
-        var name = result.objectHit.objectName || ""
-        if (name.indexOf("mesh:") === 0)
-            return name.substring(5)
-        return ""
-    }
-
-    function nearestVertex(mx, my) {
-        if (!editor)
-            return -1
-        var best = -1
-        var bestDistance = 13
-        var points = editor.vertexPointData
-        for (var i = 0; i < points.length; ++i) {
-            var visible = overlayView.mapFrom3DScene(Qt.vector3d(points[i].x, points[i].y, points[i].z))
-            var d = Math.sqrt((visible.x - mx) * (visible.x - mx)
-                              + (visible.y - my) * (visible.y - my))
-            if (d < bestDistance) {
-                bestDistance = d
-                best = points[i].index
-            }
+        if (!tool && !editor.componentMode) {
+            if (editor.selectionMode === "bone") editor.hoveredBoneId = nearestBone(x,y)
+            else editor.hoveredObjectId = hitObjectId(x,y)
+            return
         }
-        return best
+        var hit = componentHit(x,y,tool === "face" ? "vertex" : tool || editor.selectionMode)
+        if (hit && previewHit && hit.object === previewHit.object && hit.type === previewHit.type
+                && hit.index === previewHit.index && hit.offset === previewHit.offset) return
+        previewHit = hit
     }
 
-    function _segmentDistance(px, py, ax, ay, bx, by) {
-        var dx = bx - ax
-        var dy = by - ay
-        var len2 = dx * dx + dy * dy
-        if (len2 < 1e-8)
-            return Math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay))
-        var t = ((px - ax) * dx + (py - ay) * dy) / len2
-        t = Math.max(0, Math.min(1, t))
-        var qx = ax + dx * t
-        var qy = ay + dy * t
-        return Math.sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy))
+    function constructionPoint(x,y) {
+        var target = editor.cameraTarget
+        var plane = [target.x,target.y,target.z]
+        var center = _viewRay(width/2,height/2)
+        if (!center) return null
+        return _rayPlanePoint(_viewRay(x,y),editor.draftPoints[0] || plane,center.dir)
     }
 
-    function _worldPointFor(object, local) {
-        return editor ? editor.objectWorldPoint(object, local) : local
-    }
-
-    function _localPointFor(object, point) {
-        return editor ? editor.objectWorldToLocalPoint(object, point) : point
-    }
-
-    function _nearestEdgeForObject(object, mx, my, threshold) {
-        if (!editor || !object || !object.mesh)
-            return { edge: -1, distance: 1e9 }
-        var mesh = object.mesh
-        var edgeCount = Math.floor(mesh.edges.length / 2)
-        if (edgeCount === 0)
-            return { edge: -1, distance: 1e9 }
-        var edgeFaces = Mesh.buildEdgeFaces(mesh)
-        var faceWorldNormals = []
-        for (var f = 0; f < mesh.faces.length; ++f) {
-            var face = mesh.faces[f]
-            if (!face || face.length < 3) {
-                faceWorldNormals.push([0, 0, 0])
-                continue
-            }
-            var p0 = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, face[0]))
-            var p1 = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, face[1]))
-            var p2 = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, face[2]))
-            var ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2]
-            var bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2]
-            var nx = ay * bz - az * by
-            var ny = az * bx - ax * bz
-            var nz = ax * by - ay * bx
-            var nl = Math.sqrt(nx * nx + ny * ny + nz * nz)
-            faceWorldNormals.push(nl < 1e-12 ? [0, 0, 0]
-                                            : [nx / nl, ny / nl, nz / nl])
+    function cancelGesture() {
+        if (boneDragMode !== "") {
+            if (boneDragTransaction) editor.endUserEdit(false)
+            boneDragTransaction = false
+            _endBoneControlDrag()
+            dragMode = ""
+            return true
         }
-        var cam = overlayCamera.position
-        var best = -1
-        var bestDistance = threshold === undefined ? 9 : threshold
-        for (var e = 0; e < edgeCount; ++e) {
-            var ai = mesh.edges[e * 2]
-            var bi = mesh.edges[e * 2 + 1]
-            var wa = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, ai))
-            var wb = _worldPointFor(object, Mesh.uniqueVertexPosition(mesh, bi))
-            var sa = overlayView.mapFrom3DScene(Qt.vector3d(wa[0], wa[1], wa[2]))
-            var sb = overlayView.mapFrom3DScene(Qt.vector3d(wb[0], wb[1], wb[2]))
-            var distance = _segmentDistance(mx, my, sa.x, sa.y, sb.x, sb.y)
-            if (distance >= bestDistance)
-                continue
-            var adjacent = edgeFaces[Mesh.edgeKey(ai, bi)] || []
-            var front = adjacent.length === 0
-            var mid = [(wa[0] + wb[0]) * 0.5, (wa[1] + wb[1]) * 0.5,
-                       (wa[2] + wb[2]) * 0.5]
-            for (var n = 0; n < adjacent.length && !front; ++n) {
-                var normal = faceWorldNormals[adjacent[n]]
-                if (normal && (normal[0] * (cam.x - mid[0])
-                               + normal[1] * (cam.y - mid[1])
-                               + normal[2] * (cam.z - mid[2])) > 0)
-                    front = true
-            }
-            if (!front)
-                continue
-            bestDistance = distance
-            best = e
-        }
-        return { edge: best, distance: bestDistance }
-    }
-
-    function nearestEdge(mx, my, threshold) {
-        if (!editor || !editor.activeObjectData)
-            return -1
-        return _nearestEdgeForObject(editor.activeObjectData, mx, my, threshold).edge
-    }
-
-    function faceIndexAt(mx, my) {
-        if (!editor || !editor.activeObjectData || !editor.activeObjectData.mesh)
-            return -1
-        var object = editor.activeObjectData
-        var hit = view3d.pick(mx, my)
-        if (!hit || !hit.objectHit)
-            return -1
-        var name = hit.objectHit.objectName || ""
-        if (name !== "mesh:" + object.id)
-            return -1
-        var scenePoint = hit.scenePosition
-        var local = _localPointFor(object, [scenePoint.x, scenePoint.y, scenePoint.z])
-        return Mesh.faceAtPoint(object.mesh, local)
-    }
-
-    function pickFace(mx, my, additive, toggle) {
-        if (!editor || editor.selectionMode !== "face")
-            return false
-        var face = faceIndexAt(mx, my)
-        if (face < 0)
-            return false
-        editor.selectFaces([face], additive, toggle)
+        if (!dragMode) return false
+        if (dragMode === "gizmo") {
+            if (gizmo.drag && gizmo.drag.started && editor.transactionActive) editor.endUserEdit(false)
+            gizmo.drag = null
+            gizmo.activeAxis = ""
+        } else if (dragMode === "extrude") editor.endExtrudeDrag(false)
+        else if (dragMode === "ik") editor.endIKDrag()
+        marqueeActive = false
+        multiCutDrawing = false
+        multiCutPoints = []
+        dragMode = ""
         return true
     }
 
     function nearestBone(mx, my) {
-        if (!editor)
+        if (!editor || !editor.showSkeleton)
             return ""
         var best = ""
         var bestDistance = 16
@@ -804,57 +768,50 @@ Item {
     }
 
     function handleClick(mx, my, modifiers) {
-        if (editor.loopCutActive) {
-            editor.applyLoopCut()
-            return
-        }
-        if (editor.activeTopologyTool === "face" && editor.activeObjectData) {
-            var faceVertex = nearestVertex(mx, my)
-            if (faceVertex >= 0) {
-                editor.selectVertex(faceVertex, false, false)
-            } else {
-                var facePoint = faceConstructionPoint(mx, my)
-                if (facePoint)
-                    editor.addFaceVertex(facePoint)
+        var tool = editor.activeTopologyTool
+        var additive = (modifiers & Qt.ShiftModifier) !== 0
+        var toggle = (modifiers & Qt.ControlModifier) !== 0
+        if (tool === "face" || editor.faceCreateActive) {
+            if (!editor.faceCreateActive) {
+                var id = hitObjectId(mx,my)
+                if (editor.draftPoints.length || !id) {
+                    var point = constructionPoint(mx,my)
+                    if (point) editor.appendDraftPoint(point)
+                    return
+                }
+                if (!editor.targetMesh(id)) return
+                if (!editor.faceCreateActive) editor.beginFaceCreation(true)
+            }
+            var vertex = componentHit(mx,my,"vertex")
+            if (vertex) editor.selectVertex(vertex.index,false,false)
+            else {
+                var local = faceConstructionPoint(mx,my)
+                if (local) editor.addFaceVertex(local)
             }
             return
         }
-        if (editor.activeTopologyTool !== "" && editor.activeObjectData) {
-            updateTopologyHover(mx, my)
-            editor.applyTopologyToolHover()
-            return
-        }
-        var additive = (modifiers & Qt.ShiftModifier) !== 0
-        var toggle = (modifiers & Qt.ControlModifier) !== 0
-        if (editor.selectionMode === "vertex") {
-            var vertex = nearestVertex(mx, my)
-            if (editor.faceCreateActive) {
-                if (vertex >= 0) {
-                    editor.selectVertex(vertex, false, false)
-                } else {
-                    var construction = faceConstructionPoint(mx, my)
-                    if (construction)
-                        editor.addFaceVertex(construction)
+        if (tool || editor.componentMode) {
+            var hit = componentHit(mx,my,tool || editor.selectionMode)
+            if (!hit) {
+                var blocked = editor.objectById[hitObjectId(mx,my)]
+                if (blocked && !editor.canPickComponents(blocked)) {
+                    editor.notify(qsTr("无法编辑已锁定或蒙皮的网格"),"info")
+                    return
+                }
+                if (!tool && !additive && !toggle) {
+                    editor.clearVertexSelection()
+                    editor.clearEdgeSelection()
+                    editor.clearFaceSelection()
                 }
                 return
             }
-            if (vertex >= 0)
-                editor.selectVertex(vertex, additive, toggle)
-            else
-                editor.clearVertexSelection()
-            return
-        }
-        if (editor.selectionMode === "edge") {
-            var edge = nearestEdge(mx, my)
-            if (edge >= 0)
-                editor.selectEdge(edge, additive, toggle)
-            else
-                editor.clearEdgeSelection()
-            return
-        }
-        if (editor.selectionMode === "face") {
-            if (!pickFace(mx, my, additive, toggle))
-                editor.clearFaceSelection()
+            if (!editor.targetMesh(hit.object.id)) return
+            if (tool === "split") editor.splitEdgeAt(hit.index)
+            else if (tool === "loopcut") {
+                if (editor.previewLoopCutAt(hit.index,hit.offset,hit.plan)) editor.applyLoopCut()
+            } else if (hit.type === "vertex") editor.selectVertex(hit.index,additive,toggle)
+            else if (hit.type === "edge") editor.selectEdge(hit.index,additive,toggle)
+            else editor.selectFaces([hit.index],additive,toggle)
             return
         }
         if (editor.selectionMode === "bone") {
@@ -1088,7 +1045,7 @@ Item {
 
         TransformGizmo {
             id: gizmo
-            visible: !!editor && editor.gizmoVisible && (viewport.showAnnotations || !editor.activeAnnotationId)
+            visible: !!editor && editor.showManipulator && editor.gizmoVisible && (viewport.showAnnotations || !editor.activeAnnotationId)
             editor: viewport.editor
             view3d: overlayView
             camera: overlayCamera
@@ -1275,7 +1232,7 @@ Item {
         id: notes
         editor: viewport.editor
         view: view3d
-        visible: viewport.showAnnotations && !!editor && editor.annotations.length > 0
+        visible: viewport.showAnnotations && !!editor && editor.showAnnotations && editor.annotations.length > 0
     }
     Rectangle {
         visible: viewport.showAnnotations && editor && editor.placingAnnotation && interaction.containsMouse && !dragMode
@@ -1302,6 +1259,115 @@ Item {
         if (point) editor.annotationRequested(editor.annotationDraft(point))
     }
 
+    MenuPopup {
+        id: displayMenu
+        target: displayButton
+        alignRight: true
+        items: editor ? [
+            {id:"showGrid", label:qsTr("地面网格"), checked:editor.showGrid},
+            {id:"wireframeOverlay", label:qsTr("线框叠加"), checked:editor.wireframeOverlay},
+            {id:"showSkeleton", label:qsTr("骨架"), checked:editor.showSkeleton},
+            {id:"showAnnotations", label:qsTr("注记"), checked:editor.showAnnotations},
+            {id:"pickAnnotations", label:qsTr("允许拾取注记"), checked:editor.pickAnnotations},
+            {id:"showManipulator", label:qsTr("变换操纵器"), checked:editor.showManipulator},
+            {id:"showAxes", label:qsTr("坐标指示器"), checked:editor.showAxes}
+        ] : []
+        onTriggered: function(id) { editor[id] = !editor[id] }
+    }
+
+    MenuPopup {
+        id: contextMenu
+        target: interaction
+        items: {
+            var menu = []
+            if (!editor) return menu
+            var mode = editor.selectionMode
+            var count = mode === "vertex" ? editor.selectedVertices.length
+                      : mode === "edge" ? editor.selectedEdges.length
+                      : mode === "face" ? editor.selectedFaces.length
+                      : mode === "bone" ? (editor.activeBoneId ? 1 : 0)
+                      : mode === "annotation" ? 1 : editor.selectedObjectIds.length
+            if (mode === "object" && count)
+                menu.push({id:"copy",label:qsTr("复制对象"),shortcut:"Ctrl+D"})
+            if (mode === "annotation")
+                menu.push({id:"edit",label:qsTr("编辑注记")})
+            if (mode === "vertex" && count > 1)
+                menu.push({id:"merge",label:qsTr("合并顶点"),shortcut:"M"})
+            if (count && (mode === "edge" || mode === "face"))
+                menu.push({id:"extrude",label:qsTr("挤出所选"),shortcut:"Ctrl+E"},
+                          {id:"vertex",label:qsTr("转换为顶点选择")})
+            if (count && (mode === "face" || mode === "vertex"))
+                menu.push({id:"edge",label:qsTr("转换为边选择")})
+            if (count) menu.push({id:"focus",label:qsTr("聚焦"),shortcut:"F"})
+            menu.push({id:"note",label:qsTr("添加注记"),icon:"annotation"})
+            if (count) menu.push({id:"delete",label:qsTr("删除"),danger:true,shortcut:"Del"})
+            return menu
+        }
+        onTriggered: function(id) {
+            if (id === "copy") editor.duplicateSelectedObjects()
+            else if (id === "edit") editor.annotationRequested(editor.annotation(editor.activeAnnotationId))
+            else if (id === "merge") editor.mergeSelectedVertices()
+            else if (id === "extrude") editor.extrudeSelectedComponents()
+            else if (id === "vertex" || id === "edge") editor.convertSelection(id)
+            else if (id === "focus") editor.frameSelection()
+            else if (id === "note") editor.annotateSelection()
+            else if (id === "delete") viewport.deleteRequested()
+        }
+    }
+
+    onPreviewHitChanged: if (draftCanvas) draftCanvas.requestPaint()
+    Canvas {
+        id: draftCanvas
+        anchors.fill: parent
+        visible: viewport.showHud && !!editor && (!!viewport.previewHit || editor.draftPoints.length > 0)
+        renderStrategy: Canvas.Immediate
+        onVisibleChanged: if (visible) requestPaint()
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0,0,width,height)
+            var hit = viewport.previewHit
+            var pts = hit ? hit.points : editor.draftPoints.map(function(p) { return M.project(overlayView,p) })
+            if (!pts.length) return
+            ctx.lineWidth = 2
+            ctx.strokeStyle = hit ? Ui.info : Ui.accent
+            ctx.fillStyle = Ui.alpha(hit ? Ui.info : Ui.accent,0.32)
+            ctx.beginPath()
+            ctx.moveTo(pts[0].x,pts[0].y)
+            for (var i = 1; i < pts.length; ++i) ctx.lineTo(pts[i].x,pts[i].y)
+            if (pts.length >= 3) { ctx.closePath(); ctx.fill() }
+            ctx.stroke()
+            if (!hit || pts.length === 1) {
+                ctx.fillStyle = hit ? Ui.info : Ui.accent
+                for (var p of pts) {
+                    ctx.beginPath()
+                    ctx.arc(p.x,p.y,5,0,2*Math.PI)
+                    ctx.fill()
+                }
+            }
+            if (hit && hit.lines) {
+                ctx.strokeStyle = Ui.accent
+                ctx.beginPath()
+                for (var line of hit.lines) {
+                    ctx.moveTo(line[0].x,line[0].y)
+                    ctx.lineTo(line[1].x,line[1].y)
+                }
+                ctx.stroke()
+            }
+        }
+    }
+
+    function annotationAt(x,y) {
+        return editor.pickAnnotations ? notes.hit(x,y) : ""
+    }
+
+    ModeWheel {
+        id: wheel
+        x: pressX
+        y: pressY
+        dx: dragMode === "context" ? interaction.hoverX - pressX : 0
+        dy: dragMode === "context" ? interaction.hoverY - pressY : 0
+    }
+
     MouseArea {
         id: interaction
         anchors.fill: parent
@@ -1310,7 +1376,7 @@ Item {
         property real hoverX: 0
         property real hoverY: 0
         cursorShape: {
-            if (editor && editor.placingAnnotation) return Qt.CrossCursor
+            if (editor && (editor.placingAnnotation || editor.placingJoint)) return Qt.CrossCursor
             if (notes.hovered) return Qt.PointingHandCursor
             if (dragMode === "orbit")
                 return Qt.ClosedHandCursor
@@ -1349,8 +1415,20 @@ Item {
             marqueeEndX = mouse.x
             marqueeEndY = mouse.y
             var alt = (mouse.modifiers & Qt.AltModifier) !== 0
+            clearPreview()
+            if (!alt && mouse.button === Qt.RightButton) {
+                hoverX = pressX
+                hoverY = pressY
+                dragMode = "context"
+                return
+            }
+            if (!alt && mouse.button === Qt.LeftButton && editor.placingJoint) {
+                var joint = constructionPoint(mouse.x,mouse.y)
+                if (joint) editor.addBone({head:joint})
+                return
+            }
             if (!alt && mouse.button === Qt.LeftButton && editor && !editor.activeTopologyTool
-                    && (editor.placingAnnotation || notes.hit(mouse.x, mouse.y))) {
+                    && (editor.placingAnnotation || annotationAt(mouse.x, mouse.y))) {
                 dragMode = "annotation"
                 return
             }
@@ -1378,12 +1456,6 @@ Item {
                 if (boneControl !== "" && _beginBoneControlDrag(boneControl, mouse.x, mouse.y))
                     return
             }
-            if (editor && editor.loopCutActive && !alt
-                    && mouse.button === Qt.RightButton) {
-                editor.endLoopCut()
-                dragMode = ""
-                return
-            }
             if (editor && editor.activeTopologyTool === "multicut" && !alt
                     && mouse.button === Qt.LeftButton) {
                 multiCutPoints = [{ x: mouse.x, y: mouse.y }]
@@ -1392,28 +1464,15 @@ Item {
                 gizmo.hoverAxis = ""
                 return
             }
-            if (editor && editor.activeObjectData
-                    && editor.activeTopologyTool === "extrude" && !alt
-                    && mouse.button === Qt.LeftButton) {
-                updateTopologyHover(mouse.x, mouse.y)
-                extrudePendingType = editor.hoverTopologyType
-                extrudePendingIndex = editor.hoverTopologyIndex
-                if ((extrudePendingType === "face" || extrudePendingType === "edge")
-                        && extrudePendingIndex >= 0)
-                    dragMode = "extrudePending"
-                else
-                    dragMode = ""
-                gizmo.hoverAxis = ""
-                return
-            }
-            if (editor && editor.activeObjectData
-                    && editor.activeTopologyTool !== "" && !alt
-                    && mouse.button === Qt.LeftButton) {
-                if (editor.activeTopologyTool === "loopcut")
-                    updateLoopCutToolHover(mouse.x, mouse.y)
-                else
-                    updateTopologyHover(mouse.x, mouse.y)
-                dragMode = "click"
+            if (editor.activeTopologyTool && !alt && mouse.button === Qt.LeftButton) {
+                if (editor.activeTopologyTool === "extrude") {
+                    var hit = componentHit(mouse.x,mouse.y,"extrude")
+                    if (hit && editor.targetMesh(hit.object.id)) {
+                        extrudePendingType = hit.type
+                        extrudePendingIndex = hit.index
+                        dragMode = "extrudePending"
+                    }
+                } else dragMode = "click"
                 gizmo.hoverAxis = ""
                 return
             }
@@ -1436,7 +1495,7 @@ Item {
         }
 
         onPositionChanged: function(mouse) {
-            notes.hovered = dragMode ? "" : notes.hit(mouse.x, mouse.y)
+            notes.hovered = dragMode || editor.activeTopologyTool ? "" : annotationAt(mouse.x, mouse.y)
             hoverX = mouse.x
             hoverY = mouse.y
             var dx = mouse.x - lastX
@@ -1480,18 +1539,12 @@ Item {
                 lastY = mouse.y
                 return
             }
-            if (editor && editor.activeTopologyTool === "loopcut"
-                    && dragMode !== "orbit" && dragMode !== "pan"
-                    && dragMode !== "dolly" && dragMode !== "gizmo") {
-                updateLoopCutToolHover(mouse.x, mouse.y)
-                lastX = mouse.x
-                lastY = mouse.y
+            if (dragMode === "context") return
+            if (!dragMode) {
+                gizmo.updateHover(mouse.x,mouse.y)
+                updatePreview(mouse.x,mouse.y)
                 return
             }
-            if (editor && editor.activeTopologyTool !== ""
-                    && dragMode !== "orbit" && dragMode !== "pan"
-                    && dragMode !== "dolly" && dragMode !== "gizmo")
-                updateTopologyHover(mouse.x, mouse.y)
             if (dragMode === "orbit") {
                 editor.orbitCamera(dx, dy)
             } else if (dragMode === "pan") {
@@ -1529,10 +1582,23 @@ Item {
         }
 
         onReleased: function(mouse) {
+            if (dragMode === "context") {
+                var mode = wheel.choice
+                dragMode = ""
+                if (mode === "annotation") editor.armPlacement(mode)
+                else if (mode) editor.setSelectionMode(mode)
+                else if (editor.activeTopologyTool) editor.deactivateTopologyTool()
+                else {
+                    contextMenu.x = mouse.x
+                    contextMenu.y = mouse.y
+                    contextMenu.open()
+                }
+                return
+            }
             if (dragMode === "annotation") {
                 dragMode = ""
                 if (editor.placingAnnotation) placeNote(mouse.x, mouse.y)
-                else editor.selectAnnotation(notes.hit(mouse.x, mouse.y))
+                else editor.selectAnnotation(annotationAt(mouse.x, mouse.y))
                 return
             }
             if (boneDragMode !== "") {
@@ -1566,16 +1632,7 @@ Item {
             } else if (dragMode === "click") {
                 var moved = Math.sqrt((mouse.x - pressX) * (mouse.x - pressX)
                                       + (mouse.y - pressY) * (mouse.y - pressY))
-                if (editor && editor.activeTopologyTool === "loopcut") {
-                    if (moved < 5 && editor.loopCutPreviewSegments.length > 0) {
-                        if (editor.applyLoopCut())
-                            updateLoopCutToolHover(mouse.x, mouse.y)
-                        else
-                            editor.clearLoopCutPreview()
-                    }
-                } else if (editor && editor.loopCutActive) {
-                    editor.applyLoopCut()
-                } else if (moved < 5) {
+                if (moved < 5) {
                     handleClick(mouse.x, mouse.y, pressModifiers)
                 }
             }
@@ -1583,7 +1640,8 @@ Item {
         }
 
         onDoubleClicked: function(mouse) {
-            var id = notes.hit(mouse.x, mouse.y)
+            if (mouse.button !== Qt.LeftButton) return
+            var id = annotationAt(mouse.x, mouse.y)
             if (id && !(mouse.modifiers & Qt.AltModifier)) {
                 dragMode = ""
                 editor.selectAnnotation(id)
@@ -1597,11 +1655,11 @@ Item {
             wheel.accepted = true
         }
 
+        onCanceled: viewport.cancelGesture()
         onExited: {
+            clearPreview()
             notes.hovered = ""
             gizmo.hoverAxis = ""
-            if (editor)
-                editor.setHoverTopology("", -1)
         }
     }
 
@@ -1693,20 +1751,12 @@ Item {
                 onClicked: shadingMenu.open()
             }
             IconButton {
-                icon: "grid"
-                tooltip: qsTr("显示网格")
-                active: editor.showGrid
+                id: displayButton
+                icon: "eye"
+                tooltip: qsTr("显示选项")
                 buttonSize: 30
                 iconSize: 16
-                onClicked: editor.showGrid = !editor.showGrid
-            }
-            IconButton {
-                icon: "magnet"
-                tooltip: qsTr("吸附")
-                active: editor.snapEnabled
-                buttonSize: 30
-                iconSize: 16
-                onClicked: editor.snapEnabled = !editor.snapEnabled
+                onClicked: displayMenu.open()
             }
             IconButton {
                 icon: "frame"
@@ -1830,122 +1880,6 @@ Item {
     }
 
     // ------------------------------------------------------------------
-    // Bottom mode switcher
-
-    Rectangle {
-        visible: viewport.showHud && viewport.width >= 640
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 16
-        height: 38
-        width: modeRow.implicitWidth + 16
-        radius: 10
-        color: Ui.alpha(Ui.surfaceRaised, 0.92)
-        border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.08)
-
-        Row {
-            id: modeRow
-            anchors.centerIn: parent
-            spacing: 2
-
-            Repeater {
-                model: [
-                    { id: "object", label: qsTr("对象"), icon: "cube" },
-                    { id: "vertex", label: qsTr("顶点"), icon: "vertex" },
-                    { id: "edge", label: qsTr("边"), icon: "edge" },
-                    { id: "face", label: qsTr("面"), icon: "face" },
-                    { id: "bone", label: qsTr("骨骼"), icon: "bone" }
-                ]
-                delegate: Item {
-                    width: 62
-                    height: 30
-                    id: modeItem
-                    property bool act: viewport.editor.selectionMode === modelData.id
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 7
-                        color: modeItem.act ? Ui.accentSoft : (hover.hovered ? Ui.surfaceHover : "transparent")
-                        border.width: modeItem.act ? 1 : 0
-                        border.color: Ui.alpha(Ui.accent, 0.32)
-                    }
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 5
-                        Icon {
-                            name: modelData.icon
-                            size: 14
-                            color: modeItem.act ? Ui.accentBright : Ui.textMuted
-                        }
-                        Text {
-                            text: modelData.label
-                            color: modeItem.act ? Ui.accentBright : Ui.textMuted
-                            font.family: Ui.fontFamily
-                            font.pixelSize: 11
-                            font.weight: modeItem.act ? 500 : 400
-                        }
-                    }
-                    HoverHandler { id: hover }
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: viewport.editor.setSelectionMode(modelData.id)
-                    }
-                }
-            }
-
-            Item {
-                width: 1
-                height: 30
-                Rectangle {
-                    width: 1
-                    height: 18
-                    anchors.centerIn: parent
-                    color: Ui.border
-                }
-            }
-
-            Item {
-                id: snapItem
-                width: 68
-                height: 30
-                property bool act: viewport.editor.snapEnabled
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 7
-                    color: snapItem.act ? Ui.accentSoft : (snapHover.hovered ? Ui.surfaceHover : "transparent")
-                    border.width: snapItem.act ? 1 : 0
-                    border.color: Ui.alpha(Ui.accent, 0.32)
-                }
-                Row {
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Icon {
-                        name: "magnet"
-                        size: 14
-                        color: snapItem.act ? Ui.accentBright : Ui.textMuted
-                    }
-                    Text {
-                        text: qsTr("吸附")
-                        color: snapItem.act ? Ui.accentBright : Ui.textMuted
-                        font.family: Ui.fontFamily
-                        font.pixelSize: 11
-                    }
-                }
-                HoverHandler { id: snapHover }
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: viewport.editor.snapEnabled = !viewport.editor.snapEnabled
-                }
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------
     // Bottom readouts
 
     Item {
@@ -1956,7 +1890,7 @@ Item {
         anchors.bottomMargin: 15
         width: 74
         height: 74
-        AxisIndicator { anchors.fill: parent; editor: viewport.editor }
+        AxisIndicator { visible: !!viewport.editor && viewport.editor.showAxes; anchors.fill: parent; editor: viewport.editor }
     }
 
     Rectangle {

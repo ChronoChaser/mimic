@@ -205,7 +205,7 @@ Item {
         MeshLayer { editor: root.editor }
     }
 
-    AnnotationOverlay { editor: root.editor; view: sceneView }
+    AnnotationOverlay { editor: root.editor; view: sceneView; visible: !!editor && editor.showAnnotations && editor.annotations.length > 0 }
 
     Rectangle {
         id: viewButton

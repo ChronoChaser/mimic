@@ -57,6 +57,7 @@ Item {
     function selectAnnotation(id) {
         if (!annotation(id)) return
         if (bonePreviewActive) exitBonePreview()
+        placingJoint = false
         placingAnnotation = false
         selectedAnnotation = id
         selectionMode = "annotation"
@@ -147,14 +148,11 @@ Item {
     property bool faceCreateActive: false
     property bool loopCutActive: false
     property string activeTopologyTool: ""
-    property string hoverTopologyType: ""
-    property int hoverTopologyIndex: -1
     property real loopCutOffset: 0.5
     property int loopCutSeedA: -1
     property int loopCutSeedB: -1
     property var loopCutStart: [0, 0, 0]
     property var loopCutEnd: [0, 0, 0]
-    property var loopCutNormal: [0, 1, 0]
     property var loopCutPreviewSegments: []
     property int loopCutApplied: 0
     property bool extrudeDragActive: false
@@ -179,9 +177,40 @@ Item {
 
     property string selectionMode: "object" // object | vertex | edge | face | bone
     property string lastComponentMode: "vertex"
-    property string transformTool: "move"   // select | move | rotate | scale
+    property string transformTool: "select"   // select | move | rotate | scale
     property string shadingMode: "material" // material | solid | wireframe
 
+    property bool showAnnotations: true
+    property bool pickAnnotations: true
+    property bool localAxes: false
+    readonly property var axisRotation: {
+        dataRevision
+        if (localAxes && activeObjectData && selectionMode !== "bone")
+            return objectWorldTransform(activeObjectData).quaternion
+        return M.quatIdentity()
+    }
+
+    function scaleOffset(offset, factors) {
+        if (!localAxes) return M.hadamard(offset, factors)
+        var local = M.quatRotate(M.quatConjugate(axisRotation), offset)
+        return M.quatRotate(axisRotation, M.hadamard(local, factors))
+    }
+
+    property bool fixedCutOffset: false
+    property real cutFraction: 0.5
+    property bool centerPivot: false
+    onCenterPivotChanged: _refreshInteraction()
+    property bool showManipulator: true
+    property string hoveredBoneId: ""
+    property bool showAxes: true
+    property string hoveredObjectId: ""
+    property bool placingJoint: false
+    property var draftPoints: []
+    readonly property bool componentMode: ["vertex", "edge", "face"].indexOf(selectionMode) >= 0
+    readonly property string currentTool: placingJoint ? "joint" : placingAnnotation ? "annotation"
+                                          : activeTopologyTool || transformTool
+    onActiveTopologyToolChanged: if (activeTopologyTool !== "face") draftPoints = []
+    onPlacingAnnotationChanged: if (placingAnnotation) placingJoint = false
     property bool showGrid: true
     property bool showSkeleton: true
     property bool wireframeOverlay: true
@@ -244,19 +273,8 @@ Item {
         return ""
     }
 
-    function setHoverTopology(type, index) {
-        if (type !== "" && type !== "vertex" && type !== "edge" && type !== "face")
-            type = ""
-        if (type === "" || index === undefined || index < 0)
-            index = -1
-        if (hoverTopologyType === type && hoverTopologyIndex === index)
-            return
-        hoverTopologyType = type
-        hoverTopologyIndex = index
-        _refreshVertexOverlay()
-    }
-
     function setTopologyTool(tool) {
+        placingJoint = false
         placingAnnotation = false
         if (tool !== "" && tool !== "split" && tool !== "extrude"
                 && tool !== "loopcut" && tool !== "face" && tool !== "multicut")
@@ -272,7 +290,6 @@ Item {
         if (faceCreateActive)
             cancelFaceCreation()
         activeTopologyTool = ""
-        setHoverTopology("", -1)
         if (tool === "")
             return
         // Topology tools are mutually exclusive with move/rotate/scale. The
@@ -283,6 +300,8 @@ Item {
             toolChanged()
         }
         activeTopologyTool = tool
+        if (selectionMode === "annotation" || selectionMode === "bone")
+            setSelectionMode("object", true)
         if (tool === "loopcut")
             loopCutApplied = 0
         var object = activeEditableObject()
@@ -296,7 +315,9 @@ Item {
         }
         _refreshInteraction()
         selectionChanged()
-        if (!object)
+        if (!object && tool === "face")
+            notify(qsTr("点击空白处绘制新面，或点击网格开始编辑"), "info")
+        else if (!object)
             notify(topologyToolLabel(tool) + qsTr("工具已启用；切换或选择一个网格对象即可开始"), "info")
         else
             notify(topologyToolLabel(tool) + qsTr("工具：") + topologyToolHint(tool), "info")
@@ -310,7 +331,6 @@ Item {
         if (faceCreateActive)
             cancelFaceCreation()
         activeTopologyTool = ""
-        setHoverTopology("", -1)
         _refreshInteraction()
         selectionChanged()
     }
@@ -320,7 +340,6 @@ Item {
         if (!object || edgeIndex < 0
                 || edgeIndex * 2 + 1 >= object.mesh.edges.length)
             return false
-        setHoverTopology("", -1)
         if (selectionMode !== "edge")
             setSelectionMode("edge", true)
         if (selectionMode !== "edge")
@@ -349,7 +368,6 @@ Item {
                 return false
             pair = [mesh.edges[index * 2], mesh.edges[index * 2 + 1]]
         }
-        setHoverTopology("", -1)
         var baseDistance = 0.001
         var probe = Mesh.clone(mesh)
         var probeResult = type === "face"
@@ -363,7 +381,6 @@ Item {
                      : Mesh.extrudeEdges(mesh, [pair], baseDistance)
         if (!result) {
             endUserEdit(false)
-            undo()
             return false
         }
         var topIds = []
@@ -410,7 +427,6 @@ Item {
         }
         if (topIds.length === 0) {
             endUserEdit(false)
-            undo()
             return false
         }
         pivot[0] /= topIds.length
@@ -476,7 +492,6 @@ Item {
         if (commit === false) {
             if (wasTransaction) {
                 endUserEdit(false)
-                undo()
             }
             selectionChanged()
             return false
@@ -564,27 +579,6 @@ Item {
         notify(qsTr("已沿曲线切割 %1 个对象、%2 个面")
                .arg(cutObjects).arg(cutFaces), "success")
         return true
-    }
-
-    function applyTopologyToolHover() {
-        if (loopCutActive) {
-            applyLoopCut()
-            return
-        }
-        if (faceCreateActive)
-            return
-        var tool = activeTopologyTool
-        var type = hoverTopologyType
-        var index = hoverTopologyIndex
-        if (tool === "" || type === "" || index < 0)
-            return
-        if (tool === "split")
-            return splitEdgeAt(index)
-        if (tool === "loopcut")
-            return false
-        if (tool === "extrude")
-            return false
-        return false
     }
 
     // -----------------------------------------------------------------
@@ -780,9 +774,7 @@ Item {
     }
 
     function activeEditableObject() {
-        if (!activeObjectData || !activeObjectData.mesh)
-            return null
-        return isEditable(activeObjectData) ? activeObjectData : null
+        return canPickComponents(activeObjectData) ? activeObjectData : null
     }
 
     function kindIcon(kind) {
@@ -918,7 +910,8 @@ Item {
     }
 
     function topologyCandidateObjects() {
-        var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
+        if (!selectedObjectIds.length) return objects.filter(function(o) { return canPickComponents(o) })
+        var source = selectedObjects()
         var result = []
         var seen = Object.create(null)
         for (var i = 0; i < source.length; ++i) {
@@ -927,19 +920,13 @@ Item {
                 var object = meshes[m]
                 if (!object || !object.mesh || seen[object.id])
                     continue
-                if (object.visible === false || object.locked || isSkinned(object))
+                if (!canPickComponents(object))
                     continue
                 seen[object.id] = true
                 result.push(object)
             }
         }
         return result
-    }
-
-    function activateObjectForTool(id) {
-        if (!objectById[id] || activeObjectId === id)
-            return
-        _setActiveObject(id)
     }
 
     function meshObjectsUnder(objectOrId) {
@@ -1146,13 +1133,12 @@ Item {
                 && materialById[activeObjectData.materialId])
             activeMaterialId = activeObjectData.materialId
         if (previous !== activeObjectId) {
+            draftPoints = []
             var keepTool = activeTopologyTool
             faceCreateActive = false
             loopCutActive = false
             extrudeDragActive = false
             activeTopologyTool = keepTool
-            hoverTopologyType = ""
-            hoverTopologyIndex = -1
             loopCutPreviewSegments = []
             selectedVertices = []
             selectedEdges = []
@@ -1248,8 +1234,6 @@ Item {
             loopCutActive = false
             extrudeDragActive = false
             activeTopologyTool = ""
-            hoverTopologyType = ""
-            hoverTopologyIndex = -1
             loopCutPreviewSegments = []
             selectionMode = "object"
             selectedVertices = []
@@ -1268,8 +1252,6 @@ Item {
         faceCreateActive = false
         loopCutActive = false
         activeTopologyTool = ""
-        hoverTopologyType = ""
-        hoverTopologyIndex = -1
         loopCutPreviewSegments = []
         selectionMode = "object"
         selectedVertices = []
@@ -1286,12 +1268,11 @@ Item {
     }
 
     function clearSelection() {
+        placingJoint = false
         placingAnnotation = false
         faceCreateActive = false
         loopCutActive = false
         activeTopologyTool = ""
-        hoverTopologyType = ""
-        hoverTopologyIndex = -1
         loopCutPreviewSegments = []
         selectedVertices = []
         selectedEdges = []
@@ -1301,6 +1282,7 @@ Item {
     }
 
     function selectBone(id) {
+        if (id && activeTopologyTool) deactivateTopologyTool()
         if (id && !boneById[id])
             return
         selectedVertices = []
@@ -1520,8 +1502,6 @@ Item {
         faceCreateActive = false
         loopCutActive = false
         activeTopologyTool = ""
-        hoverTopologyType = ""
-        hoverTopologyIndex = -1
         loopCutPreviewSegments = []
         selectionMode = "object"
         selectedVertices = []
@@ -1592,7 +1572,55 @@ Item {
         selectionChanged()
     }
 
+    function canPickComponents(obj) {
+        return !!obj && !!obj.mesh && isEditable(obj) && isObjectEffectiveVisible(obj)
+    }
+
+    // Component indices always belong to one mesh. Only a committed pick
+    // may switch its owner, even with additive selection.
+    function targetMesh(id) {
+        if (!canPickComponents(objectById[id])) return false
+        if (activeObjectId !== id || selectedObjectIds.length !== 1)
+            _setSelectedObjectIds([id])
+        return true
+    }
+
+    function convertSelection(mode) {
+        if (!componentMode || !activeEditableObject() || mode === selectionMode) return
+        var mesh = activeObjectData.mesh
+        var vertices = selectedComponentVertices()
+        var used = new Set(vertices)
+        var boundary = new Set()
+        for (var f of selectedFaces) {
+            var face = mesh.faces[f]
+            for (var j = 0; j < face.length; ++j)
+                boundary.add(Mesh.edgeKey(face[j], face[(j+1)%face.length]))
+        }
+        var edges = []
+        if (mode === "edge") {
+            for (var i = 0; i < mesh.edges.length; i += 2) {
+                var a = mesh.edges[i], b = mesh.edges[i+1]
+                if (selectionMode === "face" ? boundary.has(Mesh.edgeKey(a,b)) : used.has(a) && used.has(b))
+                    edges.push(i/2)
+            }
+        }
+        setSelectionMode(mode)
+        if (mode === "vertex") selectVerticesBulk(vertices, false, false)
+        if (mode === "edge") selectEdgesBulk(edges, false, false)
+    }
+
+    function armPlacement(kind) {
+        var enable = currentTool !== kind
+        setTransformTool("select")
+        if (!enable) return
+        if (kind === "joint") {
+            setSelectionMode("bone")
+            placingJoint = true
+        } else placingAnnotation = true
+    }
+
     function setSelectionMode(mode, keepTool) {
+        placingJoint = false
         placingAnnotation = false
         if (mode !== "object" && mode !== "vertex" && mode !== "edge"
                 && mode !== "face" && mode !== "bone")
@@ -1605,19 +1633,9 @@ Item {
         if (!keepTool && activeTopologyTool !== "")
             deactivateTopologyTool()
         if (mode === "vertex" || mode === "edge" || mode === "face") {
-            if (!activeObjectData || !activeObjectData.mesh) {
-                notify(qsTr("请先选择一个网格对象"), "info")
-                return
-            }
-            if (isSkinned(activeObjectData)) {
-                notify(qsTr("该对象已绑定蒙皮，请先解除绑定后再编辑网格"), "warning")
-                return
-            }
-            if (activeObjectData.locked) {
-                notify(qsTr("该对象已锁定"), "warning")
-                return
-            }
+            if (!canPickComponents(activeObjectData)) _setSelectedObjectIds([])
         }
+        if (mode === "bone" && transformTool === "scale") transformTool = "select"
         if (mode === "bone" && !activeBoneId && bones.length > 0)
             _setActiveBone(bones[0].id)
         if (faceCreateActive && mode !== "vertex") {
@@ -1651,6 +1669,7 @@ Item {
     }
 
     function setTransformTool(tool) {
+        placingJoint = false
         placingAnnotation = false
         if (activeAnnotationId && (tool === "rotate" || tool === "scale")) return
         if (tool !== "select" && tool !== "move" && tool !== "rotate" && tool !== "scale")
@@ -1708,9 +1727,10 @@ Item {
         }
     }
 
-    function pushUndo(label) {
+    property var pendingEdit: null
+    function pushUndo(label, state) {
         var copy = undoStack.slice()
-        copy.push({ label: label, state: makeSnapshot() })
+        copy.push({ label: label, state: state })
         while (copy.length > 60)
             copy.shift()
         undoStack = copy
@@ -1721,7 +1741,7 @@ Item {
     function beginUserEdit(label) {
         if (transactionActive)
             return false
-        pushUndo(label)
+        pendingEdit = { state: makeSnapshot(), dirty: dirty }
         transactionActive = true
         transactionLabel = label
         return true
@@ -1730,10 +1750,17 @@ Item {
     function endUserEdit(changed) {
         if (!transactionActive)
             return
+        var edit = pendingEdit
+        var label = transactionLabel
+        pendingEdit = null
         transactionActive = false
         transactionLabel = ""
-        if (changed !== false)
-            markDirty()
+        if (changed === false) {
+            restoreSnapshot(edit.state, edit.dirty)
+            return
+        }
+        pushUndo(label, edit.state)
+        markDirty()
     }
 
     function performEdit(label, operation) {
@@ -1752,7 +1779,7 @@ Item {
         return result
     }
 
-    function restoreSnapshot(state) {
+    function restoreSnapshot(state, previousDirty) {
         transactionActive = false
         var restoredMaterials = []
         for (var mi = 0; mi < (state.materials || []).length; ++mi)
@@ -1772,6 +1799,7 @@ Item {
         for (var b = 0; b < state.bones.length; ++b)
             restoredBones.push(cloneBone(state.bones[b]))
 
+        placingJoint = false
         placingAnnotation = false
         annotations = state.annotations.slice()
         selectedAnnotation = state.selectedAnnotation
@@ -1793,8 +1821,6 @@ Item {
         loopCutActive = false
         _clearExtrudeDragState()
         activeTopologyTool = ""
-        hoverTopologyType = ""
-        hoverTopologyIndex = -1
         loopCutPreviewSegments = []
         var savedObjects = state.selectedObjectIds || []
         var clean = []
@@ -1844,7 +1870,7 @@ Item {
         }
 
         sceneName = state.sceneName || sceneName
-        dirty = true
+        dirty = previousDirty !== false
         dataRevision++
         skeletonRevision++
         _rebuildBoneVisuals()
@@ -1857,6 +1883,7 @@ Item {
     }
 
     function undo() {
+        if (transactionActive) return
         if (bonePreviewActive) {
             notify(qsTr("请先退出骨骼预览，再撤销文档操作"), "info")
             return
@@ -1876,6 +1903,7 @@ Item {
     }
 
     function redo() {
+        if (transactionActive) return
         if (bonePreviewActive) {
             notify(qsTr("请先退出骨骼预览，再重做文档操作"), "info")
             return
@@ -2926,8 +2954,8 @@ Item {
             return
         }
         var moved = false
-        for (var i = 0; i < selectedObjectIds.length; ++i) {
-            var object = objectById[selectedObjectIds[i]]
+        var roots = _topLevelObjectSelection(selectedObjectIds)
+        for (var object of roots) {
             if (!object || object.locked || isSkinned(object))
                 continue
             var world = objectWorldTransform(object)
@@ -2966,8 +2994,8 @@ Item {
             return
         }
         var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
-        for (var i = 0; i < selectedObjectIds.length; ++i) {
-            var object = objectById[selectedObjectIds[i]]
+        var roots = _topLevelObjectSelection(selectedObjectIds)
+        for (var object of roots) {
             if (!object || object.locked || isSkinned(object))
                 continue
             var world = objectWorldTransform(object)
@@ -2999,15 +3027,13 @@ Item {
             return
         }
         var pivot = [gizmoPivot.x, gizmoPivot.y, gizmoPivot.z]
-        for (var i = 0; i < selectedObjectIds.length; ++i) {
-            var object = objectById[selectedObjectIds[i]]
+        var roots = _topLevelObjectSelection(selectedObjectIds)
+        for (var object of roots) {
             if (!object || object.locked || isSkinned(object))
                 continue
             var world = objectWorldTransform(object)
             var offset = M.sub(world.position, pivot)
-            var scaledPosition = M.add(pivot, [offset[0] * factors[0],
-                                                offset[1] * factors[1],
-                                                offset[2] * factors[2]])
+            var scaledPosition = M.add(pivot, scaleOffset(offset, factors))
             var parentWorld = objectParentWorldTransform(object)
             var desiredScale = [world.scale[0] * factors[0],
                                 world.scale[1] * factors[1],
@@ -3127,9 +3153,7 @@ Item {
             var local = Mesh.uniqueVertexPosition(object.mesh, ids[i])
             var world = objectWorldPoint(object, local)
             var offset = M.sub(world, pivot)
-            var scaled = M.add(pivot, [offset[0] * factors[0],
-                                       offset[1] * factors[1],
-                                       offset[2] * factors[2]])
+            var scaled = M.add(pivot, scaleOffset(offset, factors))
             updates.push({ index: ids[i],
                            position: objectWorldToLocalPoint(object, scaled) })
         }
@@ -3510,31 +3534,36 @@ Item {
         return false
     }
 
+    function _commitLoopCut(object, a, b, t) {
+        // Run topology once on a copy. Keep the live mesh identity for views.
+        var next = Mesh.clone(object.mesh)
+        var result = Mesh.loopCutEdgeLoop(next, a, b, t)
+        if (!result) return null
+        performEdit(qsTr("环切"), function() {
+            Object.assign(object.mesh, next)
+            selectionMode = "edge"
+            selectedEdges = result.selectedEdges.slice()
+            selectedVertices = []
+            selectedFaces = []
+            selectionRevision++
+            _touchObject(object, "mesh")
+            selectionChanged()
+        })
+        return result
+    }
+
     function loopCutSelectedEdge(offset) {
         if (loopCutActive)
             endLoopCut()
         if (!_componentOperationReady("edge", selectedEdges.length, qsTr("边")))
             return false
         var object = activeEditableObject()
-        var mesh = object.mesh
         var pairs = _selectedEdgePairs()
         if (pairs.length === 0)
             return false
         var t = (typeof offset === "number" && isFinite(offset))
                 ? Math.max(0.001, Math.min(0.999, offset)) : 0.5
-        var result = null
-        performEdit(qsTr("环切"), function() {
-            result = Mesh.loopCutEdgeLoop(mesh, pairs[0][0], pairs[0][1], t)
-            if (!result)
-                return
-            selectedEdges = result.selectedEdges.slice()
-            selectedVertices = []
-            selectedFaces = []
-            selectionMode = "edge"
-            selectionRevision++
-            _touchObject(object, "mesh")
-            selectionChanged()
-        })
+        var result = _commitLoopCut(object, pairs[0][0], pairs[0][1], t)
         if (!result) {
             notify(qsTr("这条边无法形成有效的四边面环，请换一条内部边"), "warning")
             return false
@@ -3543,31 +3572,7 @@ Item {
         return true
     }
 
-    // Interactive Multi-Cut: the seed edge defines a plane family; the user
-    // moves the plane along that edge, sees a live cut preview, and can click
-    // repeatedly to add more parallel cuts before ending the tool.
-    function _refreshLoopCutPreview() {
-        var object = activeObjectData
-        if (!loopCutActive || !object || loopCutSeedA < 0 || loopCutSeedB < 0) {
-            loopCutPreviewSegments = []
-            return
-        }
-        var result = Mesh.previewEdgeLoopCut(object.mesh, loopCutSeedA,
-                                             loopCutSeedB, loopCutOffset)
-        loopCutPreviewSegments = result ? result.segments : []
-    }
-
-    function setLoopCutOffset(value) {
-        if (!loopCutActive)
-            return
-        var t = Math.max(0.02, Math.min(0.98, value))
-        if (Math.abs(t - loopCutOffset) < 1e-6)
-            return
-        loopCutOffset = t
-        _refreshLoopCutPreview()
-    }
-
-    function previewLoopCutAt(edgeIndex, offset) {
+    function previewLoopCutAt(edgeIndex, offset, plan) {
         var object = activeEditableObject()
         if (!object || edgeIndex < 0
                 || edgeIndex * 2 + 1 >= object.mesh.edges.length) {
@@ -3587,11 +3592,10 @@ Item {
         }
         loopCutStart = a
         loopCutEnd = b
-        loopCutNormal = [dir[0] / dl, dir[1] / dl, dir[2] / dl]
         loopCutOffset = Math.max(0.02, Math.min(0.98, offset))
         var preview = null
         try {
-            preview = Mesh.previewEdgeLoopCut(mesh, loopCutSeedA, loopCutSeedB,
+            preview = plan || Mesh.previewEdgeLoopCut(mesh, loopCutSeedA, loopCutSeedB,
                                               loopCutOffset)
         } catch (error) {
             preview = null
@@ -3619,26 +3623,7 @@ Item {
         var object = activeEditableObject()
         if (!object)
             return false
-        var probe = Mesh.clone(object.mesh)
-        if (!Mesh.loopCutEdgeLoop(probe, loopCutSeedA, loopCutSeedB,
-                                  loopCutOffset)) {
-            clearLoopCutPreview()
-            return false
-        }
-        var result = null
-        performEdit(qsTr("环切"), function() {
-            result = Mesh.loopCutEdgeLoop(object.mesh, loopCutSeedA,
-                                          loopCutSeedB, loopCutOffset)
-            if (!result)
-                return
-            selectionMode = "edge"
-            selectedEdges = result.selectedEdges.slice()
-            selectedVertices = []
-            selectedFaces = []
-            selectionRevision++
-            _touchObject(object, "mesh")
-            selectionChanged()
-        })
+        var result = _commitLoopCut(object, loopCutSeedA, loopCutSeedB, loopCutOffset)
         if (!result) {
             clearLoopCutPreview()
             return false
@@ -3660,7 +3645,6 @@ Item {
         loopCutApplied = 0
         if (activeTopologyTool === "loopcut") {
             activeTopologyTool = ""
-            setHoverTopology("", -1)
         }
         _refreshInteraction()
         selectionChanged()
@@ -3690,6 +3674,36 @@ Item {
 
     // -----------------------------------------------------------------
     // Face creation
+
+    // A new polygon stays outside the document until it is valid.
+    function appendDraftPoint(point) {
+        if (activeTopologyTool !== "face" || activeEditableObject() || draftPoints.length >= 4) return
+        draftPoints = draftPoints.concat([point])
+        if (draftPoints.length === 4) commitDraftFace()
+    }
+
+    function commitDraftFace() {
+        var pts = draftPoints
+        if (pts.length < 3) return false
+        var face = pts.length === 4 ? [0,1,2,3] : [0,1,2]
+        var n = M.cross(M.sub(pts[1],pts[0]), M.sub(pts[2],pts[0]))
+        if (M.lengthSquared(n) < 1e-16) {
+            notify(qsTr("顶点共线，请用退格键撤回"), "warning")
+            return false
+        }
+        var eye = M.cameraPosition([cameraTarget.x,cameraTarget.y,cameraTarget.z],
+                                   cameraYaw,cameraPitch,cameraDistance)
+        if (M.dot(n,M.sub(eye,pts[0])) < 0) face.reverse()
+        activeTopologyTool = ""
+        if (!addCustomMesh(pts, [face], {})) {
+            activeTopologyTool = "face"
+            draftPoints = pts
+            return false
+        }
+        setSelectionMode("face")
+        selectFaces([0], false, false)
+        return true
+    }
 
     function beginFaceCreation(keepTool) {
         if (loopCutActive)
@@ -3744,7 +3758,6 @@ Item {
         selectedVertices = []
         if (activeTopologyTool === "face")
             activeTopologyTool = ""
-        setHoverTopology("", -1)
         selectionRevision++
         _refreshInteraction()
         selectionChanged()
@@ -3827,7 +3840,6 @@ Item {
         }
         if (activeTopologyTool === "face") {
             activeTopologyTool = ""
-            setHoverTopology("", -1)
             _refreshInteraction()
         }
         notify(result.vertices.length === 4 ? qsTr("已生成一个四边面")
@@ -3839,19 +3851,20 @@ Item {
         var points = []
         var needsVertices = selectionMode === "vertex"
                             || activeTopologyTool === "face"
-        if (needsVertices && activeObjectData && !isSkinned(activeObjectData)) {
+        if (needsVertices && canPickComponents(activeObjectData)) {
             var object = activeObjectData
             var count = object.mesh.uniqueToVertices.length
+            var t = objectWorldTransform(object)
+            var selection = new Set(selectedVertices)
             for (var i = 0; i < count; ++i) {
                 var local = Mesh.uniqueVertexPosition(object.mesh, i)
-                var world = objectWorldPoint(object, local)
+                var world = M.add(t.position, M.quatRotate(t.quaternion, M.hadamard(t.scale, local)))
                 points.push({
                     index: i,
                     x: world[0],
                     y: world[1],
                     z: world[2],
-                    selected: selectedVertices.indexOf(i) !== -1,
-                    hovered: hoverTopologyType === "vertex" && hoverTopologyIndex === i
+                    selected: selection.has(i)
                 })
             }
         }
@@ -4733,7 +4746,9 @@ Item {
                 visible = componentPoints.length > 0
             }
         } else if (activeObjectData) {
-            pivot = objectWorldTransform(activeObjectData).position.slice()
+            pivot = centerPivot && selectedObjectIds.length > 1
+                    ? _selectionCenterWorld(_topLevelObjectSelection(selectedObjectIds))
+                    : objectWorldTransform(activeObjectData).position.slice()
             visible = true
         }
         if (gizmoPivot.x !== pivot[0] || gizmoPivot.y !== pivot[1]
@@ -4817,9 +4832,9 @@ Item {
             cameraFov = M.clamp(options.fov, 10, 110)
     }
 
-    function _selectionWorldPoints() {
+    function _selectionWorldPoints(allObjects) {
         var points = []
-        if (selectionMode === "bone") {
+        if (!allObjects && selectionMode === "bone") {
             for (var b = 0; b < bones.length; ++b) {
                 if (!activeBoneId || bones[b].id === activeBoneId
                         || _isDescendant(bones[b].id, activeBoneId))
@@ -4827,9 +4842,9 @@ Item {
             }
             return points
         }
-        if (selectionMode === "vertex")
+        if (!allObjects && selectionMode === "vertex")
             return _selectedVertexWorldPoints()
-        if (selectionMode === "edge" || selectionMode === "face") {
+        if (!allObjects && (selectionMode === "edge" || selectionMode === "face")) {
             var selectedComponentPoints = _selectedComponentWorldPoints()
             if (selectedComponentPoints.length > 0)
                 return selectedComponentPoints
@@ -4841,9 +4856,9 @@ Item {
             }
             return points
         }
-        var source = selectedObjectIds.length > 0 ? selectedObjects() : objects
+        var source = !allObjects && selectedObjectIds.length ? selectedObjects() : objects
         for (var i = 0; i < source.length; ++i) {
-            var meshes = meshObjectsUnder(source[i])
+            var meshes = source === objects ? (source[i].mesh ? [source[i]] : []) : meshObjectsUnder(source[i])
             for (var m = 0; m < meshes.length; ++m) {
                 var corners = Mesh.boundsCorners(meshes[m].mesh.bounds)
                 for (var c = 0; c < corners.length; ++c)
@@ -4895,10 +4910,7 @@ Item {
     }
 
     function frameAll() {
-        var oldIds = selectedObjectIds
-        selectedObjectIds = []
-        var points = _selectionWorldPoints()
-        selectedObjectIds = oldIds
+        var points = _selectionWorldPoints(true)
         if (points.length === 0) {
             cameraTarget = Qt.vector3d(0, 1, 0)
             cameraDistance = 6
@@ -5137,6 +5149,7 @@ Item {
         previewRestLocal = ({})
         ikTargetActive = false
         ikDragging = false
+        placingJoint = false
         placingAnnotation = false
         hiddenAnnotations = ({})
         nextAnnotationSerial = 1
@@ -5159,6 +5172,7 @@ Item {
         undoStack = []
         redoStack = []
         transactionActive = false
+        pendingEdit = null
         selectedVertices = []
         selectedEdges = []
         selectedFaces = []
@@ -5167,8 +5181,6 @@ Item {
         faceCreateActive = false
         loopCutActive = false
         activeTopologyTool = ""
-        hoverTopologyType = ""
-        hoverTopologyIndex = -1
         _clearExtrudeDragState()
         loopCutPreviewSegments = []
         _setActiveBone("")
@@ -5225,6 +5237,7 @@ Item {
         annotations = []
         nextAnnotationSerial = 1
         hiddenAnnotations = ({})
+        placingJoint = false
         placingAnnotation = false
         objects = []
         bones = []
@@ -5249,8 +5262,6 @@ Item {
         faceCreateActive = false
         loopCutActive = false
         activeTopologyTool = ""
-        hoverTopologyType = ""
-        hoverTopologyIndex = -1
         _clearExtrudeDragState()
         loopCutPreviewSegments = []
         _setActiveObject("")
@@ -5260,6 +5271,7 @@ Item {
         undoStack = []
         redoStack = []
         transactionActive = false
+        pendingEdit = null
         nextObjectSerial = 1
         nextBoneSerial = 1
         sceneName = name || qsTr("未命名场景")
