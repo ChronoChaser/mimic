@@ -1,6 +1,6 @@
 import QtQuick
 import "../../ui"
-import "../../js/theme.js" as Ui
+import "../../theme"
 
 Column {
     id: root
@@ -56,7 +56,7 @@ Column {
         visible: !!root.editor && root.editor.boneCount > 0
         width: parent.width
         height: previewColumn.implicitHeight + 18
-        radius: 8
+        radius: Ui.corner(8)
         color: root.previewActive ? Ui.alpha(Ui.accent, 0.09) : Ui.bgSoft
         border.width: 1
         border.color: root.previewActive ? Ui.alpha(Ui.accent, 0.38) : Ui.borderSoft
@@ -102,7 +102,7 @@ Column {
         visible: !root.bone
         width: parent.width
         height: 116
-        radius: 8
+        radius: Ui.corner(8)
         color: Ui.bgSoft
         border.width: 1
         border.color: Ui.borderSoft
@@ -141,7 +141,7 @@ Column {
         visible: !!root.bone
         width: parent.width
         height: 64
-        radius: 8
+        radius: Ui.corner(8)
         color: Ui.bgSoft
         border.width: 1
         border.color: Ui.borderSoft
@@ -150,7 +150,7 @@ Column {
             y: 10
             width: 42
             height: 42
-            radius: 7
+            radius: Ui.corner(7)
             color: Ui.accentSoft
             Icon {
                 anchors.centerIn: parent
@@ -267,7 +267,7 @@ Column {
     Rectangle {
         width: parent.width
         height: targetText.implicitHeight + 18
-        radius: 6
+        radius: Ui.corner(6)
         color: root.skinned ? Ui.alpha(Ui.accent, 0.08) : Ui.bgSoft
         border.width: 1
         border.color: root.skinned ? Ui.alpha(Ui.accent, 0.24) : Ui.borderSoft

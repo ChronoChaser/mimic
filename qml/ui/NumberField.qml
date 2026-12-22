@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Window
-import "../js/theme.js" as Ui
+import "../theme"
 import "../js/math3d.js" as M
 
 // A compact numeric field in the spirit of Maya's channel box. Enter or focus
@@ -52,7 +52,7 @@ Item {
     Rectangle {
         id: bg
         anchors.fill: parent
-        radius: 5
+        radius: Ui.corner(5)
         color: input.activeFocus ? Ui.surfaceHigh : Ui.bgSoft
         border.width: 1
         border.color: input.activeFocus ? root.focusColor
@@ -74,7 +74,7 @@ Item {
                 id: axisLabel
                 anchors.centerIn: parent
                 text: root.label
-                color: root.enabled ? root.labelColor : Ui.textFaint
+                color: root.enabled ? root.labelColor : Ui.inactive(Ui.textFaint)
                 font.family: Ui.monoFamily
                 font.pixelSize: 10
                 font.weight: 600

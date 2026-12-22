@@ -1,6 +1,6 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -8,11 +8,11 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#0A0C0F"
+        color: Ui.statusFill
         Rectangle {
             width: parent.width
             height: 1
-            color: Ui.borderSoft
+            color: Ui.barLine
         }
     }
 

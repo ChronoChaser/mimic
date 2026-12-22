@@ -63,6 +63,7 @@ target_compile_definitions(mimic PRIVATE
 file(GLOB_RECURSE MIMIC_QML_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/qmldir"
 )
 
 qt_add_resources(mimic "mimic_assets"
@@ -177,6 +178,13 @@ if(BUILD_TESTING)
             COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
                     -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_help.qml")
         set_tests_properties(mimic_help_qml PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
+        )
+        add_test(NAME mimic_theme_qml
+            COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                    -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_theme.qml")
+        set_tests_properties(mimic_theme_qml PROPERTIES
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CURRENT_DESKTOP=GNOME;QT_ASSUME_STDERR_HAS_CONSOLE=1"
         )

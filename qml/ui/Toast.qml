@@ -1,5 +1,5 @@
 import QtQuick
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -36,12 +36,12 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 8
+        radius: Ui.pill(8)
         color: Ui.alpha(Ui.surfaceHigh, 0.97)
         border.width: 1
         border.color: root.level === "error" || root.level === "warning"
                          ? Ui.alpha(Ui.danger, 0.55)
-                         : Ui.alpha("#FFFFFF", 0.1)
+                         : Ui.hairlineAt(0.1)
     }
 
     Icon {

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick3D
 import Mimic.Core 1.0
 import "../js/mesh.js" as Mesh
-import "../js/theme.js" as Ui
+import "../theme"
 
 Node {
     id: root
@@ -27,7 +27,7 @@ Node {
         var colors = []
         var indices = []
         var activeColor = Ui.parseHex(Ui.accentBright)
-        var idleColor = Ui.parseHex("#A87B3F")
+        var idleColor = Ui.parseHex(Ui.bone)
         for (var i = 0; i < visuals.length; ++i) {
             var b = visuals[i]
             var base = positions.length / 3
@@ -58,7 +58,7 @@ Node {
 
     PrincipledMaterial {
         id: jointIdle
-        baseColor: "#B68A46"
+        baseColor: Ui.joint
         lighting: PrincipledMaterial.NoLighting
         opacity: root.editor && root.editor.selectionMode === "bone" ? 0.9 : 0.4
         alphaMode: PrincipledMaterial.Blend
@@ -126,6 +126,11 @@ Node {
         castsShadows: false
         receivesShadows: false
         depthBias: -3.0
+    }
+
+    Connections {
+        target: Ui
+        function onTableChanged() { Qt.callLater(root.rebuildVisuals) }
     }
 
     Connections {

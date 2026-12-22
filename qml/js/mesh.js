@@ -2585,7 +2585,7 @@ function boundsCorners(bounds) {
 // ---------------------------------------------------------------------------
 // Grid helpers
 
-function buildGridData(extent, spacing) {
+function buildGridData(extent, spacing, normalColor, majorColor) {
     var positions = []
     var colors = []
     var indices = []
@@ -2600,8 +2600,6 @@ function buildGridData(extent, spacing) {
         }
         indices.push(base, base + 1)
     }
-    var normalColor = [0.20, 0.23, 0.27, 0.8]
-    var majorColor = [0.27, 0.30, 0.35, 0.95]
     for (var i = 0; i <= steps; ++i) {
         var v = -half + i * spacing
         var isMajor = Math.abs(v) < 1e-6 || i % majorEvery === 0

@@ -1,11 +1,11 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 Rectangle {
     id: root
     property var editor
-    color: Ui.surface
+    color: Ui.barFill
     component Divider: Rectangle {
         width: 1; height: 18; color: Ui.border
         anchors.verticalCenter: parent.verticalCenter
@@ -35,6 +35,7 @@ Rectangle {
                 icon: modelData[1]
                 text: modelData[2]
                 tooltip: modelData[3]
+                tool: true
                 active: root.editor && root.editor.selectionMode === modelData[0]
                 onClicked: root.editor.setSelectionMode(modelData[0])
             }

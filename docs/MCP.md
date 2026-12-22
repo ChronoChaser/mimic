@@ -165,7 +165,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 ### 视口截图
 
-`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`、`includeGrid`、`showAnnotations`）。默认隐藏注记，传 `showAnnotations: true` 可包含当前可见的标记。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。默认保留地面坐标网格，传 `includeGrid: false` 可省略。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。`content[0].text` 是人类可读的尺寸/选项摘要，`content[1]` 是 PNG。
+`render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`、`includeGrid`、`showAnnotations`）。默认隐藏注记，传 `showAnnotations: true` 可包含当前可见的标记。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。默认保留地面坐标网格，传 `includeGrid: false` 可省略。背景仍是默认值 `#15191F` 时，截图使用当前主题的底色。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。`content[0].text` 是人类可读的尺寸/选项摘要，`content[1]` 是 PNG。
 
 ### 保存与导出
 

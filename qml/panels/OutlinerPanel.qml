@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 import "../js/mesh.js" as Mesh
 
 Item {
@@ -29,7 +29,11 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: Ui.surface
+        radius: Ui.cardRadius
+        border.width: Ui.cards ? 1 : 0
+        border.color: Ui.borderSoft
         Rectangle {
+            visible: !Ui.cards
             width: 1
             anchors.right: parent.right
             anchors.top: parent.top
@@ -46,8 +50,14 @@ Item {
             id: header
             width: parent.width
             height: 43
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: Ui.rowInset
+                radius: Ui.pill(6)
+                color: Ui.headerFill
+            }
             PanelDockHandle {
-                x: 2
+                x: 2 + Ui.rowInset
                 y: 0
                 floating: root.floating
                 onDragStarted: function(gx, gy) { root.panelDragStarted(root.panelId, gx, gy) }
@@ -57,21 +67,21 @@ Item {
             }
             Text {
                 anchors.left: parent.left
-                anchors.leftMargin: 24
+                anchors.leftMargin: 24 + Ui.rowInset
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("大纲")
-                color: Ui.text
+                color: Ui.onHeader(Ui.text)
                 font.family: Ui.fontFamily
                 font.pixelSize: 12
                 font.weight: 500
             }
             Text {
                 anchors.left: parent.left
-                anchors.leftMargin: 58
+                anchors.leftMargin: 58 + Ui.rowInset
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.editor ? (root.tab === 0 ? root.editor.objectCount
                                                      : root.editor.boneCount) : 0
-                color: Ui.textFaint
+                color: Ui.onHeader(Ui.textFaint)
                 font.family: Ui.monoFamily
                 font.pixelSize: 10
             }
@@ -80,6 +90,7 @@ Item {
                 anchors.rightMargin: 2
                 anchors.verticalCenter: parent.verticalCenter
                 icon: root.floating ? "minimize" : "maximize"
+                onHeader: true
                 tooltip: root.floating ? qsTr("停靠面板") : qsTr("浮动面板")
                 buttonSize: 24
                 iconSize: 12
@@ -91,6 +102,7 @@ Item {
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "plus"
+                onHeader: true
                 tooltip: root.tab === 0 ? qsTr("添加对象") : qsTr("添加关节")
                 buttonSize: 26
                 iconSize: 15
@@ -106,21 +118,26 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: Ui.borderSoft
+            color: Ui.barLine
         }
 
         Row {
-            width: parent.width
+            x: Ui.rowInset
+            width: parent.width - Ui.rowInset * 2
             height: 36
             Item {
                 width: parent.width / 2
                 height: parent.height
                 Rectangle {
                     anchors.fill: parent
-                    color: root.tab === 0 ? Ui.alpha(Ui.accent, 0.04) : "transparent"
+                    anchors.topMargin: Ui.cards ? 5 : 0
+                    anchors.bottomMargin: Ui.cards ? 5 : 0
+                    radius: Ui.cards ? 13 : 0
+                    color: root.tab !== 0 ? "transparent"
+                                           : Ui.cards ? Ui.accentSoft : Ui.alpha(Ui.accent, 0.04)
                 }
                 Rectangle {
-                    visible: root.tab === 0
+                    visible: !Ui.cards && root.tab === 0
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -153,10 +170,14 @@ Item {
                 height: parent.height
                 Rectangle {
                     anchors.fill: parent
-                    color: root.tab === 1 ? Ui.alpha(Ui.accent, 0.04) : "transparent"
+                    anchors.topMargin: Ui.cards ? 5 : 0
+                    anchors.bottomMargin: Ui.cards ? 5 : 0
+                    radius: Ui.cards ? 13 : 0
+                    color: root.tab !== 1 ? "transparent"
+                                           : Ui.cards ? Ui.accentSoft : Ui.alpha(Ui.accent, 0.04)
                 }
                 Rectangle {
-                    visible: root.tab === 1
+                    visible: !Ui.cards && root.tab === 1
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -189,7 +210,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: Ui.borderSoft
+            color: Ui.barLine
         }
 
         // -------------------------------------------------------------
@@ -226,17 +247,21 @@ Item {
 
                     width: objectView.width
                     height: 34
-                    property real indent: depth * 13
+                    property real indent: depth * 13 + Ui.rowInset
                     property bool selected: root.editor && root.editor.isObjectSelected(objectId)
                     property bool active: root.editor && root.editor.activeObjectId === objectId
 
                     Rectangle {
                         anchors.fill: parent
-                        color: objectRow.active ? Ui.alpha(Ui.accent, 0.09)
-                               : objectRow.selected ? Ui.alpha(Ui.accent, 0.055)
+                        anchors.leftMargin: Ui.rowInset
+                        anchors.rightMargin: Ui.rowInset
+                        radius: Ui.rowRadius
+                        color: objectRow.active ? Ui.rowActive
+                               : objectRow.selected ? Ui.rowSelected
                                : rowHover.hovered ? Ui.surfaceHover : "transparent"
                     }
                     Rectangle {
+                        visible: !Ui.cards
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
@@ -281,7 +306,7 @@ Item {
                         x: 23 + objectRow.indent
                         width: 18
                         height: 18
-                        radius: 4
+                        radius: Ui.corner(4)
                         anchors.verticalCenter: parent.verticalCenter
                         color: Ui.bgSoft
                         Icon {
@@ -299,7 +324,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         color: objectRow.swatch
                         border.width: 1
-                        border.color: Ui.alpha("#FFFFFF", 0.18)
+                        border.color: Ui.hairlineAt(0.18)
                     }
                     Text {
                         anchors.left: parent.left
@@ -309,7 +334,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: objectRow.name
                         color: objectRow.isVisible ? (objectRow.active ? Ui.text : Ui.textSecondary)
-                                                 : Ui.textFaint
+                                                 : Ui.inactive(Ui.textFaint)
                         font.family: Ui.fontFamily
                         font.pixelSize: 12
                         elide: Text.ElideRight
@@ -318,7 +343,7 @@ Item {
                     Row {
                         id: iconsRow
                         anchors.right: parent.right
-                        anchors.rightMargin: 7
+                        anchors.rightMargin: 7 + Ui.rowInset
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
 
@@ -339,7 +364,7 @@ Item {
                             visible: !objectRow.isVisible || rowHover.hovered
                             name: objectRow.isVisible ? "eye" : "eyeOff"
                             size: 13
-                            color: objectRow.isVisible ? Ui.textMuted : Ui.textFaint
+                            color: objectRow.isVisible ? Ui.textMuted : Ui.inactive(Ui.textFaint)
                             MouseArea {
                                 anchors.fill: parent
                                 anchors.margins: -5
@@ -421,11 +446,14 @@ Item {
 
                     Rectangle {
                         anchors.fill: parent
-                        color: boneRow.active ? Ui.alpha(Ui.accent, 0.09)
+                        anchors.leftMargin: Ui.rowInset
+                        anchors.rightMargin: Ui.rowInset
+                        radius: Ui.rowRadius
+                        color: boneRow.active ? Ui.rowActive
                                : boneHover.hovered ? Ui.surfaceHover : "transparent"
                     }
                     Rectangle {
-                        visible: boneRow.active
+                        visible: !Ui.cards && boneRow.active
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
@@ -500,7 +528,7 @@ Item {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: 46
-                color: Ui.surface
+                color: Ui.cards ? "transparent" : Ui.surface
                 Rectangle {
                     anchors.top: parent.top
                     width: parent.width

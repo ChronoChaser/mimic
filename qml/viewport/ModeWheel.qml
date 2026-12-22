@@ -1,5 +1,5 @@
 import QtQuick
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: wheel
@@ -20,7 +20,7 @@ Item {
     Repeater {
         model: [qsTr("骨骼"),qsTr("注记"),qsTr("边"),qsTr("对象"),qsTr("顶点"),qsTr("面")]
         delegate: Rectangle {
-            width: 60; height: 28; radius: 7
+            width: 60; height: 28; radius: Ui.pill(7)
             x: Math.cos(index*Math.PI/3)*78-width/2
             y: Math.sin(index*Math.PI/3)*62-height/2
             color: index === wheel.sector ? Ui.accent : Ui.surfaceRaised

@@ -1,6 +1,6 @@
 import QtQuick
 import "../../ui"
-import "../../js/theme.js" as Ui
+import "../../theme"
 
 Column {
     id: root
@@ -57,7 +57,7 @@ Column {
         visible: !root.obj
         width: parent.width
         height: 112
-        radius: 8
+        radius: Ui.corner(8)
         color: Ui.bgSoft
         border.width: 1
         border.color: Ui.borderSoft
@@ -98,7 +98,7 @@ Column {
         visible: !!root.obj
         width: parent.width
         height: 64
-        radius: 8
+        radius: Ui.corner(8)
         color: Ui.bgSoft
         border.width: 1
         border.color: Ui.borderSoft
@@ -108,7 +108,7 @@ Column {
             y: 10
             width: 42
             height: 42
-            radius: 7
+            radius: Ui.corner(7)
             color: root.obj && root.obj.material ? Ui.alpha(root.obj.material.color, 0.22)
                                                   : Ui.surfaceHigh
             border.width: 1
@@ -236,7 +236,7 @@ Column {
         visible: !!root.obj && root.skinned
         width: parent.width
         height: skinHint.implicitHeight + 16
-        radius: 6
+        radius: Ui.corner(6)
         color: Ui.alpha(Ui.accent, 0.08)
         border.width: 1
         border.color: Ui.alpha(Ui.accent, 0.22)

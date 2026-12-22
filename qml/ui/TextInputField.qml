@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Window
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -24,7 +24,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 5
+        radius: Ui.corner(5)
         color: Ui.bgSoft
         border.width: 1
         border.color: input.activeFocus ? root.accentColor
@@ -75,7 +75,7 @@ Item {
         verticalAlignment: Text.AlignVCenter
         visible: !input.text && !input.activeFocus && root.placeholder !== ""
         text: root.placeholder
-        color: Ui.textFaint
+        color: Ui.inactive(Ui.textFaint)
         font.family: Ui.fontFamily
         font.pixelSize: root.textPixelSize
     }

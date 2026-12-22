@@ -55,7 +55,8 @@
 | `qml/viewport/UVEditorPane.qml` | 停靠式实时 UV 编辑器（UV 点、贴图/棋盘格、重置/翻转） | 仅编辑 UV0；拖拽必须包在一个撤销事务中；蒙皮/锁定对象只读 |
 | `qml/viewport/ScenePane.qml` | 双/四视图里的只读同步窗格 | 共享 Editor；每个窗格独立视角/投影/自由轨道；不接收拾取/Gizmo |
 | `qml/ui/MenuPopup.qml` | 顶部/视口菜单弹出框，支持 `children` 子菜单 | 子菜单用递归 Loader；顶层切换调用 `TopBar.closeMenus()` |
-| `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；偏好切换仅当前会话；可重置持久化的面板布局 |
+| `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；主题会持久化，其余偏好仅当前会话；可重置持久化的面板布局 |
+| `qml/theme/themes.js` / `Ui.qml` | 各主题的颜色与形状表 / 供全部 QML 读取的单例 | 各表的键必须相同；改 `mimic` 表就是改默认外观；非绑定的绘制代码监听 `Ui.onTableChanged` |
 | `qml/panels/TopBar.qml` | 品牌程序菜单、文件/编辑/帮助菜单、最近文件 | 文件菜单分组是产品约定；品牌左侧打开程序菜单 |
 | `qml/panels/PanelDockHandle.qml` / `PanelResizeHandle.qml` / `PanelDropOverlay.qml` | 面板拖动、缩放与落点预览 | 面板通过重设 parent 复用同一对象；落点用 Main 的 workspace 坐标判定 |
 | `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件、面板布局与 MCP 输出目录 | 最近文件最多 10 条；面板布局用 `panelLayout` 保存；`qrc:` 文本读取和 MCP 输出路径安全都在这里 |
@@ -184,7 +185,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 ### 新增 UI 文案 / 属性页
 
 - 文案用 `qsTr()`；不要直接写中文到 Text 的硬编码值（品牌名、MCP 等专有名词除外）。
-- 控件文字颜色使用 `Ui.*`，不要引入新的硬编码色值，除非是特定材质强调色。
+- 控件文字颜色使用 `Ui.*`，不要引入新的硬编码色值，除非是特定材质强调色。圆角使用 `Ui.corner(n)` 或 `Ui.pill(n)`，`n` 是默认主题的值。
 - Inspector 页是 Loader，宽度跟随 `flick.width - 28`；新页需要在 `InspectorPanel.qml` 的 source 三元表达式中注册，并在 `onLoaded` 设置 editor。
 - 面板应通过 `editor.objectChanged`、`editor.skeletonChanged` 等信号刷新，不要依赖 QML 中 JS 对象内部属性的自动通知（属性对象原地修改不会触发绑定）。
 
@@ -267,6 +268,7 @@ ctest --test-dir build --output-on-failure
 - `mimic_material_qml` 全部通过（材质库创建/共享指定/嵌套字段/贴图 URL/UV 编辑器打开 5 个测试函数）。
 - `mimic_fileformats_qml` 全部通过（OBJ 分组/负索引、OBJ UV/MTL、ASCII FBX UV/材质/贴图、ASCII FBX 层级/骨骼/蒙皮、二进制 FBX/GLB 几何/UV/材质转换 10 个测试函数）。
 - `mimic_help_qml` 全部通过（关于/开源许可证页模式切换、文件 IO 为空时的回退）。
+- `mimic_theme_qml` 全部通过（各主题的键与类型一致、默认主题不改动组件里的数值、切换立即生效、默认背景跟随主题、偏好设置中的主题选择 5 个测试函数）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
 - `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返 2 个测试函数）。
 - `mimic_mcp_smoke` 通过（41 个工具，含自定义网格、结构化网格分页、视口网格开关、保存/导出、分组、批量顶点、UV、拓扑与生成面）。
@@ -297,6 +299,7 @@ ctest --test-dir build --output-on-failure
 21. MCP smoke（41 个工具，含自定义网格、分组、保存/导出、结构化网格分页、PNG 截图和 `includeGrid`/`includeHud` 开关）。
 22. 顶部撤销/重做/旋转工具的箭头沿圆弧切线方向（`arcArrow`），没有反向或脱离曲线。
 23. 视图布局单/双/四/UV 切换；四视图顶/前/侧与主视图同步，主视口仍可操作，辅助窗格只读；UV 窗格关闭后恢复原布局。
+24. 在偏好设置中来回切换主题：面板、视口、网格、线框、骨架、注记和 UV 窗格同时更换，重启后保持；默认主题的外观不变。
 
 ## 8. 代码风格
 

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "../js/theme.js" as Ui
+import "../theme"
 
 Popup {
     id: popup
@@ -37,7 +37,7 @@ Popup {
 
     background: Rectangle {
         color: Ui.tooltipBg
-        radius: 5
+        radius: Ui.corner(5)
         border.width: 1
         border.color: Ui.borderStrong
         Rectangle {

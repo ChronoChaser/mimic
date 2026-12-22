@@ -1,6 +1,6 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 // The first thing a new user sees. The scene behind it is intentionally empty;
 // the chest scene is offered here as a self-contained example project rather
@@ -17,7 +17,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Ui.alpha("#080A0D", 0.58)
+        color: Ui.alpha(Ui.scrim, 0.58)
     }
 
     MouseArea {
@@ -31,12 +31,13 @@ Item {
         anchors.centerIn: parent
         width: Math.min(568, root.width - 56)
         height: content.implicitHeight + 54
-        radius: 16
+        radius: Ui.corner(16)
         color: Ui.alpha(Ui.surfaceRaised, 0.97)
         border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.10)
+        border.color: Ui.hairlineAt(0.10)
 
         Rectangle {
+            visible: !Ui.cards
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
@@ -88,11 +89,11 @@ Item {
                     height: 96
                     Rectangle {
                         anchors.fill: parent
-                        radius: 10
+                        radius: Ui.corner(10)
                         color: blankHover.hovered ? Ui.surfaceHover : Ui.surface
                         border.width: 1
                         border.color: blankHover.hovered ? Ui.alpha(Ui.accent, 0.55)
-                                                         : Ui.alpha("#FFFFFF", 0.08)
+                                                         : Ui.hairlineAt(0.08)
                         Behavior on color { ColorAnimation { duration: 100 } }
                         Behavior on border.color { ColorAnimation { duration: 100 } }
                     }
@@ -104,7 +105,7 @@ Item {
                         Rectangle {
                             width: 30
                             height: 30
-                            radius: 8
+                            radius: Ui.corner(8)
                             color: Ui.accentSoft
                             Icon {
                                 anchors.centerIn: parent
@@ -137,7 +138,7 @@ Item {
                     height: 96
                     Rectangle {
                         anchors.fill: parent
-                        radius: 10
+                        radius: Ui.corner(10)
                         color: exampleHover.hovered ? Ui.alpha(Ui.accentSoft, 0.62) : Ui.surface
                         border.width: 1
                         border.color: exampleHover.hovered ? Ui.accent : Ui.alpha(Ui.accent, 0.24)
@@ -152,7 +153,7 @@ Item {
                         Rectangle {
                             width: 30
                             height: 30
-                            radius: 8
+                            radius: Ui.corner(8)
                             color: Ui.alpha(Ui.accent, 0.13)
                             BrandMark {
                                 anchors.centerIn: parent

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "../js/theme.js" as Ui
+import "../theme"
 import "../js/annotations.js" as Notes
 import "../js/math3d.js" as M
 
@@ -17,7 +17,7 @@ Popup {
     height: Math.min(parent.height - 40, form.height + 118)
     padding: 18
     closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Ui.surfaceRaised; radius: 12; border.color: Ui.borderStrong }
+    background: Rectangle { color: Ui.surfaceRaised; radius: Ui.corner(12); border.color: Ui.borderStrong }
 
     function localTime(stamp) {
         return stamp ? Qt.formatDateTime(new Date(stamp.at), "yyyy-MM-ddTHH:mm:ss.zzz") : ""
@@ -115,12 +115,12 @@ Popup {
     component Field: TextField {
         height: 30
         color: Ui.text
-        placeholderTextColor: Ui.textMuted
+        placeholderTextColor: Ui.inactive(Ui.textMuted)
         font.family: Ui.fontFamily
         font.pixelSize: 12
         selectByMouse: true
         background: Rectangle {
-            color: Ui.bgSoft; radius: 5
+            color: Ui.bgSoft; radius: Ui.corner(5)
             border.color: parent.activeFocus ? Ui.accent : Ui.border
         }
     }
@@ -134,7 +134,7 @@ Popup {
         font.family: Ui.fontFamily
         font.pixelSize: 13
         background: Rectangle {
-            color: Ui.bgSoft; radius: 6
+            color: Ui.bgSoft; radius: Ui.corner(6)
             border.color: parent.activeFocus ? Ui.accent : Ui.border
         }
     }
@@ -201,14 +201,14 @@ Popup {
                     Caption { text: qsTr("已阅"); width: 48; anchors.verticalCenter: parent.verticalCenter }
                     Field { id: readBy; width: 112; placeholderText: qsTr("已阅人") }
                     Field { id: readAt; width: 200; placeholderText: qsTr("时间 · ISO 8601") }
-                    FlatButton { compact: true; text: qsTr("清除"); onClicked: dialog.reopen() }
+                    FlatButton { compact: true; height: Ui.cards ? 30 : implicitHeight; text: qsTr("清除"); onClicked: dialog.reopen() }
                 }
                 Row {
                     spacing: 6
                     Caption { text: qsTr("处理"); width: 48; anchors.verticalCenter: parent.verticalCenter }
                     Field { id: handledBy; width: 112; placeholderText: qsTr("处理人") }
                     Field { id: handledAt; width: 200; placeholderText: qsTr("时间 · ISO 8601") }
-                    FlatButton { compact: true; text: qsTr("清除"); onClicked: dialog.resetResolution() }
+                    FlatButton { compact: true; height: Ui.cards ? 30 : implicitHeight; text: qsTr("清除"); onClicked: dialog.resetResolution() }
                 }
                 Row {
                     spacing: 12
@@ -221,6 +221,8 @@ Popup {
                         palette.text: Ui.text
                         palette.base: Ui.surface
                         palette.window: Ui.surface
+                        palette.dark: Ui.cards ? Ui.textSecondary : undefined
+                        Binding { target: outcome.background; property: "radius"; value: Ui.corner(0) }
                         model: [qsTr("待处理")].concat(Notes.outcomes.map(function(t) {
                             return Notes.label({resolution: {type: t}})
                         }))
@@ -231,7 +233,7 @@ Popup {
                     id: response
                     height: Math.max(55, implicitHeight)
                     placeholderText: qsTr("处理结果、回答或原因")
-                    placeholderTextColor: Ui.textMuted
+                    placeholderTextColor: Ui.inactive(Ui.textMuted)
                     onTextChanged: if (!dialog.loading && text && !outcome.currentIndex) outcome.currentIndex = 2
                 }
             }

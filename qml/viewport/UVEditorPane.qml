@@ -1,6 +1,6 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Inline UV editor used as a viewport pane. Keeping it out of a modal dialog
 // means the main 3D view stays visible while UVs are dragged.
@@ -30,6 +30,9 @@ Rectangle {
     signal closeRequested()
 
     color: Ui.surface
+    radius: Ui.cardRadius
+    border.width: Ui.cards ? 1 : 0
+    border.color: Ui.borderSoft
     onObjectIdChanged: if (visible) prepare()
     Component.onCompleted: if (visible) prepare()
 
@@ -239,12 +242,21 @@ Rectangle {
                 height: root.canvasSide
                 anchors.centerIn: parent
                 color: Ui.bg
-                radius: 6
+                radius: Ui.corner(6)
                 border.width: 1
                 border.color: Ui.borderStrong
                 clip: true
 
+                Connections {
+                    target: Ui
+                    function onTableChanged() {
+                        checkCanvas.requestPaint()
+                        uvCanvas.requestPaint()
+                    }
+                }
+
                 Canvas {
+                    id: checkCanvas
                     anchors.fill: parent
                     onPaint: {
                         var ctx = getContext("2d")
@@ -253,7 +265,7 @@ Rectangle {
                         for (var y = 0; y < height; y += cell) {
                             for (var x = 0; x < width; x += cell) {
                                 ctx.fillStyle = ((x / cell + y / cell) % 2 === 0)
-                                                ? "#2A303A" : "#20252D"
+                                                ? Ui.checkLight : Ui.checkDark
                                 ctx.fillRect(x, y, cell, cell)
                             }
                         }
@@ -306,8 +318,8 @@ Rectangle {
                             ctx.beginPath()
                             ctx.arc(points[p].x, points[p].y, selected ? 3.2 : 2.1,
                                     0, Math.PI * 2)
-                            ctx.fillStyle = selected ? Ui.accentBright
-                                                     : Ui.alpha("#FFFFFF", 0.72)
+                            ctx.fillStyle = selected ? Ui.pickedBright
+                                                     : Ui.alpha(Ui.hairline, 0.72)
                             ctx.fill()
                         }
                     }

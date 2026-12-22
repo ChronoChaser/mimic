@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Small custom menu used by the top bar and viewport. Items are plain JS
 // objects: { id, label, icon, shortcut, separator, checked, enabled, danger }.
@@ -28,7 +28,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     background: Rectangle {
         color: Ui.surfaceRaised
-        radius: 8
+        radius: Ui.corner(8)
         border.width: 1
         border.color: Ui.borderStrong
         layer.enabled: true
@@ -101,7 +101,7 @@ Popup {
                 Rectangle {
                     visible: !modelData.separator
                     anchors.fill: parent
-                    radius: 4
+                    radius: Ui.corner(4)
                     color: rowMouse.containsMouse ? Ui.surfaceHover : "transparent"
                 }
 
@@ -118,7 +118,7 @@ Popup {
                         name: modelData.icon || "cube"
                         size: 14
                         color: modelData.danger ? Ui.danger
-                                                : (modelData.enabled === false ? Ui.textFaint : Ui.textSecondary)
+                                                : (modelData.enabled === false ? Ui.inactive(Ui.textFaint) : Ui.textSecondary)
                     }
                     Text {
                         text: modelData.label || ""
@@ -127,7 +127,7 @@ Popup {
                                         - (modelData.children ? 18 : 0))
                         elide: Text.ElideRight
                         color: modelData.danger ? Ui.danger
-                                               : (modelData.enabled === false ? Ui.textFaint : Ui.text)
+                                               : (modelData.enabled === false ? Ui.inactive(Ui.textFaint) : Ui.text)
                         font.family: Ui.fontFamily
                         font.pixelSize: 12
                     }

@@ -1,12 +1,15 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 Rectangle {
     id: root
     property var editor
     signal shortcutsRequested()
     color: Ui.surface
+    radius: Ui.cardRadius
+    border.width: Ui.cards ? 1 : 0
+    border.color: Ui.borderSoft
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 10
@@ -38,6 +41,7 @@ Rectangle {
                 }
                 IconButton {
                     visible: !!parent.key
+                    tool: true
                     buttonSize: 34
                     iconSize: 18
                     icon: modelData[1] || ""
@@ -62,6 +66,7 @@ Rectangle {
         anchors.bottomMargin: 12
         anchors.horizontalCenter: parent.horizontalCenter
         icon: "help"
+        tool: true
         tooltip: qsTr("快捷键")
         tipSide: "right"
         buttonSize: 32

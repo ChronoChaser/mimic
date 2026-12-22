@@ -3,7 +3,7 @@ import QtQuick3D
 import Mimic.Core 1.0
 import "../js/math3d.js" as M
 import "../js/mesh.js" as Mesh
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Screen-space sized Maya-style manipulator. Geometry is rendered in Quick3D;
 // hit testing and drag maths deliberately stay in QML so the gizmo behaves the

@@ -1,5 +1,5 @@
 import QtQuick
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -12,7 +12,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: 2
         height: parent.height
-        color: mouse.containsMouse ? Ui.accent : Ui.borderSoft
+        color: mouse.containsMouse ? Ui.accent : Ui.barLine
     }
     MouseArea {
         id: mouse

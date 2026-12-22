@@ -1,5 +1,5 @@
 import QtQuick
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Top-bar text menu button. The label is positioned from a shared baseline so
 // it lines up with the brand, status pills and icon controls.
@@ -21,9 +21,9 @@ Item {
         y: Math.round((root.height - 30) / 2)
         width: root.width
         height: 30
-        radius: 6
+        radius: Ui.pill(6)
         color: root.active ? Ui.accentSoft
-                           : (mouse.containsMouse ? Ui.surfaceHover : "transparent")
+                           : (mouse.containsMouse ? Ui.headerHover : "transparent")
     }
 
     Text {
@@ -31,7 +31,7 @@ Item {
         x: 10
         y: root.baselineY - baselineOffset
         text: root.text
-        color: mouse.containsMouse || root.active ? Ui.text : root.baseColor
+        color: Ui.onHeader(mouse.containsMouse || root.active ? Ui.text : root.baseColor)
         font.family: Ui.fontFamily
         font.pixelSize: 12
         font.weight: 500

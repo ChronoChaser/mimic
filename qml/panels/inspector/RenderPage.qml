@@ -1,6 +1,6 @@
 import QtQuick
 import "../../ui"
-import "../../js/theme.js" as Ui
+import "../../theme"
 
 Column {
     id: root
@@ -53,8 +53,12 @@ Column {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: 148
-            value: root.editor ? root.editor.backgroundColor : "#15191F"
-            onColorEdited: function(value) { root.editor.backgroundColor = value }
+            value: Ui.stage(root.editor ? root.editor.backgroundColor : "#15191F")
+            onColorEdited: function(edited) {
+                // Confirming the theme's own backdrop is not a choice for the scene.
+                if (!Qt.colorEqual(edited, value))
+                    root.editor.backgroundColor = edited
+            }
         }
     }
 
@@ -168,7 +172,7 @@ Column {
             delegate: Rectangle {
                 width: Math.floor((root.width - 12) / 3)
                 height: 28
-                radius: 5
+                radius: Ui.corner(5)
                 color: cameraHover.hovered ? Ui.surfaceHover : Ui.bgSoft
                 border.width: 1
                 border.color: Ui.borderSoft

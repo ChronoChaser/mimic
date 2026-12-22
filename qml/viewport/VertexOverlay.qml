@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick3D
-import "../js/theme.js" as Ui
+import "../theme"
 
 Node {
     id: root
@@ -20,7 +20,7 @@ Node {
 
     PrincipledMaterial {
         id: selectedMaterial
-        baseColor: Ui.accentBright
+        baseColor: Ui.pickedBright
         lighting: PrincipledMaterial.NoLighting
         opacity: 1.0
         alphaMode: PrincipledMaterial.Blend

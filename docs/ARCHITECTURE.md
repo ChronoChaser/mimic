@@ -326,7 +326,7 @@ Floating Window × 0–2（outlinerWindow / inspectorWindow）
 └── 同一个面板对象（重设 parent，不重新创建）
 
 Viewport.qml
-├── 背景渐变（随 backgroundColor 改变）
+├── 背景渐变（随 backgroundColor 改变；Sage 主题为单一底色）
 ├── View3D（主场景，透明背景）
 │   ├── PerspectiveCamera
 │   ├── DirectionalLight × 2 + PointLight + 补光
@@ -341,6 +341,7 @@ Viewport.qml
 │   ├── TopologyOverlay（选中的边面轮廓、填充与循环切割预览）
 │   └── TransformGizmo
 ├── Vignette Canvas
+├── CardFrame × 每个窗格（仅卡片式主题：用底色盖住四角）
 ├── Canvas（悬停高亮、生成面草稿与切割预览）
 ├── MouseArea
 └── HUD（选中信息、视角/着色、显示菜单、轴指示器）
@@ -476,7 +477,20 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
 
-`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。`HelpDialog.qml` 另有快捷键、关于和开源许可证三页；许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`theme.js` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
+`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供主题选择，以及网格、线框、吸附、阴影和环境光遮蔽开关。主题会持久化，其余偏好当前只影响会话。`HelpDialog.qml` 另有快捷键、关于和开源许可证三页；许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`qml/theme/Ui.qml` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
+
+## 11.2 主题
+
+所有 QML 通过 `import "../theme"` 得到单例 `Ui`，颜色和形状都从这里读取。`qml/theme/themes.js` 为每套主题保存一张表，各表的键必须相同；`Ui.qml` 把当前表的每个键变成可绑定属性，改变 `Ui.name` 后界面立即更新，不需要重启。
+
+- 组件里的圆角数字是默认主题的值：`Ui.corner(8)`、`Ui.pill(6)` 在默认主题下原样返回，其他主题可以映射到自己的圆角。白色细线用 `Ui.hairlineAt(a)`，面板标题上的文字用 `Ui.onHeader(color)`。
+- `Ui.accent` 表示界面里选中或正在编辑的项目，`Ui.picked` / `Ui.pickedBright` 表示视口和 UV 窗格里选中的部件，`Ui.primary` 只用于主按钮和未保存标记；默认主题里都是同一组金色。禁用、隐藏和占位文字用 `Ui.inactive(color)`，默认主题原样返回传入的颜色。
+- Canvas、线框几何和骨架颜色不是绑定，需要监听 `Ui.onTableChanged` 后重绘。
+- `Ui.stage(color)` 决定视口底色：背景仍是默认值 `#15191F` 时使用主题底色，场景或用户指定的颜色保持不变，场景文件不受主题影响。
+- 三维视图不能按圆角裁剪，`qml/viewport/CardFrame.qml` 用窗口底色盖住四角；MCP 截图不含这层边框，但背景仍是当前主题的底色。
+- 选择由 `Main.setTheme()` 写入 `QSettings("Mimic","Mimic")` 的 `appearance/theme`；未知名称回退到默认主题。
+
+新增主题：在 `themes.js` 的 `table` 里加一张表，再在 `SettingsDialog.qml` 的 `themes` 里加上它的键和显示名称。`tests/tst_theme.qml` 检查各表的键与类型，以及每张表都能在偏好设置中选到。
 
 ## 12. 扩展点与约束
 

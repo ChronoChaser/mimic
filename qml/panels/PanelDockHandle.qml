@@ -1,6 +1,6 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Drag handle used by the left/right inspector panels. A small movement starts
 // a dock drag; a double click toggles floating and docking.
@@ -18,8 +18,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 4
-        radius: 5
-        color: mouse.containsMouse ? Ui.surfaceHover : "transparent"
+        radius: Ui.corner(5)
+        color: mouse.containsMouse ? Ui.headerHover : "transparent"
     }
 
     Column {
@@ -35,7 +35,7 @@ Item {
                         width: 2
                         height: 2
                         radius: 1
-                        color: Ui.textMuted
+                        color: Ui.onHeader(Ui.textMuted)
                     }
                 }
             }

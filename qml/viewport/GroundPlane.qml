@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick3D
 import Mimic.Core 1.0
 import "../js/mesh.js" as Mesh
+import "../theme"
 
 Node {
     id: root
@@ -14,9 +15,17 @@ Node {
     function build() {
         if (!editor || ready)
             return
-        var grid = Mesh.buildGridData(48, 1)
+        var grid = Mesh.buildGridData(48, 1, Ui.grid.minor, Ui.grid.major)
         gridGeometry.setLineData(grid.data, grid.indices, grid.min, grid.max)
         ready = true
+    }
+
+    Connections {
+        target: Ui
+        function onGridChanged() {
+            root.ready = false
+            root.build()
+        }
     }
 
     MeshGeometry { id: gridGeometry }

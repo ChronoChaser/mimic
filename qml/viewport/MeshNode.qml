@@ -4,7 +4,7 @@ import Mimic.Core 1.0
 import "../js/math3d.js" as M
 import "../js/mesh.js" as Mesh
 import "../js/skin.js" as Skin
-import "../js/theme.js" as Ui
+import "../theme"
 
 Node {
     id: root
@@ -167,13 +167,13 @@ Node {
         wireModel.opacity = 1
         if (hovered) wireMaterial.baseColor = Ui.info
         else if (mode === "wireframe")
-            wireMaterial.baseColor = selected ? Ui.accentBright : "#B5C1D0"
+            wireMaterial.baseColor = selected ? Ui.pickedBright : Ui.wireMode
         else if (selected && !inComponentMode)
-            wireMaterial.baseColor = Ui.accentBright
+            wireMaterial.baseColor = Ui.pickedBright
         else if (inComponentMode)
-            wireMaterial.baseColor = "#C4D0DF"
+            wireMaterial.baseColor = Ui.wireEdit
         else
-            wireMaterial.baseColor = "#94A2B4"
+            wireMaterial.baseColor = Ui.wireIdle
         wireMaterial.opacity = hovered || selected && !inComponentMode ? 1.0
                               : (mode === "wireframe" ? 0.9
                                  : (inComponentMode ? 0.82
@@ -205,6 +205,11 @@ Node {
         }
     }
 
+    Connections {
+        target: Ui
+        function onTableChanged() { Qt.callLater(root.syncAppearance) }
+    }
+
     Texture {
         id: baseColorTexture
         source: ""
@@ -233,7 +238,7 @@ Node {
         geometry: MeshGeometry { id: wireGeometry }
         materials: PrincipledMaterial {
             id: wireMaterial
-            baseColor: Ui.accent
+            baseColor: Ui.picked
             lighting: PrincipledMaterial.NoLighting
             opacity: 0.9
             alphaMode: PrincipledMaterial.Blend

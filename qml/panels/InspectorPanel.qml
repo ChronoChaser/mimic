@@ -1,6 +1,6 @@
 import QtQuick
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -22,7 +22,11 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: Ui.surface
+        radius: Ui.cardRadius
+        border.width: Ui.cards ? 1 : 0
+        border.color: Ui.borderSoft
         Rectangle {
+            visible: !Ui.cards
             width: 1
             anchors.left: parent.left
             anchors.top: parent.top
@@ -35,8 +39,14 @@ Item {
         id: header
         width: parent.width
         height: 43
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Ui.rowInset
+            radius: Ui.pill(6)
+            color: Ui.headerFill
+        }
         PanelDockHandle {
-            x: 2
+            x: 2 + Ui.rowInset
             y: 0
             floating: root.floating
             onDragStarted: function(gx, gy) { root.panelDragStarted(root.panelId, gx, gy) }
@@ -46,10 +56,10 @@ Item {
         }
         Text {
             anchors.left: parent.left
-            anchors.leftMargin: 24
+            anchors.leftMargin: 24 + Ui.rowInset
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("属性")
-            color: Ui.text
+            color: Ui.onHeader(Ui.text)
             font.family: Ui.fontFamily
             font.pixelSize: 12
             font.weight: 500
@@ -59,6 +69,7 @@ Item {
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             icon: root.floating ? "minimize" : "maximize"
+            onHeader: true
             tooltip: root.floating ? qsTr("停靠面板") : qsTr("浮动面板")
             buttonSize: 24
             iconSize: 12
@@ -69,6 +80,7 @@ Item {
             anchors.rightMargin: 39
             anchors.verticalCenter: parent.verticalCenter
             icon: root.pinned ? "lock" : "unlock"
+            onHeader: true
             active: root.pinned
             buttonSize: 24
             iconSize: 13
@@ -81,8 +93,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: 20
             width: modeChip.implicitWidth + 14
-            radius: 5
-            color: Ui.bgSoft
+            radius: Ui.corner(5)
+            color: Ui.headerChip
             Row {
                 id: modeChip
                 anchors.centerIn: parent
@@ -92,11 +104,11 @@ Item {
                     height: 5
                     radius: 2.5
                     anchors.verticalCenter: parent.verticalCenter
-                    color: root.editor && root.editor.selectionMode === "bone" ? Ui.accent
+                    color: Ui.onHeader(root.editor && root.editor.selectionMode === "bone" ? Ui.accent
                            : root.editor && (root.editor.selectionMode === "vertex"
                                              || root.editor.selectionMode === "edge"
                                              || root.editor.selectionMode === "face") ? Ui.info
-                           : Ui.textFaint
+                           : Ui.textFaint)
                 }
                 Text {
                     text: root.editor && root.editor.activeAnnotationId ? qsTr("注记")
@@ -105,7 +117,7 @@ Item {
                           : root.editor && root.editor.selectionMode === "edge" ? qsTr("边")
                           : root.editor && root.editor.selectionMode === "face" ? qsTr("面")
                           : qsTr("对象")
-                    color: Ui.textMuted
+                    color: Ui.onHeader(Ui.textMuted)
                     font.family: Ui.fontFamily
                     font.pixelSize: 9
                 }
@@ -119,24 +131,35 @@ Item {
         anchors.topMargin: 43
         width: parent.width
         height: 37
-        color: Ui.surface
+        color: Ui.cards ? "transparent" : Ui.surface
 
         Rectangle {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: Ui.borderSoft
+            color: Ui.barLine
         }
 
         Row {
+            id: tabRow
             anchors.fill: parent
+            anchors.leftMargin: Ui.rowInset
+            anchors.rightMargin: Ui.rowInset
             Repeater {
                 model: root.tabLabels
                 delegate: Item {
-                    width: tabBar.width / root.tabLabels.length
+                    width: tabRow.width / root.tabLabels.length
                     height: tabBar.height
                     Rectangle {
-                        visible: root.tab === index
+                        visible: Ui.cards && root.tab === index
+                        anchors.centerIn: parent
+                        width: parent.width - 4
+                        height: 26
+                        radius: 13
+                        color: Ui.accentSoft
+                    }
+                    Rectangle {
+                        visible: !Ui.cards && root.tab === index
                         anchors.bottom: parent.bottom
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(28, parent.width - 20)
@@ -168,6 +191,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: Ui.cards ? 1 : 0
         clip: true
         contentWidth: width
         contentHeight: pageLoader.height + 28

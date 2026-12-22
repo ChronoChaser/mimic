@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick3D
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Configurable companion view for split layouts. It is read-only for scene
 // editing, but each pane owns its view direction, projection and free orbit.
@@ -19,6 +19,7 @@ Item {
     property real lastY: 0
     property bool cameraReady: false
 
+    readonly property color stageColor: Ui.stage(editor ? editor.backgroundColor : "#15191F")
     readonly property bool freeView: viewMode === "persp"
     readonly property real viewDistance: freeView ? cameraDistance : cameraDistance * 2.2
     readonly property real fov: freeView ? 34 : 24
@@ -120,9 +121,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.lighter(root.editor ? root.editor.backgroundColor : "#15191F", 1.28) }
-            GradientStop { position: 0.55; color: root.editor ? root.editor.backgroundColor : "#15191F" }
-            GradientStop { position: 1.0; color: Qt.darker(root.editor ? root.editor.backgroundColor : "#15191F", 1.6) }
+            GradientStop { position: 0.0; color: Ui.plainStage ? root.stageColor : Qt.lighter(root.stageColor, 1.28) }
+            GradientStop { position: 0.55; color: root.stageColor }
+            GradientStop { position: 1.0; color: Ui.plainStage ? root.stageColor : Qt.darker(root.stageColor, 1.6) }
         }
     }
 
@@ -214,10 +215,10 @@ Item {
         y: 9
         height: 26
         width: viewLabel.implicitWidth + 24
-        radius: 6
+        radius: Ui.pill(6)
         color: Ui.alpha(Ui.surfaceRaised, 0.88)
         border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.09)
+        border.color: Ui.hairlineAt(0.09)
         Text {
             id: viewLabel
             anchors.centerIn: parent
@@ -310,4 +311,6 @@ Item {
         border.width: 1
         border.color: Ui.borderSoft
     }
+
+    CardFrame {}
 }

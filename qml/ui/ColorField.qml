@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -15,7 +15,7 @@ Item {
     Rectangle {
         id: well
         anchors.fill: parent
-        radius: 5
+        radius: Ui.corner(5)
         color: Ui.bgSoft
         border.width: 1
         border.color: mouse.containsMouse ? Ui.borderStrong : Ui.borderSoft
@@ -26,10 +26,10 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: 18
             height: 18
-            radius: 3
+            radius: Ui.corner(3)
             color: root.value
             border.width: 1
-            border.color: Ui.alpha("#FFFFFF", 0.16)
+            border.color: Ui.hairlineAt(0.16)
         }
 
         Text {
@@ -72,7 +72,7 @@ Item {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
             color: Ui.surfaceRaised
-            radius: 8
+            radius: Ui.corner(8)
             border.width: 1
             border.color: Ui.borderStrong
         }
@@ -104,7 +104,7 @@ Item {
                     delegate: Rectangle {
                         width: 27
                         height: 23
-                        radius: 4
+                        radius: Ui.corner(4)
                         color: modelData
                         border.width: root.value.toString().toUpperCase()
                                       === color.toString().toUpperCase() ? 2 : 1
@@ -124,7 +124,7 @@ Item {
                 Rectangle {
                     width: 88
                     height: 28
-                    radius: 5
+                    radius: Ui.corner(5)
                     color: Ui.bgSoft
                     border.width: hexInput.activeFocus ? 1 : 1
                     border.color: hexInput.activeFocus ? Ui.accent : Ui.borderSoft

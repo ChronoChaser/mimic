@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "../../ui"
-import "../../js/theme.js" as Ui
+import "../../theme"
 import "../../js/annotations.js" as Notes
 
 Column {
@@ -48,9 +48,9 @@ Column {
             selectByMouse: true
             color: Ui.text
             placeholderText: qsTr("搜索注记 (%1)").arg(page.notes.length)
-            placeholderTextColor: Ui.textMuted
+            placeholderTextColor: Ui.inactive(Ui.textMuted)
             font.pixelSize: 12
-            background: Rectangle { color: Ui.bgSoft; radius: 6; border.color: Ui.border }
+            background: Rectangle { color: Ui.bgSoft; radius: Ui.corner(6); border.color: Ui.border }
             onActiveFocusChanged: if (Window.window) Window.window.textEntryActive = activeFocus
         }
         IconButton {
@@ -102,7 +102,7 @@ Column {
             width: page.width
             height: 65
             color: selected ? Ui.accentSoft : hit.containsMouse ? Ui.surfaceHover : Ui.bgSoft
-            radius: 6
+            radius: Ui.corner(6)
             border.color: selected ? Ui.accent : Ui.borderSoft
             Text {
                 x: 10; y: 9; width: parent.width - 54

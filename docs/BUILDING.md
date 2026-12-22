@@ -81,6 +81,7 @@ ctest --preset dev --output-on-failure
 - `mimic_material_qml`：材质库创建/共享、材质字段与贴图 URL。
 - `mimic_fileformats_qml`：OBJ/ASCII FBX 的 UV、材质、贴图、层级与骨骼蒙皮转换。
 - `mimic_help_qml`：快捷键/关于/开源许可证页的模式切换和许可证文本加载。
+- `mimic_theme_qml`：各主题的键一致、默认外观不变、切换与偏好设置。
 - `mimic_fbx_binary`、`mimic_glb_binary`：二进制 FBX 夹具与 GLB 读写往返。
 - `mimic_mcp_smoke`：自动启动无头 Mimic，覆盖 41 个工具、自定义网格、结构化网格分页、视口 PNG、保存/导出、对象分组、Origin 安全策略和错误处理。
 

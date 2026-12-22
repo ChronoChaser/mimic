@@ -1,5 +1,5 @@
 import QtQuick
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -14,8 +14,8 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 6
-        color: Ui.bgSoft
+        radius: Ui.pill(6)
+        color: Ui.trackFill
         border.width: 1
         border.color: Ui.borderSoft
     }
@@ -31,10 +31,10 @@ Item {
                 height: root.segmentHeight - 6
                 Rectangle {
                     anchors.fill: parent
-                    radius: 4
+                    radius: Ui.pill(4)
                     color: root.currentIndex === index
                            ? (root.accent ? Ui.accentSoft : Ui.surfaceHigh) : "transparent"
-                    border.width: root.currentIndex === index ? 1 : 0
+                    border.width: root.currentIndex === index ? Ui.chosenBorder : 0
                     border.color: Ui.alpha(Ui.accent, 0.3)
                 }
                 Text {

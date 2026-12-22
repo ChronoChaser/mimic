@@ -1,6 +1,6 @@
 import QtQuick
 import "../js/math3d.js" as M
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -12,10 +12,10 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 10
-        color: Ui.alpha("#0B0D11", 0.6)
+        radius: Ui.corner(10)
+        color: Ui.alpha(Ui.hudFill, 0.6)
         border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.06)
+        border.color: Ui.hairlineAt(0.06)
     }
 
     Canvas {
@@ -58,7 +58,7 @@ Item {
                              cy + ny * 28 * Math.min(1, len + 0.28))
             }
 
-            ctx.fillStyle = Ui.alpha("#EDEAE3", 0.55)
+            ctx.fillStyle = Ui.alpha(Ui.text, 0.55)
             ctx.beginPath()
             ctx.arc(cx, cy, 2.1, 0, Math.PI * 2)
             ctx.fill()
@@ -67,6 +67,10 @@ Item {
             target: root
             function onYawChanged() { canvas.requestPaint() }
             function onPitchChanged() { canvas.requestPaint() }
+        }
+        Connections {
+            target: Ui
+            function onTableChanged() { canvas.requestPaint() }
         }
         Component.onCompleted: requestPaint()
     }

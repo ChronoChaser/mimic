@@ -1,5 +1,5 @@
 import QtQuick
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Translucent drop targets shown while a panel header is dragged. The three
 // zones mirror the host layout: left dock, floating, right dock.
@@ -36,7 +36,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width * 0.4
         height: 86
-        radius: 10
+        radius: Ui.corner(10)
         color: root.target === "float" ? Ui.alpha(Ui.accent, 0.22)
                                        : Ui.alpha(Ui.surfaceRaised, 0.72)
         border.width: 1

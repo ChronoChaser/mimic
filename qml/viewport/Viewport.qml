@@ -4,7 +4,7 @@ import "../ui"
 import "../js/math3d.js" as M
 import "../js/annotations.js" as Notes
 import "../js/mesh.js" as Mesh
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: viewport
@@ -19,6 +19,7 @@ Item {
     // MCP viewport captures temporarily turn this off for a clean image.
     property bool showAnnotations: true
     property bool showHud: true
+    readonly property color stageColor: Ui.stage(editor ? editor.backgroundColor : "#15191F")
     signal deleteRequested()
     signal layoutRequested(string mode)
     signal welcomeDismissed()
@@ -481,6 +482,13 @@ Item {
         function onDraftPointsChanged() { draftCanvas.requestPaint() }
     }
     Connections {
+        target: Ui
+        function onTableChanged() {
+            boneHandleCanvas.requestPaint()
+            draftCanvas.requestPaint()
+        }
+    }
+    Connections {
         target: overlayView.camera
         ignoreUnknownSignals: true
         function onSceneTransformChanged() { viewport.invalidatePick() }
@@ -830,9 +838,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.lighter(editor ? editor.backgroundColor : "#15191F", 1.32) }
-            GradientStop { position: 0.5; color: editor ? editor.backgroundColor : "#15191F" }
-            GradientStop { position: 1.0; color: Qt.darker(editor ? editor.backgroundColor : "#15191F", 1.65) }
+            GradientStop { position: 0.0; color: Ui.plainStage ? viewport.stageColor : Qt.lighter(viewport.stageColor, 1.32) }
+            GradientStop { position: 0.5; color: viewport.stageColor }
+            GradientStop { position: 1.0; color: Ui.plainStage ? viewport.stageColor : Qt.darker(viewport.stageColor, 1.65) }
         }
     }
 
@@ -857,7 +865,7 @@ Item {
             depthPrePassEnabled: true
             fog: Fog {
                 enabled: true
-                color: editor ? Qt.darker(editor.backgroundColor, 1.4) : "#101419"
+                color: Ui.plainStage ? viewport.stageColor : Qt.darker(viewport.stageColor, 1.4)
                 density: 1.0
                 depthEnabled: true
                 depthNear: 10
@@ -1061,7 +1069,7 @@ Item {
         anchors.topMargin: 58
         height: 28
         width: previewLabel.implicitWidth + 24
-        radius: 7
+        radius: Ui.pill(7)
         color: Ui.alpha(Ui.accent, 0.16)
         border.width: 1
         border.color: Ui.alpha(Ui.accent, 0.48)
@@ -1078,6 +1086,7 @@ Item {
 
     // Soft vignette. The empty centre keeps materials clean and readable.
     Canvas {
+        visible: !Ui.plainStage
         anchors.fill: parent
         antialiasing: true
         onWidthChanged: requestPaint()
@@ -1171,7 +1180,7 @@ Item {
             ctx.stroke()
             // Head handle.
             ctx.fillStyle = Ui.info
-            ctx.strokeStyle = Ui.alpha("#0B1118", 0.85)
+            ctx.strokeStyle = Ui.alpha(Ui.handleRim, 0.85)
             ctx.lineWidth = 1.5
             ctx.beginPath()
             ctx.arc(data.headX, data.headY, 5.2, 0, Math.PI * 2)
@@ -1179,14 +1188,14 @@ Item {
             ctx.stroke()
             // Tail / rotation handle at the bone tip.
             ctx.fillStyle = Ui.accent
-            ctx.strokeStyle = Ui.alpha("#0B1118", 0.85)
+            ctx.strokeStyle = Ui.alpha(Ui.handleRim, 0.85)
             ctx.beginPath()
             ctx.arc(data.tailX, data.tailY, 4.8, 0, Math.PI * 2)
             ctx.fill()
             ctx.stroke()
             // Dedicated screen-plane rotation handle.
             ctx.fillStyle = Ui.textSecondary
-            ctx.strokeStyle = Ui.alpha("#0B1118", 0.9)
+            ctx.strokeStyle = Ui.alpha(Ui.handleRim, 0.9)
             ctx.beginPath()
             ctx.arc(data.ringX, data.ringY, 3.6, 0, Math.PI * 2)
             ctx.fill()
@@ -1672,15 +1681,15 @@ Item {
         y: 14
         width: Math.min(310, Math.max(182, modeText.implicitWidth + 45))
         height: 44
-        radius: 9
+        radius: Ui.pill(9)
         color: Ui.alpha(Ui.surfaceRaised, 0.82)
         border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.07)
+        border.color: Ui.hairlineAt(0.07)
 
         Rectangle {
             width: 26
             height: 26
-            radius: 6
+            radius: Ui.pill(6)
             anchors.left: parent.left
             anchors.leftMargin: 9
             anchors.verticalCenter: parent.verticalCenter
@@ -1732,10 +1741,10 @@ Item {
         anchors.rightMargin: 14
         height: 36
         width: viewControls.implicitWidth + 10
-        radius: 9
+        radius: Ui.pill(9)
         color: Ui.alpha(Ui.surfaceRaised, 0.84)
         border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.07)
+        border.color: Ui.hairlineAt(0.07)
 
         Row {
             id: viewControls
@@ -1801,6 +1810,7 @@ Item {
                 text: qsTr("视角")
                 icon: "camera"
                 compact: true
+                height: Ui.cards ? 30 : implicitHeight // its fill shows in a card
                 onClicked: cameraMenu.open()
             }
         }
@@ -1901,10 +1911,10 @@ Item {
         anchors.bottomMargin: 16
         height: 28
         width: statsText.implicitWidth + 22
-        radius: 7
-        color: Ui.alpha("#0B0D11", 0.5)
+        radius: Ui.pill(7)
+        color: Ui.alpha(Ui.hudFill, 0.5)
         border.width: 1
-        border.color: Ui.alpha("#FFFFFF", 0.05)
+        border.color: Ui.hairlineAt(0.05)
         Text {
             id: statsText
             anchors.centerIn: parent
@@ -1939,5 +1949,7 @@ Item {
         onOpenExample: viewport.welcomeExampleRequested()
         onOpenProject: viewport.welcomeOpenRequested()
     }
+
+    CardFrame { visible: Ui.cards && viewport.showHud }
 
 }

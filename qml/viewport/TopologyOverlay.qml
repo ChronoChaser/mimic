@@ -3,7 +3,7 @@ import QtQuick3D
 import Mimic.Core 1.0
 import "../js/math3d.js" as M
 import "../js/mesh.js" as Mesh
-import "../js/theme.js" as Ui
+import "../theme"
 
 // Selected edges and faces are drawn in the transparent overlay View3D so
 // they stay legible over the shaded mesh, independently of depth testing.
@@ -263,7 +263,7 @@ Node {
         visible: false
         geometry: MeshGeometry { id: faceGeometry }
         materials: PrincipledMaterial {
-            baseColor: Ui.accent
+            baseColor: Ui.picked
             lighting: PrincipledMaterial.NoLighting
             opacity: 0.30
             alphaMode: PrincipledMaterial.Blend
@@ -284,7 +284,7 @@ Node {
                 position: Qt.vector3d(modelData.x, modelData.y, modelData.z)
                 scale: Qt.vector3d(0.0003, 0.0003, 0.0003)
                 materials: PrincipledMaterial {
-                    baseColor: Ui.accentBright
+                    baseColor: Ui.pickedBright
                     lighting: PrincipledMaterial.NoLighting
                     opacity: 1.0
                     alphaMode: PrincipledMaterial.Blend
@@ -302,7 +302,7 @@ Node {
         visible: false
         geometry: MeshGeometry { id: edgeGeometry }
         materials: PrincipledMaterial {
-            baseColor: Ui.accentBright
+            baseColor: Ui.pickedBright
             lighting: PrincipledMaterial.NoLighting
             opacity: 1.0
             alphaMode: PrincipledMaterial.Blend

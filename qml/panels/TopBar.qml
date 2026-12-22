@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "../ui"
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: root
@@ -28,17 +28,28 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Ui.surface
+        color: Ui.barFill
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: 1
-            color: Ui.borderSoft
+            color: Ui.barLine
         }
     }
 
+    // The menus' own strip, for themes that fill headers.
+    Rectangle {
+        x: menuRow.x + fileButton.x - 6
+        y: 9
+        width: helpButton.x + helpButton.width - fileButton.x + 12
+        height: 32
+        radius: Ui.pill(6)
+        color: Ui.headerFill
+    }
+
     Row {
+        id: menuRow
         anchors.left: parent.left
         anchors.leftMargin: 14
         anchors.top: parent.top
@@ -55,7 +66,7 @@ Item {
                 y: 10
                 width: parent.width + 14
                 height: 30
-                radius: 7
+                radius: Ui.pill(7)
                 color: brandMouse.containsMouse ? Ui.surfaceHover : "transparent"
             }
             BrandLogo {
@@ -131,7 +142,7 @@ Item {
             width: 5
             height: 5
             radius: 2.5
-            color: Ui.accent
+            color: Ui.primary
             opacity: root.editor && root.editor.dirty ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
         }
@@ -154,7 +165,7 @@ Item {
                 y: 10
                 width: parent.width
                 height: 30
-                radius: 7
+                radius: Ui.pill(7)
                 color: mcpMouse.containsMouse ? Ui.surfaceHover : Ui.bgSoft
                 border.width: 1
                 border.color: root.mcp && root.mcp.errorString !== "" ? Ui.alpha(Ui.danger, 0.45)
@@ -206,7 +217,7 @@ Item {
                 y: 11
                 width: parent.width
                 height: 28
-                radius: 6
+                radius: Ui.pill(6)
                 color: Ui.bgSoft
             }
             Text {
@@ -388,7 +399,7 @@ Item {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
             color: Ui.surfaceRaised
-            radius: 9
+            radius: Ui.corner(9)
             border.width: 1
             border.color: Ui.borderStrong
         }
@@ -437,7 +448,7 @@ Item {
             Rectangle {
                 width: parent.width
                 height: 32
-                radius: 5
+                radius: Ui.corner(5)
                 color: Ui.bgSoft
                 border.width: 1
                 border.color: Ui.borderSoft
@@ -513,7 +524,7 @@ Item {
                 visible: root.mcp && root.mcp.errorString !== ""
                 width: parent.width
                 height: errorLabel.implicitHeight + 14
-                radius: 5
+                radius: Ui.corner(5)
                 color: Ui.alpha(Ui.danger, 0.1)
                 border.width: 1
                 border.color: Ui.alpha(Ui.danger, 0.3)

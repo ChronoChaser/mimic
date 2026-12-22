@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick3D
 import "../js/annotations.js" as Notes
 import "../js/math3d.js" as M
-import "../js/theme.js" as Ui
+import "../theme"
 
 Item {
     id: annotationLayer
@@ -31,6 +31,10 @@ Item {
         function onSceneTransformChanged() { annotationLayer.revision++ }
         function onVerticalMagnificationChanged() { annotationLayer.revision++ }
         function onFieldOfViewChanged() { annotationLayer.revision++ }
+    }
+    Connections {
+        target: Ui
+        function onTableChanged() { shape.requestPaint() }
     }
     Connections {
         target: annotationLayer.view
@@ -127,7 +131,7 @@ Item {
             Rectangle { x: 13; y: 24; width: 2; height: 12; color: marker.tint }
             Rectangle { x: 11; y: 33; width: 6; height: 6; radius: 3; color: marker.tint }
             Rectangle {
-                width: 28; height: 26; radius: 9
+                width: 28; height: 26; radius: Ui.corner(9)
                 color: Ui.surfaceRaised
                 border.color: marker.tint
                 border.width: marker.selected ? 2 : 1
@@ -141,7 +145,7 @@ Item {
             Rectangle {
                 visible: marker.hot
                 x: marker.point.x + width + 24 < annotationLayer.width ? 34 : -width - 6
-                height: 28; width: preview.width + 16; radius: 5
+                height: 28; width: preview.width + 16; radius: Ui.corner(5)
                 color: Ui.tooltipBg
                 Text {
                     id: preview

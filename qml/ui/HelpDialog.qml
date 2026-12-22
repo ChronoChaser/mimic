@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "../js/theme.js" as Ui
+import "../theme"
 
 Popup {
     id: root
@@ -20,7 +20,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     background: Rectangle {
         color: Ui.surfaceRaised
-        radius: 12
+        radius: Ui.corner(12)
         border.width: 1
         border.color: Ui.borderStrong
     }
