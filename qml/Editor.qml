@@ -180,6 +180,15 @@ Item {
     property string sceneUuid: Identity.uuid()
     property string sceneName: qsTr("未命名场景")
     property string filePath: ""
+    property var textureStore: null
+    property int textureRevision: 0
+    function textureSource(ref) {
+        textureRevision
+        return ref && textureStore ? textureStore.preview(ref) : (ref || "")
+    }
+    function missingTextures() {
+        return materials.filter(function(m){return m.texture && !textureSource(m.texture)})
+    }
     property bool dirty: false
     property string lastError: ""
 
@@ -3942,6 +3951,18 @@ Item {
         var entry = materialById[materialId]
         if (!entry)
             return false
+        if (patch.texture && textureStore) {
+            var ref = textureStore.resolve(patch.texture, filePath)
+            if (!ref || !textureStore.importImage(ref)) {
+                lastError = qsTr("无法读取贴图 %1：%2").arg(patch.texture).arg(ref ? textureStore.error() : qsTr("路径无效"))
+                notify(lastError,"error")
+                return false
+            }
+            patch = Object.assign({},patch,{texture:ref})
+            ++textureRevision
+            textureRefreshed(ref)
+            shadingMode = "material"
+        }
         performEdit(qsTr("调整材质"), function() {
             var next = cloneMaterial(entry)
             for (var key in patch)
@@ -3949,22 +3970,27 @@ Item {
             next.uuid = entry.uuid
             next.id = entry.id
             next.name = entry.name
-            materialById[entry.id] = next
-            var updated = []
-            for (var i = 0; i < materials.length; ++i)
-                updated.push(materials[i].id === entry.id ? next : materials[i])
-            materials = updated
-            for (var o = 0; o < objects.length; ++o) {
-                var object = objects[o]
-                if (object.materialId === entry.id) {
-                    object.material = next
-                    _touchObject(object, "material")
-                }
-            }
-            if (activeMaterialId === entry.id)
-                dataRevision++
+            replaceMaterial(next)
         })
         return true
+    }
+
+    // Whack owns the undo history for its scene copy.
+    function replaceMaterial(next) {
+        materialById[next.id] = next
+        var updated = []
+        for (var i = 0; i < materials.length; ++i)
+            updated.push(materials[i].id === next.id ? next : materials[i])
+        materials = updated
+        for (var o = 0; o < objects.length; ++o) {
+            var object = objects[o]
+            if (object.materialId === next.id) {
+                object.material = next
+                _touchObject(object, "material")
+            }
+        }
+        if (activeMaterialId === next.id)
+            dataRevision++
     }
 
     function createMaterial(presetId, assignToSelected) {
@@ -4993,7 +5019,7 @@ Item {
         return dot > 0 ? base.substring(0, dot) : base
     }
 
-    function serializeScene(nameOverride) {
+    function serializeScene(nameOverride, destination) {
         var objectData = []
         for (var i = 0; i < objects.length; ++i) {
             var object = objects[i]
@@ -5032,7 +5058,10 @@ Item {
         var materialData = []
         for (var mi = 0; mi < materials.length; ++mi) {
             var material = materials[mi]
-            materialData.push(cloneMaterialEntry(material))
+            var entry = cloneMaterialEntry(material)
+            if (textureStore && destination && entry.texture)
+                entry.texture = textureStore.relative(entry.texture, destination)
+            materialData.push(entry)
         }
         var project = {
             format: "mimic-scene",
@@ -5214,6 +5243,18 @@ Item {
         activeMaterialId = ""
         _rebuildObjectMap()
         _ensureMaterialLibrary()
+        if (textureStore) {
+            var seen = new Set()
+            for (var mat of materials) {
+                if (!mat.texture) continue
+                var ref = textureStore.resolve(String(mat.texture), path || "")
+                if (!ref) continue
+                mat.texture = ref
+                if (!seen.has(ref)) textureStore.importImage(ref)
+                seen.add(ref)
+            }
+            ++textureRevision
+        }
         _rebuildBoneMap()
         _rebuildObjectModel()
         _rebuildBoneModel()
@@ -5578,6 +5619,7 @@ Item {
 
     signal objectAdded(string id)
     signal objectRemoved(string id)
+    signal textureRefreshed(string ref)
     signal objectChanged(string id, string aspect)
     signal sceneReloaded()
     signal skeletonChanged()

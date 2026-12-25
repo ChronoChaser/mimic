@@ -81,8 +81,10 @@ ApplicationWindow {
     readonly property real rightDockWidth: rightDockKey === "outliner" ? outlinerPanelWidth
                                           : rightDockKey === "inspector" ? inspectorPanelWidth : 0
 
+    TextureStore { id: textures }
     Editor {
         id: editor
+        textureStore: textures
         viewportAspect: mainViewport.height > 0 ? mainViewport.width / mainViewport.height : 1.7
     }
 
@@ -939,7 +941,7 @@ ApplicationWindow {
     }
 
     function saveToPath(path) {
-        var text = editor.serializeScene(editor.sceneNameForPath(path))
+        var text = editor.serializeScene(editor.sceneNameForPath(path), path)
         if (!fileIo.writeText(fileIo.fromLocalPath(path), text)) {
             editor.notify(fileIo.lastError, "error")
             return false
@@ -971,8 +973,11 @@ ApplicationWindow {
         outliner.tab = 0
         inspector.tab = 0
         addRecentFile(path)
-        editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(fileIo.fromLocalPath(path))),
-                      "success")
+        var missing = editor.missingTextures()
+        if (missing.length)
+            editor.notify(qsTr("%1 张贴图无法读取，请在材质面板重新指定。%2").arg(missing.length).arg(missing[0].name), "warning")
+        else
+            editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(fileIo.fromLocalPath(path))), "success")
         return true
     }
 

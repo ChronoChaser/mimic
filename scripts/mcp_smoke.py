@@ -115,6 +115,13 @@ def check_health(url: str) -> None:
     require(health.get("tools", 0) >= 15, "MCP server exposes too few tools")
 
 
+def rgb_psd(rgb):
+    """Tiny 2x2 RGB composite with one PackBits run per row."""
+    header = struct.pack(">4sH6xHIIHH", b"8BPS", 1, 3, 2, 2, 8, 3)
+    return (header + bytes(12) + struct.pack(">H", 1) + b"\0\2" * 6
+            + b"".join(bytes([255, c]) * 2 for c in rgb))
+
+
 def run_smoke(url: str, expect_blank_start: bool = False,
               output_dir: Path | None = None) -> int:
     check_health(url)
@@ -656,15 +663,46 @@ def main() -> int:
             environment["MIMIC_MCP_OUTPUT_DIR"] = output_temp.name
             (Path(output_temp.name) / "triangle.obj").write_text(
                 "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", encoding="utf8")
+            root = Path(output_temp.name)
+            texture = root / "textures" / "木纹 #1.psd"
+            texture.parent.mkdir()
+            texture.write_bytes(rgb_psd((235, 20, 50)))
             for filename in ("triangle.obj", "triangle.mimic"):
                 with subprocess.Popen([executable, "--mcp-port", str(port)],
                                       stdout=log_file, stderr=subprocess.STDOUT, env=environment) as probe:
                     try:
                         wait_for_health(url, probe, log_path)
+                        if filename.endswith(".mimic"):
+                            unsafe = json.loads((moved / filename).read_text(encoding="utf8"))
+                            unsafe["materials"][0]["texture"] = "../bad.psd"
+                            (moved / "outside.mimic").write_text(json.dumps(unsafe), encoding="utf8")
+                            denied = rpc(url, "tools/call", {"name": "start_scene",
+                                         "arguments": {"source": "file", "fileName": "outside.mimic"}})
+                            require(denied.get("isError"), "external texture in MCP project was accepted")
                         opened = call_tool(url, "start_scene", {"source": "file", "fileName": filename})
                         require(not opened["welcome"] and len(opened["objects"]) == 1, "load " + filename)
                         if filename.endswith(".obj"):
+                            target = opened["objects"][0]["id"]
+                            for path in (str(texture), texture.as_uri()):
+                                call_tool(url, "set_material", {"objectId": target, "texture": path})
+                            corrupt = root / "bad.psd"
+                            corrupt.write_bytes(texture.read_bytes()[:-1])
+                            failed = rpc(url, "tools/call", {"name": "set_material",
+                                         "arguments": {"objectId": target, "texture": str(corrupt)}})
+                            require(failed.get("isError"), "accepted a truncated PSD")
                             call_tool(url, "save_scene", {"fileName": "triangle.mimic"})
+                            scene = json.loads((root / "triangle.mimic").read_text(encoding="utf8"))
+                            require(any(m["texture"] == "textures/" + texture.name for m in scene["materials"]),
+                                    "texture was lost or saved as an absolute path")
+                            # Reopen from a different project root without the original image.
+                            moved = root / "moved"
+                            moved.mkdir()
+                            texture.parent.rename(moved / "textures")
+                            (root / "triangle.mimic").rename(moved / "triangle.mimic")
+                            environment["MIMIC_MCP_OUTPUT_DIR"] = str(moved)
+                        else:
+                            require(not opened["missingTextures"], "moved relative texture not resolved")
+                            environment["MIMIC_MCP_OUTPUT_DIR"] = output_temp.name
                     finally:
                         probe.terminate()
             process = subprocess.Popen(

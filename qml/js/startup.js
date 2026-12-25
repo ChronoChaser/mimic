@@ -1,6 +1,6 @@
 .pragma library
 
-// Only UI file pickers may follow external image references.
+// Standalone projects may use relative textures within the MCP output directory.
 function read(io, args, extensions) {
     var name = args.fileName
     if (typeof name !== "string" || !name.trim() || /[\\/:]/.test(name))
@@ -16,8 +16,8 @@ function read(io, args, extensions) {
     if (ext === "mimic") {
         var scene = JSON.parse(text)
         function check(material) {
-            if (material && material.texture)
-                throw new Error("Open textured Mimic scenes from the UI to resolve external images.")
+            if (material && material.texture && (typeof material.texture!=="string" || !io.isMcpTexture(material.texture)))
+                throw new Error("Open scenes with external textures from the UI.")
         }
         for (var material of scene.materials || []) check(material)
         for (var obj of scene.objects || []) check(obj.material)

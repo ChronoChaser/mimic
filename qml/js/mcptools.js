@@ -107,7 +107,7 @@ function definitions() {
         {
             name: "start_scene",
             title: "Start Mimic from welcome",
-            description: "Welcome only. Start blank, load the example, or open a texture-free .mimic or standalone .obj (no MTL) from the Mimic MCP output directory.",
+            description: "Welcome only. Start blank, load the example, or open a .mimic with relative textures under this directory or standalone .obj (no MTL) from the Mimic MCP output directory.",
             inputSchema: {type:"object", properties:{source:{type:"string",enum:["blank","example","file"]},
                 fileName:{type:"string"}},required:["source"],additionalProperties:false}
         },
@@ -833,7 +833,7 @@ function saveScene(editor, args, context) {
         if (!context.window.saveToPath(path))
             throw new Error(fileIo.lastError || "Could not save the scene.")
     } else {
-        var text = editor.serializeScene(editor.sceneNameForPath(path))
+        var text = editor.serializeScene(editor.sceneNameForPath(path), path)
         if (!fileIo.writeText(fileIo.fromLocalPath(path), text))
             throw new Error(fileIo.lastError || "Could not save the scene.")
         editor.markSaved(path)
@@ -969,6 +969,7 @@ function getScene(editor,context) {
         annotations: summary.annotations,
         objects: summary.objects,
         materials: summary.materials,
+        missingTextures: editor.missingTextures().map(function(m){return m.id}),
         bones: summary.bones,
         selection: summary.selection,
         camera: summary.camera,
@@ -1556,12 +1557,13 @@ function setMaterial(editor, args) {
         patch.emissiveColor = String(args.emissiveColor)
     }
     if (args.texture !== undefined) {
-        patch.texture = String(args.texture)
+        if (typeof args.texture !== "string") throw new Error("Expected texture path or empty string.")
+        patch.texture = args.texture
         patch.preset = ""
     }
     if (Object.keys(patch).length === 0)
         throw new Error("Provide at least one material property")
-    editor.setObjectMaterial(object.id, patch)
+    if (!editor.setObjectMaterial(object.id, patch)) throw new Error(editor.lastError || "Cannot update material")
     return success(editor.objectSummary(object.id, false),
                    "Updated material for " + object.name + " (" + object.id + ").")
 }

@@ -394,16 +394,17 @@ Column {
             border.color: Ui.borderSoft
             clip: true
             Image {
+                id: texturePreview
                 anchors.fill: parent
                 anchors.margins: 4
-                source: root.textureUrl
+                source: root.editor ? root.editor.textureSource(root.textureUrl) : ""
                 fillMode: Image.PreserveAspectFit
                 cache: false
             }
             Text {
-                visible: root.textureUrl === ""
+                visible: !String(texturePreview.source)
                 anchors.centerIn: parent
-                text: qsTr("无贴图")
+                text: root.textureUrl ? qsTr("贴图缺失，请重新选择") : qsTr("无贴图")
                 color: Ui.textFaint
                 font.family: Ui.fontFamily
                 font.pixelSize: Ui.captionSize
@@ -511,14 +512,6 @@ Column {
             qsTr("所有文件 (*)")
         ]
         onAccepted: {
-            if (root.fileIo) {
-                var info = root.fileIo.imageInfo(selectedFile)
-                if (!info || info.valid !== true) {
-                    if (root.editor)
-                        root.editor.notify(root.fileIo.lastError, "error")
-                    return
-                }
-            }
             root.setField("texture", selectedFile.toString())
         }
     }

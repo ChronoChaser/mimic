@@ -264,7 +264,7 @@ Rectangle {
 
                 Image {
                     anchors.fill: parent
-                    source: root.textureUrl
+                    source: root.editor ? root.editor.textureSource(root.textureUrl) : ""
                     fillMode: Image.Stretch
                     opacity: source !== "" ? 0.92 : 0
                     cache: false

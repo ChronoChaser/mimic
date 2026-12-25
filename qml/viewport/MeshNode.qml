@@ -145,7 +145,7 @@ Node {
             shapeMaterial.alphaMode = PrincipledMaterial.Blend
             shapeMaterial.emissiveFactor = Qt.vector3d(0, 0, 0)
         } else {
-            var textureUrl = material.texture || ""
+            var textureUrl = editor.textureSource(material.texture)
             baseColorTexture.source = textureUrl
             shapeMaterial.baseColorMap = textureUrl !== "" ? baseColorTexture : null
             shapeMaterial.baseColor = textureUrl !== "" ? "#FFFFFF" : material.color
@@ -171,7 +171,7 @@ Node {
             toonMaterial.rimStrength = material.rim
             toonMaterial.alphaValue = material.opacity
             toonMaterial.glow = shapeMaterial.emissiveFactor
-            toonMaterial.hasMap = !!material.texture
+            toonMaterial.hasMap = !!textureUrl
         }
         var active = useToon ? toonMaterial : shapeMaterial
         if (shapeModel.materials[0] !== active)
@@ -224,6 +224,9 @@ Node {
         function onSkeletonChanged() {
             if (root.objectData && Skin.validForBones(root.objectData.skin, root.editor.bones))
                 root.syncGeometry()
+        }
+        function onTextureRefreshed(ref) {
+            if (root.objectData && root.objectData.material.texture === ref) root.syncAppearance()
         }
         function onShadingModeChanged() { root.syncAppearance() }
         function onSelectionModeChanged() { root.syncAppearance() }
