@@ -1,0 +1,106 @@
+.pragma library
+.import "animation.js" as Curves
+
+function definitions() {
+    var id={type:"string"}, frame={type:"integer",minimum:0}
+    var settings={name:id,duration:{type:"integer",minimum:1,maximum:1000000},
+                  fps:{type:"integer",minimum:1,maximum:240},loop:{type:"boolean"}}
+    var track={target:{type:"string",description:"Object UUID, not short ID"},
+               channel:{type:"string",enum:Curves.channels}}
+    function tool(name,desc,fields,required) {
+        return {name:name,description:desc,inputSchema:{type:"object",properties:fields||{},
+            required:required||[],additionalProperties:false}}
+    }
+    return [
+        tool("get_project","Read active animation, frame, dirty state and project identity."),
+        tool("get_scene","List objects with stable UUIDs and local rest transforms."),
+        tool("list_clips","List all animation clips and settings."),
+        tool("create_clip","Create and select a new clip.",settings),
+        tool("select_clip","Switch to another clip at frame zero.",{id:id},["id"]),
+        tool("update_clip","Change settings on the active clip.",settings),
+        tool("delete_clip","Delete the active clip; keep at least one.",{id:id},["id"]),
+        tool("get_tracks","Read the active clip's keyframes."),
+        tool("get_pose","Evaluate an integer frame without changing the playhead.",{frame:frame},["frame"]),
+        tool("set_time","Pause and seek to a frame.",{frame:frame},["frame"]),
+        tool("set_keyframes","Merge keys atomically on one channel. Local offsets in metres/degrees, scale as ratios.",
+             Object.assign({},track,{keys:{type:"array",minItems:1,items:{type:"object",
+                 required:["frame","value"],properties:{frame:frame,value:{type:"number"},
+                 interpolation:{type:"string",enum:Curves.presets},
+                 controlPoints:{type:"array",minItems:4,maxItems:4,items:{type:"number"}}}}}}),
+             ["target","channel","keys"]),
+        tool("delete_keyframes","Delete keys atomically from the active clip.",
+             Object.assign({},track,{frames:{type:"array",items:frame,minItems:1}}),["target","channel","frames"]),
+        tool("validate_bindings","Check all clip targets and key data."),
+        tool("render_frame","Capture one frame without moving the playhead.",{frame:frame},["frame"]),
+        tool("render_contact_sheet","Capture up to six frames as a labelled PNG grid.",
+             {frames:{type:"array",items:frame,minItems:1,maxItems:6}},["frames"]),
+        tool("save_project","Save a project copy in the Whack MCP output folder.",{fileName:id},["fileName"]),
+        tool("export_glb","Export the rigid hierarchy and all nonempty clips to a .glb in the Whack MCP output folder.",{fileName:id},["fileName"]),
+        tool("undo","Undo a clip or key edit."), tool("redo","Redo a clip or key edit.")
+    ]
+}
+
+function result(data) {
+    return {content:[{type:"text",text:JSON.stringify(data)}],structuredContent:data}
+}
+
+function call(anim,name,params,studio) {
+    var args=JSON.parse(JSON.stringify(params||{}))
+    var definition=definitions().find(function(t){return t.name===name})
+    if(!definition) throw new Error("Unknown Whack tool")
+    var schema=definition.inputSchema
+    if(schema.required.some(function(k){return args[k]===undefined})
+       || Object.keys(args).some(function(k){return !Object.prototype.hasOwnProperty.call(schema.properties,k)}))
+        throw new Error("Missing or unknown parameter")
+    if (!anim.loaded) {
+        if (name === "get_project") return result({loaded:false,dirty:false})
+        if (name === "get_scene") return result({objects:[]})
+        if (name === "list_clips") return result({clips:[]})
+        throw new Error("Open a project or choose the example on the welcome screen first.")
+    }
+    function status() {
+        return result({loaded:true,name:anim.scene.name,sceneUuid:anim.scene.sceneUuid,activeClipId:anim.activeClipId,
+                       frame:anim.frame,dirty:anim.dirty,poseModified:anim.poseModified})
+    }
+    switch(name) {
+    case "get_project": return status()
+    case "get_scene": return result({objects:anim.scene.objects.map(function(o) {
+        return {id:o.id,uuid:o.uuid,name:o.name,parentId:o.parentId,position:o.position,
+                rotation:o.rotation,scale:o.scale,editable:anim.canAnimate(o)}
+    })})
+    case "list_clips": return result({clips:anim.clips.map(function(c) {
+        return {id:c.id,uuid:c.uuid,name:c.name,duration:c.duration,fps:c.fps,loop:c.loop,tracks:c.tracks.length}
+    })})
+    case "get_tracks": return result({tracks:anim.clip.tracks})
+    case "get_pose": return result({objects:anim.getPose(args.frame)})
+    case "validate_bindings": Curves.parseProject(anim.serializeProject()); return result({valid:true})
+    }
+    if(anim.poseModified) throw new Error("Record or discard the current temporary pose first.")
+    var ok
+    switch(name) {
+    case "create_clip": ok=anim.createClip(args.name,args.duration,args.fps,args.loop);break
+    case "select_clip": ok=anim.selectClip(args.id);break
+    case "delete_clip":
+        if(args.id!==anim.activeClipId) throw new Error("Clip is not active")
+        ok=anim.deleteClip();break
+    case "update_clip": ok=anim.updateClip(args);break
+    case "set_time": ok=anim.seek(args.frame);break
+    case "set_keyframes": ok=anim.setKeyframes(args.target,args.channel,args.keys);break
+    case "delete_keyframes": ok=anim.deleteKeyframes(args.target,args.channel,args.frames);break
+    case "save_project": return result({path:studio.saveMcp(args.fileName)})
+    case "export_glb": return result({path:studio.exportMcp(args.fileName)})
+    case "undo": ok=anim.undo();break
+    case "redo": ok=anim.redo();break
+    case "render_frame":
+    case "render_contact_sheet":
+        var frames=name==="render_frame" ? [args.frame] : args.frames
+        if(!Array.isArray(frames) || frames.length<1 || frames.length>6) throw new Error("Expected 1–6 frames")
+        for (var frame of frames) Curves.checkFrame(frame,anim.clip.duration)
+        var images=frames.map(function(f) {return studio.renderFrame(f)})
+        var data=name==="render_frame" ? images[0] : studio.contactSheet(images,frames)
+        if(!data) throw new Error("Capture failed")
+        return {content:[{type:"image",mimeType:"image/png",data:data}]}
+    }
+    if(!ok) throw new Error(anim.error)
+    return status()
+}

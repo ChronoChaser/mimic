@@ -15,6 +15,21 @@
 #include <QTimer>
 #include <QTranslator>
 
+#ifdef WHACK_APP
+#include "whackassets.h"
+constexpr auto appName = "Whack";
+constexpr auto appVersion = WHACK_VERSION;
+constexpr auto entry = "/whack/Main.qml";
+constexpr auto portEnv = "WHACK_MCP_PORT";
+constexpr auto defaultPort = "6713";
+#else
+constexpr auto appName = "Mimic";
+constexpr auto appVersion = MIMIC_VERSION;
+constexpr auto entry = "/Main.qml";
+constexpr auto portEnv = "MIMIC_MCP_PORT";
+constexpr auto defaultPort = "6712";
+#endif
+
 int main(int argc, char *argv[])
 {
     // Mimic draws its entire chrome with QML and Qt Quick Controls Basic.
@@ -33,19 +48,29 @@ int main(int argc, char *argv[])
     }
 
     QGuiApplication application(argc, argv);
-    application.setApplicationName(QStringLiteral("Mimic"));
-    application.setApplicationDisplayName(QStringLiteral("Mimic"));
+    application.setApplicationName(QString::fromLatin1(appName));
+    application.setApplicationDisplayName(application.applicationName());
     application.setOrganizationName(QStringLiteral("Mimic"));
     application.setOrganizationDomain(QStringLiteral("mimic.local"));
-    application.setApplicationVersion(QStringLiteral(MIMIC_VERSION));
+    application.setApplicationVersion(QString::fromLatin1(appVersion));
+#ifdef WHACK_APP
+    application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/whack/app-icon-256.png")));
+    qmlRegisterType<WhackAssets>("Mimic.Core", 1, 0, "WhackAssets");
+#else
     application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/app-icon-256.png")));
-
+#endif
     QLocale::setDefault(QLocale(QLocale::Chinese, QLocale::China));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QCommandLineParser parser;
+#ifdef WHACK_APP
+    parser.setApplicationDescription(QStringLiteral("Whack — animate Mimic models."));
+    parser.addOption(QCommandLineOption(QStringLiteral("example"), QStringLiteral("Open the Mimi & Mimic animation example.")));
+    parser.addPositionalArgument("project", "Open a .whack project or import a .mimic scene.", "[project]");
+#else
     parser.setApplicationDescription(
         QStringLiteral("Mimic — a small, intuitive 3D modelling application."));
+#endif
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption qmlOption(
@@ -62,8 +87,8 @@ int main(int argc, char *argv[])
         QStringLiteral("ms"), QStringLiteral("2200"));
     const QCommandLineOption mcpPortOption(
         QStringLiteral("mcp-port"),
-        QStringLiteral("MCP HTTP port. Use 0 to disable the server. Defaults to $MIMIC_MCP_PORT or 6712."),
-        QStringLiteral("port"), qEnvironmentVariable("MIMIC_MCP_PORT", QStringLiteral("6712")));
+        QStringLiteral("MCP HTTP port. Use 0 to disable the server. Defaults to $%1 or %2.").arg(portEnv, defaultPort),
+        QStringLiteral("port"), qEnvironmentVariable(portEnv, QString::fromLatin1(defaultPort)));
     const QCommandLineOption devOption(
         QStringLiteral("dev"),
         QStringLiteral("Load QML from the build source directory."));
@@ -85,7 +110,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<McpServer>("Mimic.Core", 1, 0, "McpServer");
     qmlRegisterType<ViewportCapture>("Mimic.Core", 1, 0, "ViewportCapture");
 
-    QUrl qmlUrl(QStringLiteral("qrc:/qml/Main.qml"));
+    QUrl qmlUrl(QStringLiteral("qrc:/qml") + QString::fromLatin1(entry));
     bool usingSource = false;
     QString sourceDir = qEnvironmentVariable("MIMIC_QML_DIR");
     if (parser.isSet(qmlOption))
@@ -93,13 +118,17 @@ int main(int argc, char *argv[])
     else if (parser.isSet(devOption))
         sourceDir = QStringLiteral(MIMIC_SOURCE_DIR "/qml");
     if (!sourceDir.isEmpty()) {
-        qmlUrl = QUrl::fromLocalFile(sourceDir + QStringLiteral("/Main.qml"));
+        qmlUrl = QUrl::fromLocalFile(sourceDir + QString::fromLatin1(entry));
         usingSource = true;
     }
 
     QQmlApplicationEngine engine;
+#ifdef WHACK_APP
+    engine.rootContext()->setContextProperty(QStringLiteral("WHACK_EXAMPLE"), parser.isSet(QStringLiteral("example")));
+    engine.rootContext()->setContextProperty(QStringLiteral("WHACK_PATH"), parser.positionalArguments().value(0));
+#endif
     const int mcpPort = parser.value(mcpPortOption).toInt();
-    engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_VERSION"), QStringLiteral(MIMIC_VERSION));
+    engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_VERSION"), application.applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_MCP_PORT"), mcpPort);
     engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_USING_SOURCE"), usingSource);
 

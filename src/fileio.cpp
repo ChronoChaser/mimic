@@ -2,6 +2,7 @@
 #include "fbxbinary.h"
 #include "glbbinary.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QImageReader>
@@ -99,12 +100,13 @@ void FileIo::savePanelLayout(const QVariantMap &layout) const
 
 QString FileIo::mcpOutputDirectory() const
 {
-    QString root = qEnvironmentVariable("MIMIC_MCP_OUTPUT_DIR").trimmed();
+    const bool whack = QCoreApplication::applicationName() == QStringLiteral("Whack");
+    QString root = qEnvironmentVariable(whack ? "WHACK_MCP_OUTPUT_DIR" : "MIMIC_MCP_OUTPUT_DIR").trimmed();
     if (root.isEmpty()) {
         const QString documents = QStandardPaths::writableLocation(
             QStandardPaths::DocumentsLocation);
-        root = documents.isEmpty() ? QDir::homePath() + QStringLiteral("/Mimic")
-                                   : documents + QStringLiteral("/Mimic");
+        root = (documents.isEmpty() ? QDir::homePath() : documents)
+               + (whack ? QStringLiteral("/Whack") : QStringLiteral("/Mimic"));
     } else if (QDir::isRelativePath(root)) {
         root = QDir::home().absoluteFilePath(root);
     }

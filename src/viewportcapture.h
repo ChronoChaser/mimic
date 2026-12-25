@@ -20,4 +20,5 @@ public:
     // itemObject: the QML viewport item to crop out of the window render.
     // Returns { base64, width, height } on success or { error } on failure.
     Q_INVOKABLE QVariantMap grabPng(QObject *windowObject, QObject *itemObject) const;
+    Q_INVOKABLE QString contactSheet(const QStringList &images, const QVariantList &frames) const;
 };

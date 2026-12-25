@@ -29,7 +29,7 @@ MIMIC_MCP_PORT=7000 ./build/mimic
 ./build/mimic --mcp-port 0
 ```
 
-也可以在顶栏的 MCP 状态药丸中查看端点、复制地址、启动或停止服务。
+也可以在顶栏的 MCP 连接面板中查看端点、复制地址、启动或停止服务。
 
 ### 客户端配置
 
@@ -62,6 +62,8 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - 打开任意路径的文件仍只由 UI 文件对话框完成，MCP 不提供 `open` 工具。
 
 ## 3. 数据约定
+
+Mimic 提供 42 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) 在 `127.0.0.1:6713/mcp` 提供 19 个工具，两者的当前文档独立。
 
 场景 v6 的 `get_scene` 返回 `sceneUuid` 和各实体的 `uuid`。删除对象后，同一个短 ID 可能指向新对象。对含显式 `objectId`、`boneId` 或骨骼 `parentId` 的操作，可按 schema 传入 `expectedUuid`。对对象列表 `ids` 或 `objectIds`，使用顺序相同的 `expectedUuids`。身份不匹配会在修改前返回错误，此时重新读取场景。
 
