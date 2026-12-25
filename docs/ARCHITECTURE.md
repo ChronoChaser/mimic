@@ -75,7 +75,8 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ```js
 {
-  id: "obj-1",
+  id: "roundedBox-1",
+  uuid: "bb41782f-ef56-4dff-92ae-f96ce4e995de",
   name: "箱体",
   kind: "roundedBox",
   parentId: "",               // 空字符串表示根节点
@@ -158,7 +159,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 **几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据；有图像贴图时 `Mesh.texturedTriangleVertexData()` 生成 `[pos(3), normal(3), uv(2)]`。`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`；`setTexturedTriangleData()` 额外注册 `TexCoord0Semantic`。
 
-**几何与渲染的持久化**：`.mimic` v5 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
+**几何与渲染的持久化**：`.mimic` v6 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
 
 ### 4.2.1 拓扑编辑
 
@@ -397,22 +398,24 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 8. 项目格式
 
-扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 5`（加载器兼容 v1/v2/v3/v4）。
+扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 6`（加载器兼容 v1 至 v5）。
 
 ```json
 {
   "format": "mimic-scene",
-  "version": 5,
+  "version": 6,
+  "sceneUuid": "ab960e32-c681-4969-a0dd-33eecab5016d",
+  "nextAnnotationSerial": 1,
   "annotations": [],
   "name": "木箱练习",
   "materials": [
-    { "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
+    { "id": "mat-1", "uuid": "9fd81704-2058-4572-80a2-fe3817dd1494", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
       "metalness": 0, "opacity": 1, "emissive": 0,
       "emissiveColor": "#000000", "texture": "", "preset": "walnut" }
   ],
   "objects": [
     {
-      "id": "obj-1", "name": "箱体", "kind": "roundedBox",
+      "id": "roundedBox-1", "uuid": "bb41782f-ef56-4dff-92ae-f96ce4e995de", "name": "箱体", "kind": "roundedBox",
       "parentId": "",
       "visible": true, "locked": false,
       "position": [0, 0.56, 0], "rotation": [0,0,0], "scale": [1,1,1],
@@ -423,14 +426,14 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
       "skin": null
     }
   ],
-  "bones": [ { "id": "bone-1", "...": "..." } ],
+  "bones": [ { "id": "bone-1", "uuid": "21df4de7-5a28-4599-94cd-9ba7fc34787d", "...": "..." } ],
   "selection": { "objects": [], "activeObjectId": "", "bone": "", "mode": "object" },
   "camera": { "target": [0,1,0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
   "render": { "shadingMode": "material", "showGrid": true, "showSkeleton": false }
 }
 ```
 
-加载器会先完整解析并验证所有网格/父级，再替换当前文档；失败时不会破坏当前场景。v4 增加 `parentId`、空组和组网格；v3 恢复共享材质库、`logicalPositions`、`faces` 与 UV；v2 把对象内联材质迁移到库；没有拓扑字段的 v1 文件回退为三角形面。材质 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
+`js/identity.js` 为 v1 至 v5 补齐 UUID，校验 v6 的持久标识。新短 ID 按类型取最小空缺，清除或重建索引时丢弃分配游标。注记独立递增。加载器会先完整解析并验证所有网格/父级，再替换当前文档；失败时不会破坏当前场景。v4 增加 `parentId`、空组和组网格；v3 恢复共享材质库、`logicalPositions`、`faces` 与 UV；v2 把对象内联材质迁移到库；没有拓扑字段的 v1 文件回退为三角形面。材质 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
 
 ## 9. C++ 边界
 
@@ -468,7 +471,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 `qml/js/diorama.js` 用截面放样、路径扫掠和倒角块生成按部件与材质拆分的三角面和四边面。几何数据通过 `Mesh.fromFaces` 建立正常的可编辑拓扑，部件原点取包围盒中心。石台与拱门在组坐标中投影 UV，三张贴图由 CMake 打包到 `qrc:/assets/demo/`。
 
-`Editor.loadDemo()` 一次构建对象树和材质库，再使用对象世界变换为四块箱盖网格绑定同一铰链，为尾巴绑定独立的七关节链。铰链在绑定后打开 13°。含蒙皮的组默认锁定变换，未蒙皮的子网格仍可编辑。两条点注记分别附着在角色组上。初始化不写历史，场景沿用 v5 保存流程。
+`Editor.loadDemo()` 一次构建对象树和材质库，再使用对象世界变换为四块箱盖网格绑定同一铰链，为尾巴绑定独立的七关节链。铰链在绑定后打开 13°。含蒙皮的组默认锁定变换，未蒙皮的子网格仍可编辑。两条点注记分别附着在角色组上。初始化不写历史，场景沿用 v6 保存流程。
 
 ## 11.1 顶部菜单与设置
 

@@ -63,6 +63,8 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 ## 3. 数据约定
 
+场景 v6 的 `get_scene` 返回 `sceneUuid` 和各实体的 `uuid`。删除对象后，同一个短 ID 可能指向新对象。对含显式 `objectId`、`boneId` 或骨骼 `parentId` 的操作，可按 schema 传入 `expectedUuid`。对对象列表 `ids` 或 `objectIds`，使用顺序相同的 `expectedUuids`。身份不匹配会在修改前返回错误，此时重新读取场景。
+
 | 概念 | 约定 |
 | --- | --- |
 | 单位 | 米 |
@@ -171,7 +173,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 `save_scene` 和 `export_mesh` 只写入 MCP 输出目录，默认是用户的 `Documents/Mimic`，可通过环境变量 `MIMIC_MCP_OUTPUT_DIR` 覆盖。参数中的 `fileName` 必须是不含 `/`、`\` 或 `..` 的文件名；扩展名缺失时会自动补上，扩展名不匹配会报错。输出目录之外的路径、绝对路径和符号链接目标会被拒绝；输出目录中同名的普通文件会被覆盖。
 
-- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v5），并把当前文档路径切换到这个新文件，清除 dirty 标记。
+- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v6），并把当前文档路径切换到这个新文件，清除 dirty 标记。
 - `export_mesh`：导出当前选择中的可见网格对象；没有选择时导出场景中全部可见网格。`format` 为 `obj`、`fbx` 或 `glb`，导出结果使用世界变换。
 
 两个工具都在 `structuredContent` 中返回 `path`、`fileName` 和格式相关元数据；`content[0].text` 为保存/导出的摘要。场景打开（任意路径读取）仍只由 UI 完成。
@@ -196,10 +198,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 ```json
 {
   "scene": "木箱练习",
+  "sceneUuid": "ab960e32-c681-4969-a0dd-33eecab5016d",
   "path": "/home/user/example.mimic",
   "dirty": false,
   "objects": [{
-    "id": "obj-1",
+    "id": "roundedBox-1",
+    "uuid": "bb41782f-ef56-4dff-92ae-f96ce4e995de",
     "name": "箱体",
     "kind": "roundedBox",
     "visible": true,
@@ -215,12 +219,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
     "skin": { "bound": false, "bones": [] }
   }],
   "materials": [{
-    "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
+    "id": "mat-1", "uuid": "9fd81704-2058-4572-80a2-fe3817dd1494", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
     "metalness": 0, "opacity": 1, "texture": "", "usage": 1
   }],
-  "bones": [{ "id": "bone-1", "name": "箱盖铰链", "parentId": "",
+  "bones": [{ "id": "bone-1", "uuid": "21df4de7-5a28-4599-94cd-9ba7fc34787d", "name": "箱盖铰链", "parentId": "",
               "head": [0, 1.12, -0.77], "rotation": [-32, 0, 0], "limit": 75 }],
-  "selection": { "objects": ["obj-1"], "activeObjectId": "obj-1",
+  "selection": { "objects": ["roundedBox-1"], "activeObjectId": "roundedBox-1",
                  "activeBoneId": "", "mode": "object", "vertices": [] },
   "camera": { "target": [0, 1.05, 0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
   "viewport": { "shadingMode": "material", "gridVisible": true,

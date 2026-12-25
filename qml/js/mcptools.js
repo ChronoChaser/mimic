@@ -101,11 +101,11 @@ function annotationCall(editor, name, args) {
 }
 
 function definitions() {
-    return annotationTools().concat([
+    var tools = annotationTools().concat([
         {
             name: "get_scene",
             title: "Inspect Mimic scene",
-            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this and list_annotations before editing. Coordinates are metres; rotations are XYZ Euler degrees.",
+            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this and list_annotations before editing. Short IDs can be reused. Supply expectedUuid or expectedUuids from this response to guard subsequent edits. Coordinates are metres; rotations are XYZ Euler degrees.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             annotations: { readOnlyHint: true, idempotentHint: true }
         },
@@ -596,16 +596,48 @@ function definitions() {
             inputSchema: { type: "object", properties: {}, additionalProperties: false }
         }
     ])
+    for (var tool of tools) {
+        var props = tool.inputSchema.properties
+        if (props.objectId || props.boneId || props.parentId)
+            props.expectedUuid = { type: "string", description:
+                "Optional UUID of the explicit objectId, boneId or joint parentId from get_scene. Reject stale short IDs." }
+        if (props.ids || props.objectIds)
+            props.expectedUuids = { type: "array", items: { type: "string" }, minItems: 1,
+                description: "Optional UUIDs in the same order as the explicit object IDs. All must match." }
+    }
+    return tools
 }
 
 // ---------------------------------------------------------------------------
 // Tool dispatch
+
+function checkTargetUuids(editor, name, args) {
+    function check(entity, expected) {
+        if (!entity || typeof expected !== "string" || entity.uuid !== expected)
+            throw new Error("Target UUID mismatch. Refresh get_scene before editing.")
+    }
+    if (args.expectedUuid !== undefined) {
+        if (name === "create_bone") check(editor.boneById[args.parentId], args.expectedUuid)
+        else if (name === "set_bone_transform" || name === "delete_bone")
+            check(editor.boneById[args.boneId], args.expectedUuid)
+        else check(editor.objectById[args.objectId], args.expectedUuid)
+    }
+    if (args.expectedUuids !== undefined) {
+        var ids = name === "bind_skin" || name === "unbind_skin" ? args.objectIds : args.ids
+        var expected = args.expectedUuids
+        if (!ids || !ids.length || !expected || ids.length !== expected.length)
+            throw new Error("expectedUuids must match the list of explicit object IDs.")
+        for (var i = 0; i < ids.length; ++i)
+            check(editor.objectById[ids[i]], expected[i])
+    }
+}
 
 function call(editor, name, args, context) {
     if (!editor)
         return errorResult("Mimic editor is not ready.")
     args = args || {}
     try {
+        checkTargetUuids(editor, name, args)
         if (name.indexOf("annotation") >= 0) return annotationCall(editor, name, args)
         switch (name) {
         case "get_scene": return getScene(editor)
@@ -878,6 +910,7 @@ function getScene(editor) {
     var summary = editor.sceneSummary()
     var data = {
         scene: summary.scene,
+        sceneUuid: summary.sceneUuid,
         path: summary.path,
         dirty: summary.dirty,
         annotations: summary.annotations,
@@ -982,6 +1015,7 @@ function getMesh(editor, args) {
                     : _tuples(mesh.indices, 3)
     var data = {
         objectId: object.id,
+        uuid: object.uuid,
         name: object.name,
         transform: {
             position: object.position.slice(),
@@ -1088,6 +1122,7 @@ function _topologyObject(editor, id, mode) {
 function _topologySummary(editor, object, extras) {
     var data = {
         objectId: object.id,
+        uuid: object.uuid,
         name: object.name,
         vertexCount: object.mesh.uniqueToVertices.length,
         edgeCount: object.mesh.edges.length / 2,
@@ -1488,6 +1523,7 @@ function moveVertices(editor, args) {
         throw new Error(editor.lastError || "Could not move vertices")
     return success({
         objectId: object.id,
+        uuid: object.uuid,
         movedVertices: indices.length,
         delta: delta,
         stats: {
@@ -1531,6 +1567,7 @@ function moveVerticesBatch(editor, args) {
         throw new Error(editor.lastError || "Could not move vertices")
     return success({
         objectId: object.id,
+        uuid: object.uuid,
         movedVertices: moves.length,
         uniqueVerticesMoved: uniqueCount,
         moves: moves,
@@ -1561,6 +1598,7 @@ function createFaceTool(editor, args) {
                        : "Could not create a face from those vertices")
     return success({
         objectId: object.id,
+        uuid: object.uuid,
         faceIndex: result.faceIndex,
         vertices: result.vertices.slice(),
         faceCount: object.mesh.faces.length,
@@ -1592,6 +1630,7 @@ function createBone(editor, args) {
         throw new Error("Failed to create joint")
     return success({
         id: bone.id,
+        uuid: bone.uuid,
         name: bone.name,
         parentId: bone.parentId,
         head: bone.head.slice(),
@@ -1617,6 +1656,7 @@ function setBoneTransform(editor, args) {
     }
     return success({
         id: bone.id,
+        uuid: bone.uuid,
         head: bone.head.slice(),
         rotation: editor.boneEuler(bone.id),
         children: editor._allDescendants(bone.id).map(function(b) { return b.id })

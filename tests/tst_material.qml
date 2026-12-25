@@ -35,7 +35,7 @@ Item {
             editor.newScene()
             editor.addPrimitive("box")
             editor.addPrimitive("sphere")
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("box-1", false, false)
         }
 
         function test_presetMaterialRefreshesFields() {
@@ -50,15 +50,15 @@ Item {
 
         function test_textureFieldUpdates() {
             var path = String(Qt.resolvedUrl("../assets/demo/wood.png"))
-            editor.setObjectMaterial("obj-1", { texture: path })
+            editor.setObjectMaterial("box-1", { texture: path })
             compare(page.textureUrl, path)
             compare(page.textureName, "wood.png")
-            editor.setObjectMaterial("obj-1", { texture: "" })
+            editor.setObjectMaterial("box-1", { texture: "" })
             compare(page.textureName, qsTr("无贴图"))
         }
 
         function test_nestedMaterialChangesRefresh() {
-            editor.setObjectMaterial("obj-1", {
+            editor.setObjectMaterial("box-1", {
                 roughness: 0.187, metalness: 0.42, opacity: 0.75, emissive: 0.3
             })
             fuzzyCompare(page.roughness, 0.187, 0.0001)
@@ -68,25 +68,25 @@ Item {
         }
 
         function test_sharedMaterialAssignment() {
-            editor.selectObject("obj-1", false, false)
-            editor.selectObject("obj-2", true, false)
+            editor.selectObject("box-1", false, false)
+            editor.selectObject("sphere-1", true, false)
             var entry = editor.createMaterial("brass", true)
             verify(entry !== null)
-            compare(editor.objectById["obj-1"].materialId, entry.id)
-            compare(editor.objectById["obj-2"].materialId, entry.id)
+            compare(editor.objectById["box-1"].materialId, entry.id)
+            compare(editor.objectById["sphere-1"].materialId, entry.id)
             compare(editor.materialUsageCount(entry.id), 2)
             editor.setMaterial(entry.id, { roughness: 0.123 })
-            fuzzyCompare(editor.objectById["obj-1"].material.roughness, 0.123, 0.0001)
-            fuzzyCompare(editor.objectById["obj-2"].material.roughness, 0.123, 0.0001)
+            fuzzyCompare(editor.objectById["box-1"].material.roughness, 0.123, 0.0001)
+            fuzzyCompare(editor.objectById["sphere-1"].material.roughness, 0.123, 0.0001)
         }
 
         function test_uvPaneOpensWithLayout() {
-            uvPane.objectId = "obj-1"
+            uvPane.objectId = "box-1"
             uvPane.prepare()
             verify(uvPane.visible)
             verify(uvPane.editable)
-            verify(editor.objectById["obj-1"].mesh.faceUVs.length
-                   === editor.objectById["obj-1"].mesh.faces.length)
+            verify(editor.objectById["box-1"].mesh.faceUVs.length
+                   === editor.objectById["box-1"].mesh.faces.length)
             compare(uvPane.allPoints().length > 0, true)
         }
 

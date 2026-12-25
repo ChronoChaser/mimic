@@ -82,7 +82,7 @@ Popup {
                     { label: qsTr("界面语言"), value: qsTr("简体中文") },
                     { label: qsTr("MCP 服务"), value: root.mcp && root.mcp.running
                           ? qsTr("运行中 · 端口 %1").arg(root.mcp.port) : qsTr("关闭") },
-                    { label: qsTr("场景格式"), value: qsTr("Mimic JSON · v5") }
+                    { label: qsTr("场景格式"), value: qsTr("Mimic JSON · v6") }
                 ]
                 delegate: Item {
                     width: parent.width

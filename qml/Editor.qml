@@ -1,4 +1,5 @@
 import QtQuick
+import "js/identity.js" as Identity
 import "js/diorama.js" as Diorama
 import "js/annotations.js" as Notes
 import "js/math3d.js" as M
@@ -168,6 +169,7 @@ Item {
     property var vertexPointData: []
     property var boneVisuals: []
 
+    property string sceneUuid: Identity.uuid()
     property string sceneName: qsTr("未命名场景")
     property string filePath: ""
     property bool dirty: false
@@ -594,9 +596,7 @@ Item {
     readonly property string redoLabel: redoStack.length > 0
                                            ? redoStack[redoStack.length - 1].label : ""
 
-    property int nextObjectSerial: 1
-    property int nextBoneSerial: 1
-    property int nextMaterialSerial: 1
+    property var idCursors: Object.create(null)
     property var materials: []
     property var materialById: ({})
     property string activeMaterialId: ""
@@ -613,6 +613,7 @@ Item {
 
     function cloneMaterialEntry(material) {
         var copy = Materials.clone(material || {})
+        copy.uuid = material && material.uuid
         copy.id = material && material.id ? material.id : ""
         copy.name = material && material.name ? material.name : ""
         return copy
@@ -623,12 +624,6 @@ Item {
         for (var i = 0; i < materials.length; ++i)
             map[materials[i].id] = materials[i]
         materialById = map
-    }
-
-    function _newMaterialId() {
-        while (materialById["mat-" + nextMaterialSerial])
-            ++nextMaterialSerial
-        return "mat-" + (nextMaterialSerial++)
     }
 
     function _materialSignature(material) {
@@ -669,7 +664,8 @@ Item {
 
     function _addMaterialEntry(payload, name, id) {
         var entry = Materials.clone(payload || {})
-        entry.id = id || _newMaterialId()
+        entry.id = id || Identity.availableId(materialById, "mat", idCursors)
+        entry.uuid = Identity.uuid()
         entry.name = uniqueMaterialName(name || _materialNameForPayload(payload))
         materials = materials.concat([entry])
         materialById[entry.id] = entry
@@ -725,6 +721,7 @@ Item {
     function cloneObject(object) {
         return {
             id: object.id,
+            uuid: object.uuid,
             name: object.name,
             kind: object.kind,
             parentId: object.parentId || "",
@@ -743,6 +740,7 @@ Item {
     function cloneBone(bone) {
         return {
             id: bone.id,
+            uuid: bone.uuid,
             name: bone.name,
             parentId: bone.parentId || "",
             head: bone.head.slice(),
@@ -1116,6 +1114,7 @@ Item {
         var map = Object.create(null)
         for (var i = 0; i < objects.length; ++i)
             map[objects[i].id] = objects[i]
+        idCursors = Object.create(null)
         objectById = map
     }
 
@@ -1123,6 +1122,7 @@ Item {
         var map = Object.create(null)
         for (var i = 0; i < bones.length; ++i)
             map[bones[i].id] = bones[i]
+        idCursors.bone = 1
         boneById = map
     }
 
@@ -1156,33 +1156,14 @@ Item {
             _refreshIKTarget()
     }
 
-    function _syncSerials() {
-        var maxObject = 0
-        for (var i = 0; i < objects.length; ++i) {
-            var m = /^obj-(\d+)$/.exec(objects[i].id)
-            if (m)
-                maxObject = Math.max(maxObject, parseInt(m[1], 10))
-        }
-        nextObjectSerial = Math.max(nextObjectSerial, maxObject + 1)
-        var maxBone = 0
-        for (var b = 0; b < bones.length; ++b) {
-            var mb = /^bone-(\d+)$/.exec(bones[b].id)
-            if (mb)
-                maxBone = Math.max(maxBone, parseInt(mb[1], 10))
-        }
-        nextBoneSerial = Math.max(nextBoneSerial, maxBone + 1)
-    }
-
-    function _newObjectId() {
-        while (objectById["obj-" + nextObjectSerial])
-            ++nextObjectSerial
-        return "obj-" + (nextObjectSerial++)
+    function _newObjectId(kind) {
+        var prefix = kind === "group" ? "group" : kind === "imported" ? "import"
+                   : Mesh.primitiveDef(kind) ? kind : "mesh"
+        return Identity.availableId(objectById, prefix, idCursors)
     }
 
     function _newBoneId() {
-        while (boneById["bone-" + nextBoneSerial])
-            ++nextBoneSerial
-        return "bone-" + (nextBoneSerial++)
+        return Identity.availableId(boneById, "bone", idCursors)
     }
 
     // -----------------------------------------------------------------
@@ -1711,7 +1692,6 @@ Item {
             objects: objectCopies,
             materials: materialCopies,
             activeMaterialId: activeMaterialId,
-            nextMaterialSerial: nextMaterialSerial,
             bones: boneCopies,
             selectedObjectIds: selectedObjectIds.slice(),
             activeObjectId: activeObjectId,
@@ -1722,8 +1702,6 @@ Item {
             selectedVertices: selectedVertices.slice(),
             selectedEdges: selectedEdges.slice(),
             selectedFaces: selectedFaces.slice(),
-            nextObjectSerial: nextObjectSerial,
-            nextBoneSerial: nextBoneSerial,
             sceneName: sceneName
         }
     }
@@ -1788,7 +1766,6 @@ Item {
         materials = restoredMaterials
         materialById = ({})
         _rebuildMaterialMap()
-        nextMaterialSerial = state.nextMaterialSerial || 1
         var restoredObjects = []
         for (var i = 0; i < state.objects.length; ++i) {
             var restoredObject = cloneObject(state.objects[i])
@@ -1806,11 +1783,8 @@ Item {
         selectedAnnotation = state.selectedAnnotation
         objects = restoredObjects
         bones = restoredBones
-        nextObjectSerial = state.nextObjectSerial || 1
-        nextBoneSerial = state.nextBoneSerial || 1
         _rebuildObjectMap()
         _rebuildBoneMap()
-        _syncSerials()
         _ensureMaterialLibrary()
         _rebuildObjectModel()
         _rebuildBoneModel()
@@ -1996,7 +1970,8 @@ Item {
         if (!material && materialId)
             material = materialById[materialId] || null
         var object = {
-            id: options.id || _newObjectId(),
+            id: _newObjectId(group ? "group" : kind),
+            uuid: Identity.uuid(),
             name: options.name || uniqueObjectName(Mesh.defaultName(kind)),
             kind: group ? "group" : kind,
             parentId: options.parentId ? String(options.parentId) : "",
@@ -2243,6 +2218,7 @@ Item {
                     continue
                 var bone = {
                     id: _newBoneId(),
+                    uuid: Identity.uuid(),
                     name: uniqueBoneName(sourceBone.name || qsTr("骨骼")),
                     parentId: "",
                     head: sourceBone.head ? sourceBone.head.slice() : [0, 0, 0],
@@ -2739,8 +2715,10 @@ Item {
             objects = kept
             _rebuildObjectMap()
             _rebuildObjectModel()
-            for (var r = 0; r < removed.length; ++r)
+            for (var r = 0; r < removed.length; ++r) {
+                delete objectCollapsedIds[removed[r]]
                 objectRemoved(removed[r])
+            }
             var remaining = []
             for (var s = 0; s < selectedObjectIds.length; ++s) {
                 if (!toDelete[selectedObjectIds[s]] && objectById[selectedObjectIds[s]])
@@ -2778,7 +2756,8 @@ Item {
                 if (!source)
                     continue
                 var copy = cloneObject(source)
-                copy.id = _newObjectId()
+                copy.id = _newObjectId(source.kind)
+                copy.uuid = Identity.uuid()
                 copy.name = uniqueObjectName(source.name + " " + qsTr("副本"))
                 copy.parentId = source.parentId || ""
                 copy.position[0] += 0.35
@@ -3895,6 +3874,7 @@ Item {
             var next = cloneMaterial(entry)
             for (var key in patch)
                 next[key] = patch[key]
+            next.uuid = entry.uuid
             next.id = entry.id
             next.name = entry.name
             materialById[entry.id] = next
@@ -4194,7 +4174,6 @@ Item {
 
     function _afterBoneMutation() {
         _rebuildBoneMap()
-        _syncSerials()
         _rebuildBoneModel()
         _rebuildBoneVisuals()
         if (activeBoneId)
@@ -4434,6 +4413,7 @@ Item {
         performEdit(qsTr("添加骨骼"), function() {
             var bone = {
                 id: _newBoneId(),
+                uuid: Identity.uuid(),
                 name: options.name || uniqueBoneName(qsTr("骨骼")),
                 parentId: parentId,
                 head: head,
@@ -4949,6 +4929,7 @@ Item {
             var object = objects[i]
             objectData.push({
                 id: object.id,
+                uuid: object.uuid,
                 name: object.name,
                 kind: object.kind,
                 parentId: object.parentId || "",
@@ -4969,6 +4950,7 @@ Item {
                                ? previewBoneState[bones[b].id] : null
             boneData.push({
                 id: bones[b].id,
+                uuid: bones[b].uuid,
                 name: bones[b].name,
                 parentId: bones[b].parentId,
                 head: previewSaved ? previewSaved.head : bones[b].head,
@@ -4982,6 +4964,7 @@ Item {
             var material = materials[mi]
             materialData.push({
                 id: material.id,
+                uuid: material.uuid,
                 name: material.name,
                 color: material.color,
                 roughness: material.roughness,
@@ -4995,7 +4978,9 @@ Item {
         }
         var project = {
             format: "mimic-scene",
-            version: 5,
+            version: 6,
+            sceneUuid: sceneUuid,
+            nextAnnotationSerial: nextAnnotationSerial,
             annotations: annotations,
             name: nameOverride || sceneName,
             objects: objectData,
@@ -5048,7 +5033,7 @@ Item {
         }
         if (!data || data.format !== "mimic-scene"
                 || (data.version !== 1 && data.version !== 2 && data.version !== 3
-                    && data.version !== 4 && data.version !== 5)) {
+                    && data.version !== 4 && data.version !== 5 && data.version !== 6)) {
             lastError = qsTr("这不是有效的 Mimic 场景文件")
             return false
         }
@@ -5056,6 +5041,7 @@ Item {
         var newBones = []
         var mapBones = Object.create(null)
         try {
+            Identity.prepareScene(data)
             var boneList = data.bones || []
             for (var b = 0; b < boneList.length; ++b) {
                 var bd = boneList[b]
@@ -5066,6 +5052,7 @@ Item {
                     quat = [1, 0, 0, 0]
                 var bone = {
                     id: String(bd.id),
+                    uuid: bd.uuid,
                     name: String(bd.name || qsTr("骨骼")),
                     parentId: bd.parentId ? String(bd.parentId) : "",
                     head: [Number(bd.head[0]), Number(bd.head[1]), Number(bd.head[2])],
@@ -5085,6 +5072,7 @@ Item {
                     continue
                 var material = cloneMaterial(md)
                 material.id = String(md.id)
+                material.uuid = md.uuid
                 material.name = String(md.name || qsTr("材质"))
                 loadedMaterials.push(material)
                 materialMap[material.id] = material
@@ -5100,6 +5088,7 @@ Item {
                     throw new Error(qsTr("对象“%1”的网格无效").arg(od.name || od.id))
                 var object = {
                     id: String(od.id),
+                    uuid: od.uuid,
                     name: String(od.name || qsTr("网格")),
                     kind: String(isGroup ? "group" : (od.kind || "custom")),
                     parentId: od.parentId ? String(od.parentId) : "",
@@ -5124,7 +5113,7 @@ Item {
             var loadedIds = Object.create(null)
             for (var no = 0; no < newObjects.length; ++no)
                 loadedIds[newObjects[no].id] = newObjects[no]
-            var loadedNotes = data.version === 5 ? data.annotations : []
+            var loadedNotes = data.version >= 5 ? data.annotations : []
             Notes.validateList(loadedNotes, loadedIds)
             for (var np = 0; np < newObjects.length; ++np) {
                 var parentId = newObjects[np].parentId
@@ -5153,7 +5142,8 @@ Item {
         placingJoint = false
         placingAnnotation = false
         hiddenAnnotations = ({})
-        nextAnnotationSerial = 1
+        sceneUuid = data.sceneUuid
+        nextAnnotationSerial = data.version >= 6 && data.nextAnnotationSerial || 1
         for (var loaded of loadedNotes)
             nextAnnotationSerial = Math.max(nextAnnotationSerial, Number(loaded.id.slice(4)) + 1)
         annotations = loadedNotes
@@ -5163,11 +5153,9 @@ Item {
         materials = loadedMaterials
         materialById = materialMap
         activeMaterialId = ""
-        nextMaterialSerial = loadedMaterials.length + 1
         _rebuildObjectMap()
         _ensureMaterialLibrary()
         _rebuildBoneMap()
-        _syncSerials()
         _rebuildObjectModel()
         _rebuildBoneModel()
         undoStack = []
@@ -5235,6 +5223,8 @@ Item {
     }
 
     function _resetDocument(name) {
+        sceneUuid = Identity.uuid()
+        idCursors = Object.create(null)
         annotations = []
         nextAnnotationSerial = 1
         hiddenAnnotations = ({})
@@ -5252,7 +5242,6 @@ Item {
         materials = []
         materialById = ({})
         activeMaterialId = ""
-        nextMaterialSerial = 1
         bonePreviewActive = false
         previewBoneState = ({})
         previewRestLocal = ({})
@@ -5273,8 +5262,6 @@ Item {
         redoStack = []
         transactionActive = false
         pendingEdit = null
-        nextObjectSerial = 1
-        nextBoneSerial = 1
         sceneName = name || qsTr("未命名场景")
         filePath = ""
         dirty = false
@@ -5338,7 +5325,7 @@ Item {
         objectCollapsedIds = collapsed
         _ensureMaterialLibrary()
 
-        var hinge = {id:_newBoneId(), name:qsTr("箱盖铰链"), parentId:"",
+        var hinge = {id:_newBoneId(), uuid:Identity.uuid(), name:qsTr("箱盖铰链"), parentId:"",
                      head:objectWorldPoint(scene.lid.id,[0,0,0]),
                      quat:objectWorldTransform(scene.lid.id).quaternion,
                      length:.65, limit:75}
@@ -5347,7 +5334,7 @@ Item {
             var head = objectWorldPoint(scene.tail.id,path[i].slice(0,3))
             var end = objectWorldPoint(scene.tail.id,path[Math.min(i+2,path.length-1)].slice(0,3))
             var dir = M.normalize(M.sub(end,head))
-            chain.push({id:_newBoneId(), name:qsTr("尾巴 %1").arg(chain.length+1),
+            chain.push({id:_newBoneId(), uuid:Identity.uuid(), name:qsTr("尾巴 %1").arg(chain.length+1),
                         parentId:chain.length ? chain[chain.length-1].id : "",
                         head:head, length:M.distance(head,end), limit:60,
                         quat:M.quatNormalize([1+dir[1],dir[2],0,-dir[0]])})
@@ -5410,6 +5397,7 @@ Item {
             return null
         var result = {
             id: object.id,
+            uuid: object.uuid,
             name: object.name,
             kind: object.kind,
             parentId: object.parentId || "",
@@ -5455,6 +5443,7 @@ Item {
         for (var b = 0; b < bones.length; ++b) {
             boneSummaries.push({
                 id: bones[b].id,
+                uuid: bones[b].uuid,
                 name: bones[b].name,
                 parentId: bones[b].parentId,
                 head: bones[b].head.slice(),
@@ -5466,6 +5455,7 @@ Item {
         for (var m = 0; m < materials.length; ++m) {
             materialSummaries.push({
                 id: materials[m].id,
+                uuid: materials[m].uuid,
                 name: materials[m].name,
                 color: materials[m].color,
                 roughness: materials[m].roughness,
@@ -5477,6 +5467,7 @@ Item {
         }
         return {
             scene: sceneName,
+            sceneUuid: sceneUuid,
             path: filePath,
             dirty: dirty,
             annotations: Notes.counts(annotations),

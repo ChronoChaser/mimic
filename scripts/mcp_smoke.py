@@ -162,6 +162,13 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         "roughness": 0.4,
     })
     cube_id = created["id"]
+    cube_uuid = created["uuid"]
+    require(cube_uuid and cube_uuid != scene["sceneUuid"], "missing persistent ID")
+    stale = rpc(url, "tools/call", {"name": "delete_objects",
+                "arguments": {"ids": [cube_id], "expectedUuids": [scene["sceneUuid"]]}})
+    require(stale.get("isError") is True, "accepted stale UUID")
+    actual = call_tool(url, "get_mesh", {"objectId": cube_id, "expectedUuid": cube_uuid})
+    require(actual.get("uuid") == cube_uuid, "get_mesh UUID mismatch")
     require(created["name"] == "MCP smoke cube", "created object name mismatch")
     note = call_tool(url, "create_annotation", {
         "by": "smoke", "position": [3, 0.5, 1], "objectId": cube_id,
@@ -322,6 +329,8 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         saved_scene = json.loads(save_path.read_text())
         require(saved_scene.get("format") == "mimic-scene",
                 "saved file is not a Mimic scene")
+        require(saved_scene.get("version") == 6 and saved_scene.get("sceneUuid") == scene["sceneUuid"],
+                "save_scene should preserve scene identity")
         scene_after_save = call_tool(url, "get_scene")
         require(Path(scene_after_save["path"]).resolve() == save_path,
                 "save_scene did not update the current scene path")
