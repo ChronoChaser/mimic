@@ -16,6 +16,8 @@ Item {
         ? 2 * editor.cameraDistance * Math.tan(editor.cameraFov * Math.PI / 360)
         : 6
     property bool welcomeActive: false
+    property var recentFiles: []
+    signal welcomeRecentRequested(string path)
     // MCP viewport captures temporarily turn this off for a clean image.
     property bool showAnnotations: true
     property bool showHud: true
@@ -1894,6 +1896,8 @@ Item {
     WelcomeOverlay {
         anchors.fill: parent
         active: viewport.showHud && viewport.welcomeActive && editor.objectCount === 0
+        recentFiles: viewport.recentFiles
+        onOpenRecent: function(path) { viewport.welcomeRecentRequested(path) }
         onStartBlank: viewport.welcomeDismissed()
         onOpenExample: viewport.welcomeExampleRequested()
         onOpenProject: viewport.welcomeOpenRequested()

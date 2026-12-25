@@ -24,10 +24,11 @@ ApplicationWindow {
 
     property bool textEntryActive: false
     property bool forceClose: false
+    readonly property alias projectFiles: fileIo
     property bool welcomeActive: true
     property string pendingAction: ""
     property string pendingOpenPath: ""
-    property var recentFiles: []
+
     property string viewportLayout: "single"
     property string layoutBeforeUV: "single"
     property int startupMcpPort: MIMIC_MCP_PORT
@@ -190,7 +191,8 @@ ApplicationWindow {
             editor: editor
             mcp: mcp
             mcpPort: window.startupMcpPort > 0 ? window.startupMcpPort : 6712
-            recentFiles: window.recentFiles
+            recentFiles: fileIo.recentProjects
+            recentEnabled: fileIo.recentEnabled
             onDuplicateRequested: window.duplicateSelection()
             onDeleteRequested: window.deleteSelection()
             onSelectAllRequested: window.selectAllAction()
@@ -308,6 +310,8 @@ ApplicationWindow {
                         editor: editor
                         layoutMode: window.viewportLayout
                         welcomeActive: window.welcomeActive
+                        recentFiles: fileIo.recentProjects
+                        onWelcomeRecentRequested: function(path) { window.openRecentFile(path) }
                         onDeleteRequested: window.deleteSelection()
                         onLayoutRequested: function(mode) { window.setViewportLayout(mode) }
                         onWelcomeDismissed: window.welcomeActive = false
@@ -540,6 +544,7 @@ ApplicationWindow {
 
     SettingsDialog {
         id: settingsDialog
+        fileIo: window.projectFiles
         editor: editor
         mcp: mcp
         onCloseRequested: close()
@@ -826,7 +831,6 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        recentFiles = fileIo.recentFiles()
         mcp.toolDefinitions = McpTools.definitions()
         if (startupMcpPort > 0) {
             if (!mcp.start(startupMcpPort))
@@ -947,7 +951,6 @@ ApplicationWindow {
 
     function addRecentFile(path) {
         fileIo.addRecentFile(path)
-        recentFiles = fileIo.recentFiles()
     }
 
     function openRecentFile(path) {

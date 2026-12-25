@@ -9,6 +9,7 @@ Item {
     property var mcp: null
     property int mcpPort: 6712
     property var recentFiles: []
+    property bool recentEnabled: true
     signal duplicateRequested()
     signal deleteRequested()
     signal selectAllRequested()
@@ -101,7 +102,7 @@ Item {
             ] },
             { separator: true },
             { id: "quit", label: qsTr("退出"), shortcut: "Ctrl+Q" }
-        ]
+        ].filter(function(item) { return item.id !== "recent" || root.recentEnabled })
         onTriggered: function(id) {
             if (id.indexOf("recent:") === 0) root.recentFileRequested(id.substring(7))
             else if (id === "new") root.newSceneRequested()

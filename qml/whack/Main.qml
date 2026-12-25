@@ -22,6 +22,7 @@ ApplicationWindow {
     property url savedUrl
     property bool allowClose: false
     property string pending: ""
+    property string recentPath: ""
     property string channel: "rotation.z"
     readonly property alias animator: anim
     readonly property var scene: anim.editor
@@ -29,13 +30,19 @@ ApplicationWindow {
     readonly property string target: scene.activeObjectData ? scene.activeObjectData.uuid : ""
     readonly property bool editable: anim.canAnimate(scene.activeObjectData)
     readonly property var currentKey: anim.keysFor(target,channel).find(function(k){return k.frame===anim.frame}) || null
-    readonly property bool canOpenDialog: !textEntryActive && !helpDialog.visible && !discard.visible
+    readonly property bool canOpenDialog: !preferences.visible && !textEntryActive && !helpDialog.visible && !discard.visible
                                           && !removeClip.visible && !scene.transactionActive
                                           && !openDialog.visible && !saveDialog.visible && !exportDialog.visible
     readonly property bool keysEnabled: canOpenDialog && anim.loaded
 
     Whack.Animator { id: anim }
     FileIo { id: io }
+    SettingsDialog {
+        id: preferences
+        fileIo: io
+        mode: "preferences"
+        onCloseRequested: close()
+    }
     WhackAssets { id: assets }
     ViewportCapture { id: capture }
     McpServer {
@@ -111,6 +118,7 @@ ApplicationWindow {
             if (!String(url).toLowerCase().endsWith(".whack")) throw new Error(qsTr("请使用 .whack 扩展名"))
             if (!io.writeText(url,Project.serialize(anim,assets))) throw new Error(io.lastError)
             savedUrl=url
+            io.addRecentFile(io.toLocalPath(url))
             anim.markSaved()
             toast.show(qsTr("已保存项目"),"success")
         } catch (err) { toast.show(err.message,"error") }
@@ -122,6 +130,7 @@ ApplicationWindow {
             if (!data) throw new Error(io.lastError || qsTr("空文件"))
             Project.open(anim,assets,data,importing)
             savedUrl=importing ? "" : url
+            io.addRecentFile(io.toLocalPath(url))
             if (importing) toast.show(qsTr("已导入场景副本，源模型保持不变"),"success")
         } catch (err) { toast.show(err.message,"error") }
     }
@@ -133,6 +142,7 @@ ApplicationWindow {
     }
     function proceed() {
         if(pending==="quit") { allowClose=true; close() }
+        else if(pending==="recent") open(io.fromLocalPath(recentPath))
         else if(pending==="demo") {
             savedUrl=""
             check(Demo.load(anim,assets))
@@ -157,6 +167,8 @@ ApplicationWindow {
         anchors.topMargin: Ui.topBarHeight
         active: !anim.loaded
         animationMode: true
+        recentFiles: io.recentProjects
+        onOpenRecent: function(path) { studio.recentPath=path; studio.request("recent") }
         onStartBlank: studio.request("import")
         onOpenExample: studio.request("demo")
         onOpenProject: studio.request("open")
@@ -237,6 +249,12 @@ ApplicationWindow {
                 FlatButton { id: helpButton; text: qsTr("帮助"); active: help.visible; onClicked: help.open() }
             ]
             accessories: [
+                IconButton {
+                    icon: "settings"
+                    tooltip: qsTr("用户偏好设置")
+                    active: preferences.visible
+                    onClicked: { anim.pause(); preferences.open() }
+                },
                 FlatButton {
                     enabled: anim.loaded
                     active: anim.autoKey
@@ -251,15 +269,20 @@ ApplicationWindow {
                 menuWidth: 270
                 items: [
                     {id:"open", label:qsTr("打开项目 / 导入场景副本…"), icon:"folder", shortcut:"Ctrl+O"},
+                    {id:"recent",label:qsTr("最近打开的文件"),icon:"folder",
+                     children: io.recentProjects.length ? io.recentProjects.map(function(path) {
+                         return {id:"recent:"+path,label:io.fileName(io.fromLocalPath(path)),icon:"file"}
+                     }) : [{label:qsTr("无最近文件"), enabled:false}]},
                     {id:"demo", label:qsTr("Mimi & Mimic · 示例"), icon:"spark"},
                     {separator:true},
                     {id:"save", label:qsTr("保存项目"), icon:"save", shortcut:"Ctrl+S", enabled:anim.loaded},
                     {id:"as", label:qsTr("另存为…"), shortcut:"Ctrl+Shift+S", enabled:anim.loaded},
                     {separator:true},
                     {id:"glb", label:qsTr("导出 GLB 动画…"), icon:"export", enabled:anim.loaded}
-                ]
+                ].filter(function(item){return item.id!=="recent" || io.recentEnabled})
                 onTriggered: function(id) {
-                    if (id==="save") studio.save(studio.savedUrl)
+                    if (id.startsWith("recent:")) { studio.recentPath=id.slice(7); studio.request("recent") }
+                    else if (id==="save") studio.save(studio.savedUrl)
                     else if (id==="as") studio.save("")
                     else if (id==="glb") exportDialog.open()
                     else studio.request(id)

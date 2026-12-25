@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import "../ui"
 import "../js/theme.js" as Ui
 
@@ -9,6 +10,13 @@ Item {
     id: root
     property bool animationMode: false
     property bool active: false
+    property var recentFiles: []
+    property var actions: [
+        {key:"new", icon:"newFile", label:animationMode ? qsTr("从 Mimic 场景新建") : qsTr("空白场景")},
+        {key:"open", icon:"folder", label:qsTr("打开已有项目")},
+        {key:"example", icon:"spark", label:qsTr("Mimi & Mimic · 示例")}
+    ]
+    signal openRecent(string path)
     signal startBlank()
     signal openExample()
     signal openProject()
@@ -30,7 +38,7 @@ Item {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.min(568, root.width - 56)
+        width: Math.max(0, Math.min(654, root.width - 32))
         height: content.implicitHeight + 54
         radius: 16
         color: Ui.alpha(Ui.surfaceRaised, 0.97)
@@ -79,139 +87,96 @@ Item {
             Item { width: 1; height: 18 }
 
             Row {
+                id: choices
                 width: parent.width
-                spacing: 12
-
-                // Blank scene
-                Item {
-                    id: blankTile
-                    width: (parent.width - 12) / 2
-                    height: 96
-                    Rectangle {
-                        anchors.fill: parent
+                spacing: 10
+                Repeater {
+                    model: root.actions
+                    delegate: Rectangle {
+                        id: tile
+                        required property var modelData
+                        objectName: "welcome-" + modelData.key
+                        width: (choices.width - (root.actions.length-1)*choices.spacing) / root.actions.length
+                        height: 96
                         radius: 10
-                        color: blankHover.hovered ? Ui.surfaceHover : Ui.surface
-                        border.width: 1
-                        border.color: blankHover.hovered ? Ui.alpha(Ui.accent, 0.55)
-                                                         : Ui.alpha("#FFFFFF", 0.08)
+                        color: tileHover.hovered ? Ui.surfaceHover : Ui.surface
+                        border.color: tileHover.hovered ? Ui.accent : Ui.borderStrong
                         Behavior on color { ColorAnimation { duration: 100 } }
-                        Behavior on border.color { ColorAnimation { duration: 100 } }
-                    }
-                    Column {
-                        x: 15
-                        y: 14
-                        width: parent.width - 30
-                        spacing: 6
                         Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 8
+                            x: 12; y: 12; width: 30; height: 30; radius: 8
                             color: Ui.accentSoft
                             Icon {
                                 anchors.centerIn: parent
-                                name: "newFile"
-                                size: 17
-                                color: Ui.accentBright
+                                name: tile.modelData.icon
+                                size: 17; color: Ui.accentBright
                             }
                         }
                         Text {
-                            text: root.animationMode ? qsTr("从 Mimic 场景新建") : qsTr("空白场景")
+                            x: 12; y: 44; width: parent.width - 24; height: 46
+                            verticalAlignment: Text.AlignVCenter
+                            text: tile.modelData.label
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
                             color: Ui.text
                             font.family: Ui.fontFamily
                             font.pixelSize: Ui.headingSize
                             font.weight: Ui.headingWeight
                         }
-                    }
-                    HoverHandler { id: blankHover }
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.startBlank()
-                    }
-                }
-
-                // Starter project
-                Item {
-                    id: exampleTile
-                    width: (parent.width - 12) / 2
-                    height: 96
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 10
-                        color: exampleHover.hovered ? Ui.alpha(Ui.accentSoft, 0.62) : Ui.surface
-                        border.width: 1
-                        border.color: exampleHover.hovered ? Ui.accent : Ui.alpha(Ui.accent, 0.24)
-                        Behavior on color { ColorAnimation { duration: 100 } }
-                        Behavior on border.color { ColorAnimation { duration: 100 } }
-                    }
-                    Column {
-                        x: 15
-                        y: 14
-                        width: parent.width - 30
-                        spacing: 6
-                        Rectangle {
-                            width: 30
-                            height: 30
-                            radius: 8
-                            color: Ui.alpha(Ui.accent, 0.13)
-                            BrandMark {
-                                anchors.centerIn: parent
-                                size: 26
+                        HoverHandler { id: tileHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (tile.modelData.key==="new") root.startBlank()
+                                else if (tile.modelData.key==="open") root.openProject()
+                                else root.openExample()
                             }
                         }
-                        Text {
-                            text: qsTr("Mimi & Mimic · 示例")
-                            color: Ui.accentBright
-                            font.family: Ui.fontFamily
-                            font.pixelSize: Ui.headingSize
-                            font.weight: Ui.headingWeight
-                        }
-                    }
-                    HoverHandler { id: exampleHover }
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openExample()
                     }
                 }
             }
-
-            Item { width: 1; height: 15 }
-
-            Item {
+            Column {
                 width: parent.width
-                height: 28
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 7
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "folder"
-                        size: 14
-                        color: openHover.hovered ? Ui.text : Ui.textMuted
+                visible: root.recentFiles.length > 0
+                Item { width:1; height:14 }
+                SectionHeader { width:parent.width; title:qsTr("最近使用的项目") }
+                ListView {
+                    id: recent
+                    objectName: "recentList"
+                    width: parent.width
+                    height: Math.min(6*42,count*42,Math.max(42,root.height-400))
+                    model: root.recentFiles
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Rectangle {
+                        required property string modelData
+                        required property int index
+                        width: recent.width - (recent.contentHeight>recent.height ? 12 : 0)
+                        height: 42
+                        radius: 5
+                        color: over.hovered ? Ui.surfaceHover : index%2 ? "transparent" : Ui.surface
+                        Icon { x:10; anchors.verticalCenter:parent.verticalCenter; name:"file"; color:Ui.accentBright }
+                        Column {
+                            x: 38; width:parent.width-50; anchors.verticalCenter:parent.verticalCenter
+                            Text {
+                                width:parent.width; text:modelData.split(/[\\/]/).pop()
+                                textFormat:Text.PlainText; elide:Text.ElideMiddle
+                                color:Ui.text; font.pixelSize:Ui.bodySize; font.weight:Ui.actionWeight
+                            }
+                            Text {
+                                width:parent.width; text:modelData; textFormat:Text.PlainText
+                                elide:Text.ElideMiddle; color:Ui.textMuted; font.pixelSize:Ui.captionSize
+                            }
+                        }
+                        HoverHandler { id: over }
+                        MouseArea {
+                            anchors.fill:parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.openRecent(modelData)
+                        }
                     }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("打开已有项目")
-                        color: openHover.hovered ? Ui.text : Ui.textSecondary
-                        font.family: Ui.fontFamily
-                        font.pixelSize: Ui.bodySize
-                    }
-                    Icon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: "arrowRight"
-                        size: 12
-                        color: openHover.hovered ? Ui.accent : Ui.textFaint
-                    }
-                }
-                HoverHandler { id: openHover }
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openProject()
                 }
             }
 

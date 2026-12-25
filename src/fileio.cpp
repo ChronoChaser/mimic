@@ -141,16 +141,51 @@ QString FileIo::resolveMcpOutputPath(const QString &fileName) const
     return path;
 }
 
+// Preserve Mimic's existing preferences while isolating each application's list.
+static QSettings projectSettings()
+{
+    return QSettings(QStringLiteral("Mimic"), QCoreApplication::applicationName());
+}
+
+bool FileIo::recentEnabled() const
+{
+    return projectSettings().value(QStringLiteral("recentEnabled"), true).toBool();
+}
+
+void FileIo::setRecentEnabled(bool enabled)
+{
+    projectSettings().setValue(QStringLiteral("recentEnabled"), enabled);
+    emit recentFilesChanged();
+}
+
+int FileIo::recentLimit() const
+{
+    return qBound(1, projectSettings().value(QStringLiteral("recentLimit"), 10).toInt(), 16);
+}
+
+void FileIo::setRecentLimit(int limit)
+{
+    auto settings = projectSettings();
+    limit = qBound(1, limit, 16);
+    settings.setValue(QStringLiteral("recentLimit"), limit);
+    settings.setValue(QStringLiteral("recentFiles"),
+                      settings.value(QStringLiteral("recentFiles")).toStringList().mid(0, limit));
+    emit recentFilesChanged();
+}
+
 QStringList FileIo::recentFiles() const
 {
-    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
-    const QStringList stored = settings.value(QStringLiteral("recentFiles")).toStringList();
+    if (!recentEnabled())
+        return {};
+    auto settings = projectSettings();
+    const auto stored = settings.value(QStringLiteral("recentFiles")).toStringList();
+    const int limit = recentLimit();
     QStringList result;
     for (const QString &path : stored) {
-        if (path.isEmpty() || !QFileInfo::exists(path) || result.contains(path))
+        if (path.isEmpty() || !QFileInfo(path).isFile() || result.contains(path))
             continue;
         result.append(path);
-        if (result.size() >= 10)
+        if (result.size() >= limit)
             break;
     }
     if (result != stored)
@@ -158,24 +193,22 @@ QStringList FileIo::recentFiles() const
     return result;
 }
 
-void FileIo::addRecentFile(const QString &path) const
+void FileIo::addRecentFile(const QString &path)
 {
-    if (path.isEmpty())
+    if (path.isEmpty() || !recentEnabled() || !QFileInfo(path).isFile())
         return;
     const QString absolute = QFileInfo(path).absoluteFilePath();
-    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
-    QStringList recent = settings.value(QStringLiteral("recentFiles")).toStringList();
+    QStringList recent = recentFiles();
     recent.removeAll(absolute);
     recent.prepend(absolute);
-    while (recent.size() > 10)
-        recent.removeLast();
-    settings.setValue(QStringLiteral("recentFiles"), recent);
+    projectSettings().setValue(QStringLiteral("recentFiles"), recent.mid(0, recentLimit()));
+    emit recentFilesChanged();
 }
 
-void FileIo::clearRecentFiles() const
+void FileIo::clearRecentFiles()
 {
-    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
-    settings.remove(QStringLiteral("recentFiles"));
+    projectSettings().remove(QStringLiteral("recentFiles"));
+    emit recentFilesChanged();
 }
 
 QString FileIo::readText(const QUrl &url) const

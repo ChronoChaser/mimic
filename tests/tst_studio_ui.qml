@@ -51,6 +51,8 @@ Item {
         animationMode: true
     }
     SignalSpy { id: demo; target: welcome; signalName: "openExample" }
+    SignalSpy { id: openProject; target: welcome; signalName: "openProject" }
+    SignalSpy { id: openRecent; target: welcome; signalName: "openRecent" }
     SignalSpy { id: create; target: welcome; signalName: "startBlank" }
 
     TestCase {
@@ -99,10 +101,20 @@ Item {
         function test_startOptions() {
             welcome.active = true
             waitForRendering(welcome)
-            mouseClick(welcome,welcome.width/2-100,welcome.height/2+20)
+            mouseClick(findChild(welcome,"welcome-new"))
             compare(create.count,1)
-            mouseClick(welcome,welcome.width/2+100,welcome.height/2+20)
+            mouseClick(findChild(welcome,"welcome-example"))
             compare(demo.count,1)
+            mouseClick(findChild(welcome,"welcome-open"))
+            compare(openProject.count,1)
+            welcome.recentFiles = Array.from({length:12},function(_,i){return "/tmp/example"+i+".whack"})
+            var list=findChild(welcome,"recentList")
+            tryCompare(list,"count",12)
+            waitForRendering(list)
+            verify(list.height < list.contentHeight)
+            mouseClick(list,65,18)
+            compare(openRecent.signalArguments[0][0],welcome.recentFiles[0])
+            welcome.recentFiles=[]
             welcome.active = false
         }
     }

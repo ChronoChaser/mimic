@@ -6,6 +6,7 @@ Popup {
     id: root
     property var editor: null
     property var mcp: null
+    property var fileIo: null
     property string mode: "system" // system | preferences
     signal closeRequested()
     signal resetPanelLayoutRequested()
@@ -115,7 +116,39 @@ Popup {
         }
 
         Column {
-            visible: root.mode === "preferences"
+            visible: root.mode === "preferences" && !!root.fileIo
+            width: parent.width
+            spacing: 8
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("记录并显示最近使用的项目")
+                checked: !!root.fileIo && root.fileIo.recentEnabled
+                onToggled: function(v) { root.fileIo.recentEnabled = v }
+            }
+            Row {
+                spacing: 12
+                Text {
+                    text: qsTr("保留项目数（1–16）")
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Ui.textSecondary
+                    font.pixelSize: Ui.bodySize
+                }
+                NumberField {
+                    width: 68; step: 1; decimals: 0; minimum: 1; maximum: 16
+                    enabled: !!root.fileIo && root.fileIo.recentEnabled
+                    value: root.fileIo ? root.fileIo.recentLimit : 10
+                    onEdited: function(v) { root.fileIo.recentLimit = Math.round(v); sync() }
+                }
+                FlatButton {
+                    text: qsTr("清空列表")
+                    compact: true
+                    onClicked: root.fileIo.clearRecentFiles()
+                }
+            }
+        }
+
+        Column {
+            visible: root.mode === "preferences" && !!root.editor
             width: parent.width
             spacing: 7
 
