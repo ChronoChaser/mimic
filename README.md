@@ -100,4 +100,4 @@ Mimic 自有代码以 **GNU GPL v3.0 或更高版本（GPL-3.0-or-later）** 发
 
 ## 已知限制
 
-Mimic v0.15.0 专注建模，动画由 Whack v0.2.0 负责。Mimic 暂不支持权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。
+Mimic v0.15.1 专注建模，动画由 Whack v0.2.1 负责。Mimic 暂不支持权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。
