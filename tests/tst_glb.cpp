@@ -3,6 +3,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QtEndian>
 #include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
@@ -13,6 +17,58 @@ class GlbTest : public QObject
     Q_OBJECT
 
 private slots:
+    void rigidHierarchyAndAnimation()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString path = temp.filePath(QStringLiteral("rigid.glb"));
+        QVariantMap channel{{"node", 0}, {"path", "rotation"}, {"interpolation", "LINEAR"},
+                            {"times", QVariantList{0, 0.5}},
+                            {"values", QVariantList{0, 0, 0, 1, 0, 0, 1, 0}}};
+        QVariantMap clip{{"name", "Turn"}, {"channels", QVariantList{channel}},
+                         {"extras", QVariantMap{{"loop", true}}}};
+        QVariantMap child{{"node", QVariantMap{{"name", "Rotor"}, {"translation", QVariantList{2, 0, 0}}}},
+                          {"positions", QVariantList{0, 0, 0, 1, 0, 0, 0, 1, 0}},
+                          {"indices", QVariantList{0, 1, 2}}, {"parent", 1},
+                          {"clips", QVariantList{clip}}};
+        QVariantMap group{{"node", QVariantMap{{"name", "Root"}}}, {"group", true}, {"parent", -1}};
+        QString error;
+        QVERIFY2(GlbBinary::writeFile(path, {child, group}, error), qPrintable(error));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto bytes = file.readAll();
+        file.close();
+        QVERIFY(bytes.size() >= 20);
+        const auto jsonSize = qFromLittleEndian<quint32>(bytes.constData() + 12);
+        const auto root = QJsonDocument::fromJson(bytes.mid(20, jsonSize)).object();
+        QCOMPARE(root["scenes"][0]["nodes"].toArray(), QJsonArray{1});
+        QCOMPARE(root["nodes"][1]["children"].toArray(), QJsonArray{0});
+        QVERIFY(root["nodes"][1]["mesh"].isUndefined());
+        QCOMPARE(root["nodes"][0]["translation"][0].toInt(), 2);
+        QCOMPARE(root["nodes"][0]["mesh"].toInt(-1), 0);
+        const auto animation = root["animations"][0].toObject();
+        QCOMPARE(animation["name"].toString(), QStringLiteral("Turn"));
+        QVERIFY(animation["extras"]["loop"].toBool());
+        QCOMPARE(animation["channels"][0]["target"]["node"].toInt(-1), 0);
+        QCOMPARE(animation["channels"][0]["target"]["path"].toString(), QStringLiteral("rotation"));
+        const auto sampler = animation["samplers"][0].toObject();
+        const auto input = root["accessors"][sampler["input"].toInt()].toObject();
+        const auto output = root["accessors"][sampler["output"].toInt()].toObject();
+        QCOMPARE(input["min"].toArray(), QJsonArray{0});
+        QCOMPARE(input["max"].toArray(), QJsonArray{0.5});
+        QCOMPARE(output["type"].toString(), QStringLiteral("VEC4"));
+        QCOMPARE(output["count"].toInt(), 2);
+        QVERIFY(root["bufferViews"][input["bufferView"].toInt()]["target"].isUndefined());
+        QVERIFY(root["bufferViews"][output["bufferView"].toInt()]["target"].isUndefined());
+
+        channel["times"] = QVariantList{0, 0};
+        clip["channels"] = QVariantList{channel};
+        child["clips"] = QVariantList{clip};
+        QVERIFY(!GlbBinary::writeFile(path, {child, group}, error));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), bytes);
+    }
+
     void roundTripGeometryAndUv()
     {
         QTemporaryDir temp;

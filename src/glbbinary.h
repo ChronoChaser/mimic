@@ -12,7 +12,8 @@ namespace GlbBinary {
 QVariantMap readFile(const QString &path);
 
 // Write parts (render positions/indices/normals/UVs + simple materials) as a
-// self-contained GLB. Geometry transforms are expected to be baked already.
+// self-contained GLB. Mimic supplies baked positions. Whack supplies local
+// positions, a node TRS and parent index per part, and clips on the first part.
 bool writeFile(const QString &path, const QVariantList &parts, QString &error);
 
 } // namespace GlbBinary
