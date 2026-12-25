@@ -5423,7 +5423,17 @@ Item {
     }
 
     function loadDemo() {
+        buildDiorama(false)
+    }
+
+    // Whack uses the same geometry, with rigid pivots instead of skin bindings.
+    function buildDiorama(rigid) {
         var scene = Diorama.build()
+        var tailRoot = scene.tailPath[0].slice(0,3)
+        if (rigid) {
+            scene.lid.pitch = -13
+            scene.tail.position = tailRoot
+        }
         _resetDocument(qsTr("Mimi & Mimic · 发现宝箱了！"))
         var list = [], collapsed = {}, library = {}
         // Populate the document in one pass. MeshLayer builds its nodes
@@ -5432,7 +5442,7 @@ Item {
             var group = _createObject("group", {
                 group:true, name:g.name, position:g.position, rotation:[g.pitch || 0,g.yaw,0],
                 // Protect the world-space bind pose from parent transforms.
-                locked:g === scene.mimi || g === scene.chest || g === scene.tail || g === scene.lid,
+                locked:!rigid && (g === scene.mimi || g === scene.chest || g === scene.tail || g === scene.lid),
                 parentId:g.parent ? g.parent.id : ""
             })
             g.id = group.id
@@ -5445,7 +5455,8 @@ Item {
                 var key = p.material.name
                 if (!library[key]) library[key] = _addMaterialEntry(p.material,key)
                 var obj = _createObject("custom", {
-                    name:p.name, mesh:geom.mesh, position:geom.position,
+                    name:p.name, mesh:geom.mesh,
+                    position:rigid && g === scene.tail ? M.sub(geom.position,tailRoot) : geom.position,
                     parentId:g.id, material:library[key]
                 })
                 list.push(obj)
@@ -5456,28 +5467,8 @@ Item {
         objectCollapsedIds = collapsed
         _ensureMaterialLibrary()
 
-        var hinge = {id:_newBoneId(), uuid:Identity.uuid(), name:qsTr("箱盖铰链"), parentId:"",
-                     head:objectWorldPoint(scene.lid.id,[0,0,0]),
-                     quat:objectWorldTransform(scene.lid.id).quaternion,
-                     length:.65, limit:75}
-        var chain = [], path = scene.tailPath
-        for (var i=0;i<path.length-1;i+=2) {
-            var head = objectWorldPoint(scene.tail.id,path[i].slice(0,3))
-            var end = objectWorldPoint(scene.tail.id,path[Math.min(i+2,path.length-1)].slice(0,3))
-            var dir = M.normalize(M.sub(end,head))
-            chain.push({id:_newBoneId(), uuid:Identity.uuid(), name:qsTr("尾巴 %1").arg(chain.length+1),
-                        parentId:chain.length ? chain[chain.length-1].id : "",
-                        head:head, length:M.distance(head,end), limit:60,
-                        quat:M.quatNormalize([1+dir[1],dir[2],0,-dir[0]])})
-        }
-        bones = [hinge].concat(chain)
-        _rebuildBoneMap()
-        for (var o of objects) {
-            if (o.parentId === scene.lid.id || o.parentId === scene.tail.id)
-                o.skin = Skin.bind(o.mesh,o.parentId === scene.lid.id ? [hinge] : chain,
-                                   o,objectWorldTransform(o))
-        }
-        hinge.quat = M.quatMul(hinge.quat,M.quatFromAxisAngle([1,0,0],-13))
+        if (!rigid) bindDiorama(scene)
+        else _rebuildBoneMap()
         _rebuildBoneModel()
         _rebuildObjectModel()
         _rebuildBoneVisuals()
@@ -5517,6 +5508,34 @@ Item {
         selectionChanged()
         historyChanged()
         documentChanged()
+        return {lid:objectById[scene.lid.id], tail:objectById[scene.tail.id],
+                mimi:objectById[scene.mimi.id], face:objectById[scene.face.id],
+                chest:objectById[scene.chest.id]}
+    }
+
+    function bindDiorama(scene) {
+        var hinge = {id:_newBoneId(), uuid:Identity.uuid(), name:qsTr("箱盖铰链"), parentId:"",
+                     head:objectWorldPoint(scene.lid.id,[0,0,0]),
+                     quat:objectWorldTransform(scene.lid.id).quaternion,
+                     length:.65, limit:75}
+        var chain = [], path = scene.tailPath
+        for (var i=0;i<path.length-1;i+=2) {
+            var head = objectWorldPoint(scene.tail.id,path[i].slice(0,3))
+            var end = objectWorldPoint(scene.tail.id,path[Math.min(i+2,path.length-1)].slice(0,3))
+            var dir = M.normalize(M.sub(end,head))
+            chain.push({id:_newBoneId(), uuid:Identity.uuid(), name:qsTr("尾巴 %1").arg(chain.length+1),
+                        parentId:chain.length ? chain[chain.length-1].id : "",
+                        head:head, length:M.distance(head,end), limit:60,
+                        quat:M.quatNormalize([1+dir[1],dir[2],0,-dir[0]])})
+        }
+        bones = [hinge].concat(chain)
+        _rebuildBoneMap()
+        for (var o of objects) {
+            if (o.parentId === scene.lid.id || o.parentId === scene.tail.id)
+                o.skin = Skin.bind(o.mesh,o.parentId === scene.lid.id ? [hinge] : chain,
+                                   o,objectWorldTransform(o))
+        }
+        hinge.quat = M.quatMul(hinge.quat,M.quatFromAxisAngle([1,0,0],-13))
     }
 
     // -----------------------------------------------------------------

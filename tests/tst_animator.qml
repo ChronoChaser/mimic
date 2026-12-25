@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../qml/whack"
+import "../qml/whack/DioramaClips.js" as Demo
 
 Item {
     width: 640
@@ -155,6 +156,21 @@ Item {
             verify(anim.deleteKeyframes(uid,channel,[0,50]))
             compare(anim.clip.tracks.length,0)
             compare(target.position[2],1)
+        }
+
+        function test_diorama() {
+            verify(Demo.load(anim), anim.error)
+            compare(anim.clips.length,2)
+            var lid = editor.activeObjectData
+            compare(lid.name,qsTr("箱盖"))
+            compare(lid.rotation[0],-13)
+            verify(anim.seek(49))
+            compare(lid.rotation[0],-51)
+            verify(anim.selectClip("clip-2"))
+            verify(anim.seek(32))
+            compare(lid.rotation[0],-21)
+            compare(anim.getPose(0),anim.getPose(90))
+            verify(!anim.dirty && !anim.canUndo)
         }
 
         function test_playOnce() {
