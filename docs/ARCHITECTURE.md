@@ -1,8 +1,10 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.13` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.14` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
+
+CMake 通过 `studio_core` 静态库共享 C++ 桥接和资源。两个程序各自启动 QML 引擎、文档历史和 MCP 服务。Mimic 从 `qml/Main.qml` 启动，Whack 从 `qml/whack/Main.qml` 启动。后者用 `Animator.qml` 管理动作，使用独立的 Editor 预览姿势。详见 [Whack 数据与接口](WHACK.md)。
 
 Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建）工具。第一阶段不做动画，重点是把以下闭环打通：
 
@@ -445,7 +447,8 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
 | `FbxBinary` | ~1210 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级、LimbNode 骨骼、Deformer/Cluster 蒙皮权重 | 不导出二进制 FBX，不导入 morph/动画/复杂材质节点图 |
 | `FileIo` | ~190 | UTF-8/`qrc:` 文本读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings、MCP 输出目录沙箱 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
-| `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
+| `WhackAssets` | ~60 | 缓存嵌入的 PNG 并恢复本地 URL | 不请求网络 |
+| `GlbBinary` | ~1100 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图、写入 Whack 烘焙的动画通道 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
@@ -478,11 +481,13 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 11.1 顶部菜单与设置
 
-`TopBar.qml` 用统一的 `barBaseline`（30 px）定位文件/编辑/帮助文本菜单、状态文字、MCP 文本和场景标题；图标按钮的光学中心与该基线对齐。不要让不同字号控件各自 `verticalCenter`，否则会回到基线不齐的回归。左上角品牌区使用横版 `BrandLogo`，在 50 px 栏高内垂直居中，点击打开 `programMenu`；菜单包含系统设置、用户偏好设置和关于 Mimic。帮助菜单只保留快捷键与 MCP 接入信息。文件菜单固定为四组：新建/打开/最近打开的文件/示例场景，保存/另存为，导入/导出子菜单，退出。`MenuPopup` 支持 `children` 子菜单，通过 Loader 递归打开右侧菜单；最近文件子菜单由 `Main.recentFiles` 动态生成。
+`StudioHeader.qml` 复用品牌、菜单槽、文件与历史操作、文档名和 `McpButton`。Mimic 的 `TopBar.qml` 提供设置入口、最近文件与导出子菜单，Whack 在相同位置提供自动关键帧。Logo 只作标识。「关于 Mimic」在帮助菜单。菜单与快捷键共用主窗口的复制、删除、全选、取消选择逻辑。
+
+两个主视口共用 `ViewActions`、`StudioEnvironment` 和 `StudioLights`。网格图标控制地面网格，焦点图标聚焦所选，取景框显示全部。`theme.js` 统一提供辅助文字、正文、标题、对话框和欢迎标题的字号及字重。
 
 最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
 
-`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。`HelpDialog.qml` 另有快捷键、关于和开源许可证三页；许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`theme.js` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
+`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。两款应用共用 `HelpMenu.qml` 和 `HelpDialog.qml`。操作列表由 `js/shortcuts.js` 按应用分组，行底纹在组内交替。关于页使用应用各自的品牌、版本和简介，许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`theme.js` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
 
 ## 12. 扩展点与约束
 
