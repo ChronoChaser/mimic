@@ -139,6 +139,13 @@ Item {
     property vector3d ikTargetWorld: Qt.vector3d(0, 0, 0)
     property bool ikTargetActive: false
     property bool ikDragging: false
+    // Preview controls are specific to the current effector, not rig data.
+    property string ikRootId: ""
+    property string ikBendAxis: ""
+    onActiveBoneIdChanged: {
+        ikRootId = ""
+        ikBendAxis = ""
+    }
     property string previewPreviousSelectionMode: "object"
     property string previewPreviousTransformTool: "move"
     property var activeBoneData: null
@@ -4288,6 +4295,8 @@ Item {
         }
         previewBoneState = state
         previewRestLocal = rest
+        ikRootId = ""
+        ikBendAxis = ""
         bonePreviewActive = true
         ikDragging = false
         activeTopologyTool = ""
@@ -4397,21 +4406,98 @@ Item {
         ikDragging = false
     }
 
+    function ikChain(rootId) {
+        var chain = []
+        var cursor = activeBoneData
+        while (cursor && chain.length < bones.length) {
+            chain.unshift(cursor)
+            if (cursor.id === rootId) return chain
+            cursor = cursor.parentId ? boneById[cursor.parentId] : null
+        }
+        return rootId || cursor ? [] : chain
+    }
+
+    // Return a unit vector in the plane perpendicular to direction. A
+    // straight chain has no existing bend plane, so choose a stable basis.
+    function _ikPerpendicular(direction, preferred) {
+        var side = M.sub(preferred, M.mul(direction, M.dot(direction, preferred)))
+        if (M.lengthSquared(side) < 1e-12) {
+            var basis = Math.abs(direction[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1]
+            side = M.sub(basis, M.mul(direction, M.dot(direction, basis)))
+        }
+        return M.normalize(side)
+    }
+
+    function _ikAim(joint, from, to, maxAngle) {
+        if (M.lengthSquared(from) < 1e-12 || M.lengthSquared(to) < 1e-12) return
+        var a = M.normalize(from), b = M.normalize(to)
+        var angle = Math.acos(M.clamp(M.dot(a, b), -1, 1)) * 180 / Math.PI
+        if (angle < 1e-5) return
+        var axis = M.cross(a, b)
+        if (M.lengthSquared(axis) < 1e-12)
+            axis = M.cross(a, _ikPerpendicular(a, [1, 0, 0]))
+        _rotateBoneSubtree(joint, M.quatFromAxisAngle(axis, Math.min(angle, maxAngle)))
+        _clampPreviewBone(joint)
+    }
+
+    // Two-link law of cosines. Also seed a fully extended longer chain
+    // as two rigid spans when the target is collinear: CCD has zero torque
+    // there. Subsequent CCD iterations can use all the allowed joints.
+    function _seedIK(chain, target) {
+        if (chain.length < 2) return
+        var root = chain[0], elbow = chain[Math.floor(chain.length / 2)]
+        var end = _boneEndWorld(activeBoneData)
+        var toTarget = M.sub(target, root.head)
+        var toEnd = M.sub(end, root.head)
+        var distance = M.length(toTarget)
+        var direction = M.normalize(distance < 1e-6 ? toEnd : toTarget)
+        if (M.lengthSquared(direction) < 0.5) return
+        if (chain.length > 2) {
+            for (var bone of chain) {
+                if (M.lengthSquared(M.cross(direction, M.sub(bone.head, root.head))) > 1e-10)
+                    return
+            }
+            if (M.lengthSquared(M.cross(direction, toEnd)) > 1e-10) return
+        }
+        var upper = M.sub(elbow.head, root.head)
+        var a = M.length(upper), b = M.distance(end, elbow.head)
+        if (a < 1e-6 || b < 1e-6) return
+        var preferred = upper
+        if (ikBendAxis) {
+            preferred = [0, 0, 0]
+            preferred["XYZ".indexOf(ikBendAxis[1])] = ikBendAxis[0] === "-" ? -1 : 1
+        }
+        var side = _ikPerpendicular(direction, preferred)
+        var d = M.clamp(distance, Math.abs(a - b), a + b)
+        var along = d < 1e-6 ? 0 : (a*a - b*b + d*d) / (2*d)
+        var height = Math.sqrt(Math.max(0, a*a - along*along))
+        var desired = M.add(M.mul(direction, along), M.mul(side, height))
+        _ikAim(root, upper, desired, 180)
+        _ikAim(elbow, M.sub(_boneEndWorld(activeBoneData), elbow.head),
+               M.sub(target, elbow.head), 180)
+        // Unequal spans folded flat can still be too long to reach a close
+        // target. Bend the longer span at an internal joint so CCD can fold
+        // it further rather than staying on the same line.
+        if (chain.length > 2 && distance < d - 1e-6) {
+            var inner = a > b ? chain[1] : chain[chain.length - 1]
+            if (inner !== elbow) {
+                _rotateBoneSubtree(inner, M.quatFromAxisAngle(M.cross(direction, side), 30))
+                _clampPreviewBone(inner)
+            }
+        }
+    }
+
     function moveIKTarget(worldPoint) {
         if (!bonePreviewActive || !activeBoneData || !worldPoint)
             return
         var target = [Number(worldPoint[0]), Number(worldPoint[1]), Number(worldPoint[2])]
         if (!isFinite(target[0]) || !isFinite(target[1]) || !isFinite(target[2]))
             return
-        var chain = []
-        var cursor = activeBoneData
-        while (cursor) {
-            chain.unshift(cursor)
-            cursor = cursor.parentId ? boneById[cursor.parentId] : null
-        }
+        var chain = ikChain(ikRootId)
         if (chain.length === 0)
             return
         ikDragging = true
+        _seedIK(chain, target)
         for (var iteration = 0; iteration < 24; ++iteration) {
             var end = _boneEndWorld(activeBoneData)
             if (M.length(M.sub(target, end)) < 0.004)
@@ -4419,23 +4505,7 @@ Item {
             for (var i = chain.length - 1; i >= 0; --i) {
                 var joint = chain[i]
                 end = _boneEndWorld(activeBoneData)
-                var toEnd = M.sub(end, joint.head)
-                var toTarget = M.sub(target, joint.head)
-                var endLength = M.length(toEnd)
-                var targetLength = M.length(toTarget)
-                if (endLength < 1e-6 || targetLength < 1e-6)
-                    continue
-                var dot = Math.max(-1, Math.min(1, M.dot(toEnd, toTarget)
-                                                 / (endLength * targetLength)))
-                var angle = Math.acos(dot) * 180 / Math.PI
-                if (angle < 0.05)
-                    continue
-                var axis = M.cross(toEnd, toTarget)
-                if (M.lengthSquared(axis) < 1e-10)
-                    continue
-                var step = Math.min(angle, 18)
-                _rotateBoneSubtree(joint, M.quatFromAxisAngle(axis, step))
-                _clampPreviewBone(joint)
+                _ikAim(joint, M.sub(end, joint.head), M.sub(target, joint.head), 18)
             }
         }
         ikTargetWorld = Qt.vector3d(target[0], target[1], target[2])

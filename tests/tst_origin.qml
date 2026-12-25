@@ -11,8 +11,9 @@ Item {
     height: 800
     Editor { id: editor }
     ObjectPage { id: objectPage; editor: editor }
+    BonePage { id: bonePage; editor: editor; visible: false }
     TestCase {
-        name: "Origin"
+        name: "OriginAndIK"
         when: windowShown
 
         function init() {
@@ -121,6 +122,61 @@ Item {
             editor.exitBonePreview()
             verify(editor.bindSkin())
             verify(!editor.setObjectOrigin(box.id,target))
+        }
+
+        function makeRig(size, limit) {
+            for (var i=0;i<size;++i)
+                editor.addBone({head:[0,i,0],length:1,limit:limit})
+            verify(editor.enterBonePreview())
+        }
+
+        function drag(target) {
+            verify(editor.beginIKDrag())
+            editor.moveIKTarget(target)
+            editor.endIKDrag()
+            return editor.boneTailWorld(editor.activeBoneId)
+        }
+
+        function test_ikCollinearAndReversed() {
+            for (var n of [2,3,4]) {
+                for (var goal of [1,-1.5,0]) {
+                    editor.newScene()
+                    makeRig(n,180)
+                    var target = [0,goal,0]
+                    var end = drag(target)
+                    verify(M.distance(end,target)<.005,"size "+n+" goal "+goal+" actual "+end)
+                    verify(editor.exitBonePreview())
+                    closeVec(editor.boneTailWorld(editor.activeBoneId),[0,n,0])
+                }
+            }
+            editor.newScene()
+            makeRig(1,180)
+            closeVec(drag([0,-1,0]),[0,-1,0])
+        }
+
+        function test_ikRootAndDirection() {
+            makeRig(3,180)
+            var history = editor.undoStack.length
+            editor.ikRootId = editor.bones[1].id
+            for (var sign of ["+Z","-Z"]) {
+                editor.ikBendAxis = sign
+                closeVec(drag([0,2,0]),[0,2,0])
+                verify(editor.bones[2].head[2]*(sign === "+Z" ? 1 : -1) > .8)
+                compare(editor.bones[0].quat,[1,0,0,0])
+            }
+            closeVec(drag([3,1,0]),[2,1,0])
+            verify(editor.exitBonePreview())
+            compare(editor.undoStack.length,history)
+            closeVec(editor.bones[2].head,[0,2,0])
+        }
+
+        function test_ikConstraint() {
+            makeRig(2,45)
+            drag([0,-1,0])
+            for (var b of editor.bones) {
+                var angle = 2*Math.acos(Math.abs(editor._boneLocalRest(b)[0])) * 180/Math.PI
+                verify(angle <= 45.01)
+            }
         }
     }
 }

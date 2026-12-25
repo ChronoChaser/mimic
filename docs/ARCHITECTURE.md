@@ -273,6 +273,7 @@ p' = head_now + (q_now * q_bind⁻¹) * (p - head_bind)
 **骨骼控制点**：选中关节后，`Viewport` 的 `boneHandleCanvas` 在屏幕空间绘制关节头、尾端和旋转环。拖头部调用 `moveBoneHeadFromControl()` 平移整条子链；拖尾端通过相机平面求交后旋转，并在叶关节上更新 length；拖旋转环用相机 forward 轴施加屏幕角增量。正常模式由 Viewport 包一次撤销事务，预览模式只临时修改并在退出时恢复。
 
 **骨骼预览 / 测试**：`Editor.enterBonePreview()` 保存每根骨骼的 head/quat，并保存相对于父骨骼的局部静止四元数；临时修改不进入撤销栈，也不标记 dirty。旋转通过 `_clampPreviewBone()` 限制相对静止姿态的旋转角；`translateSelection` 在预览中拒绝移动关节。青色 IK 控制点位于活动骨骼末端，由 `Viewport` 投影后用相机平面投射鼠标位置；`moveIKTarget()` 用 CCD 迭代链上的关节（优先末端）逼近目标，每次调整后都应用同一约束。`SkeletonOverlay` 绘制 IK 球，`TransformGizmo` 在预览中跳过 `beginUserEdit/endUserEdit`。`exitBonePreview()` 逐根恢复快照，因此蒙皮回到进入前状态；预览期间撤销/重做被禁止，`serializeScene()` 在预览中写入进入前的骨骼姿态。
+- `ikChain(ikRootId)` 限定参与求解的祖先。双节链以余弦定理求中间关节位置，优先沿用户指定的世界弯曲方向或原有弯曲面。更长的共线链先按两段初始化，反向平行向量使用稳定垂线构造旋转轴。每次更新都遵守关节限位，再用至多 24 轮 CCD 修正残差。链根和弯曲方向只用于当前预览。
 - 关节的 `head` 和 `quat` 是绝对世界姿态；骨骼检查器的 X/Y/Z 旋转字段显示**相对父关节的局部欧拉角**，写回时先乘父级世界四元数再生成世界增量。MCP 的 `boneEuler/setBoneRotationEuler` 仍是世界欧拉角。
 - Gizmo 旋转使用屏幕角增量；Qt 屏幕坐标 Y 向下，`atan2` 正角是视觉顺时针。根据旋转轴指向相机还是背离相机翻转符号（`dot(axis, camera-pivot)`），否则骨骼测试姿态会朝反方向转。
 - 删除关节会一并删除其子树；所有引用被删关节的蒙皮会解除绑定并提示。
