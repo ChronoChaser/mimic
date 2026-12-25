@@ -352,22 +352,22 @@ call_tool(url, "create_face", {
 ## 6. 实现细节
 
 ```text
-qml/js/mcptools.js       工具 schema + 同步实现
+qml/js/mcptools.js       工具 schema + 调用分派
         ▲
         │ definitions() / call(editor, name, args)
 qml/Main.qml             Connections { onToolCallRequested }
         ▲
         │ toolCallRequested(callId, name, arguments)
-src/mcpserver.cpp        POST /mcp → JSON-RPC → 同步等待 QML 回调 → 响应
+src/mcpserver.cpp        POST /mcp → JSON-RPC → 按 callId 等待 QML 回调 → 响应
 ```
 
 - `McpServer::start()` 绑定 `QTcpServer` 到 `127.0.0.1`，由 `QHttpServer` 处理 HTTP。
-- MCP 请求处理与 QML 同线程，工具实现**必须同步返回**。QML 调用 `mcp.replyToolCall(callId, result)` 后 C++ 才构造响应。
+- C++ 按内部 callId 保存 HTTP responder 和 JSON-RPC id。打开项目的请求会等到加载成功、失败或取消后，由 QML 调用 `mcp.replyToolCall(callId, result)` 返回一次结果。加载期间其他工具调用会收到忙碌错误。
 - 错误处理：
   - JSON 解析失败：HTTP 400 + `-32700`。
   - 未知 JSON-RPC 方法：`-32601`。
   - 工具参数错误：工具结果 `isError: true`，`content` 内有可读错误。
-- 当前无 SSE 下行流、无 resource/prompt 能力、无会话。如果未来加入异步工具，需要把响应存储与异步完成机制改造为持有 responder。
+- 当前无 SSE 下行流、无 resource/prompt 能力、无会话。
 
 ## 7. 测试
 

@@ -68,7 +68,7 @@
 | `qml/viewport/TopologyOverlay.qml` | 已选边面和生成面预览 | 使用世界坐标，蓝色悬停由主视口 Canvas 绘制 |
 | `qml/viewport/WelcomeOverlay.qml` | 空白启动欢迎层 | 只遮挡视口；不在启动时加载示例 |
 | `qml/js/mcptools.js` | 全部 MCP 工具 schema + 实现 | 任何工具变化都要同步 MCP.md、smoke test 和 README 工具数 |
-| `src/mcpserver.*` | HTTP/JSON-RPC/同步桥 | 不要在其中加入场景概念 |
+| `src/mcpserver.*` | HTTP/JSON-RPC/请求回执 | 不要在其中加入场景概念 |
 | `docs/MANUAL.md` / `docs/FILES.md` / `docs/BUILDING.md` | 用户手册、文件格式与构建测试 | README 只保留概览；具体行为与限制写入手册并保持链接 |
 | `CMakePresets.json` / `docs/WINDOWS.md` / `docs/MACOS.md` / `.github/workflows/{windows,macos}.yml` | 跨平台构建与 CI 入口 | `dev` 用于本地 Ninja；`windows-msvc` 需要 MSVC 环境、`QT_ROOT_DIR` 与 `VCPKG_ROOT`；`macos-arm64` 需要 macOS 14.4+、Qt 6.12 与 `QT_ROOT_DIR`；macOS CI 只生成未签名 DMG |
 | `tests/` | QML 测试（editor/mesh/topology） | 改数据模型/撤销/蒙皮/拓扑时加断言 |
@@ -160,7 +160,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 ### 新增 MCP 工具
 
 1. 在 `mcptools.js` 增加 `definitions()` 条目（完整 JSON Schema、annotations）。
-2. 在 `call()` 分派中接入 Editor API。工具必须同步返回。
+2. 在 `call()` 分派中接入 Editor API。普通工具直接返回结果。异步加载项目时保留 callId，在完成、取消或失败后回复一次。
 3. 优先重用 Editor 公开方法，不要复制场景逻辑。
 4. 工具结果形状为 `{content, structuredContent, isError}`；`content` 可以包含 `text` 或 `image` 块（`render_viewport` 使用 PNG image 块）。错误用 `isError: true`。
 5. 需要窗口级上下文（如视口截图）的工具，接收 `McpTools.call` 的第四个参数 `{ window, viewport, capture }`；`Main.qml` 负责提供，工具层不要直接依赖 C++ 对象。

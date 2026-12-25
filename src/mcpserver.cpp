@@ -63,8 +63,8 @@ bool McpServer::start(int port)
 
     m_httpServer = new QHttpServer(this);
     m_httpServer->route(QStringLiteral("/mcp"), QHttpServerRequest::Method::Post,
-                        [this](const QHttpServerRequest &request) {
-                            return handlePost(request);
+                        [this](const QHttpServerRequest &request, QHttpServerResponder &&responder) {
+                            handlePost(request, std::move(responder));
                         });
     m_httpServer->route(QStringLiteral("/mcp"), QHttpServerRequest::Method::Get,
                         [this]() { return handleGet(); });
@@ -103,6 +103,7 @@ bool McpServer::start(int port)
 
 void McpServer::stop()
 {
+    m_calls.clear();
     if (m_httpServer) {
         delete m_httpServer;
         m_httpServer = nullptr;
@@ -138,37 +139,39 @@ QHttpServerResponse McpServer::handleGet()
     return response;
 }
 
-QHttpServerResponse McpServer::handlePost(const QHttpServerRequest &request)
+void McpServer::handlePost(const QHttpServerRequest &request, QHttpServerResponder &&responder)
 {
     bumpRequest();
 
     // This is a local-only service. Reject browser-originated requests to
     // avoid DNS-rebinding attacks against a user's editor.
     if (request.headers().contains(QHttpHeaders::WellKnownHeader::Origin)) {
-        return jsonResponse(makeError({}, -32600, QStringLiteral("Origin is not allowed")),
-                            QHttpServerResponse::StatusCode::Forbidden);
+        return responder.sendResponse(jsonResponse(makeError({}, -32600, QStringLiteral("Origin is not allowed")),
+                            QHttpServerResponse::StatusCode::Forbidden));
     }
 
     QJsonParseError parseError;
     const QJsonDocument document = QJsonDocument::fromJson(request.body(), &parseError);
     if (parseError.error != QJsonParseError::NoError || document.isNull()) {
-        return jsonResponse(makeError({}, -32700, QStringLiteral("Parse error")),
-                            QHttpServerResponse::StatusCode::BadRequest);
+        return responder.sendResponse(jsonResponse(makeError({}, -32700, QStringLiteral("Parse error")),
+                            QHttpServerResponse::StatusCode::BadRequest));
     }
     if (!document.isObject()) {
-        return jsonResponse(makeError({}, -32600, QStringLiteral("Expected a JSON-RPC object")),
-                            QHttpServerResponse::StatusCode::BadRequest);
+        return responder.sendResponse(jsonResponse(makeError({}, -32600, QStringLiteral("Expected a JSON-RPC object")),
+                            QHttpServerResponse::StatusCode::BadRequest));
     }
 
     const QJsonObject rpcRequest = document.object();
     int httpStatus = 200;
-    const QJsonObject response = handleRpc(rpcRequest, httpStatus);
+    const QJsonObject response = handleRpc(rpcRequest, httpStatus, responder);
+    if (httpStatus == 0) return; // The tool owns the response until replyToolCall.
     if (response.isEmpty())
-        return QHttpServerResponse(QHttpServerResponse::StatusCode::Accepted);
-    return jsonResponse(response, static_cast<QHttpServerResponse::StatusCode>(httpStatus));
+        return responder.sendResponse(QHttpServerResponse(QHttpServerResponse::StatusCode::Accepted));
+    responder.sendResponse(jsonResponse(response, static_cast<QHttpServerResponse::StatusCode>(httpStatus)));
 }
 
-QJsonObject McpServer::handleRpc(const QJsonObject &request, int &httpStatus)
+QJsonObject McpServer::handleRpc(const QJsonObject &request, int &httpStatus,
+                                  QHttpServerResponder &responder)
 {
     const QJsonValue idValue = request.value(QStringLiteral("id"));
     const bool isNotification = idValue.isUndefined();
@@ -246,31 +249,13 @@ QJsonObject McpServer::handleRpc(const QJsonObject &request, int &httpStatus)
             return makeError(idValue, -32602, QStringLiteral("Missing tool name"));
         }
 
-        m_pendingCallId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        m_pendingToolResult = {};
-        m_toolReplyReady = false;
+        const auto callId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_calls.emplace(callId, PendingCall{std::move(responder), idValue});
         m_lastToolName = name;
         emit activityChanged();
-        emit toolCallRequested(m_pendingCallId, name, arguments.toVariantMap());
-
-        QJsonObject result;
-        if (m_toolReplyReady)
-            result = m_pendingToolResult;
-        else
-            result = {
-                {QStringLiteral("isError"), true},
-                {QStringLiteral("content"), QJsonArray{
-                     QJsonObject{
-                         {QStringLiteral("type"), QStringLiteral("text")},
-                         {QStringLiteral("text"),
-                          QStringLiteral("Tool handler did not return synchronously.")},
-                     },
-                 }},
-            };
-
-        m_toolReplyReady = false;
-        m_pendingCallId.clear();
-        return success(result);
+        httpStatus = 0;
+        emit toolCallRequested(callId, name, arguments.toVariantMap());
+        return {};
     }
 
     httpStatus = 200;
@@ -280,10 +265,14 @@ QJsonObject McpServer::handleRpc(const QJsonObject &request, int &httpStatus)
 
 void McpServer::replyToolCall(const QString &callId, const QVariantMap &result)
 {
-    if (callId.isEmpty() || callId != m_pendingCallId)
+    auto call = m_calls.extract(callId);
+    if (call.empty())
         return;
-    m_pendingToolResult = QJsonObject::fromVariantMap(result);
-    m_toolReplyReady = true;
+    call.mapped().responder.sendResponse(jsonResponse({
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("id"), call.mapped().rpcId},
+        {QStringLiteral("result"), QJsonObject::fromVariantMap(result)}
+    }));
 }
 
 QJsonObject McpServer::makeToolListResult() const
