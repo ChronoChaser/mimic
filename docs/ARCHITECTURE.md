@@ -205,7 +205,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ## 4.2.3 图像贴图与 UV
 
-材质条目使用 `texture`（图像 URL）。`FileIo.imageInfo()` 通过 `QImageReader` 验证 BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等格式；`MaterialPage` 的文件对话框只展示这些过滤项，并在接受前调用 `imageInfo`。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。有 `mesh.uvs` 时直接使用导入 UV；否则按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒。蒙皮变形时 UV 仍取绑定姿态，避免贴图游动。没有贴图时 `baseColorMap=null`。
+材质的 `texture` 在 Mimic 内存中是文件或资源 URL，场景文件中优先使用相对路径。`TextureImage` 按 [Adobe PSD 规范](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/) 读取合并图像，其他格式走 Qt。两个应用通过 `TextureStore` 缓存以内容哈希命名的 PNG。同路径重绑会重新解码，像素发生变化时给 Quick 3D 新 URL。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。有 `mesh.uvs` 时直接使用导入 UV；否则按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒。蒙皮变形时 UV 仍取绑定姿态，避免贴图游动。没有贴图时 `baseColorMap=null`。
 
 **实时 UV 编辑器**：`UVEditorPane.qml` 作为可停靠窗格，以 0–1 的 UV 平面显示棋盘格/当前基础色贴图、UV 面轮廓和逐角 UV 点。拖动一个角点会移动所有 UV 坐标重合的角点，保留 UV 岛的接缝；拖动期间只建立一个撤销事务，`Editor.setObjectFaceUVs(id, faceUVs, true)` 更新 `mesh.faceUVs` 并调用 `Mesh.setFaceUVs()` 重建渲染 UV，`MeshNode` 随即刷新视口贴图。`resetObjectBoxUVs`、`flipObjectUVs` 提供盒式重置和 U/V 翻转。重建会改变渲染顶点接缝，因此已蒙皮/锁定对象禁止编辑 UV；编辑器只处理 UV0。
 
@@ -449,7 +449,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
 | `FbxBinary` | ~1210 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级、LimbNode 骨骼、Deformer/Cluster 蒙皮权重 | 不导出二进制 FBX，不导入 morph/动画/复杂材质节点图 |
 | `FileIo` | ~190 | UTF-8/`qrc:` 文本读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings、MCP 输出目录沙箱 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
-| `WhackAssets` | ~60 | 缓存嵌入的 PNG 并恢复本地 URL | 不请求网络 |
+| `TextureStore` | ~80 | 共享图片缓存、路径转换与 Whack 的 PNG 嵌入 | 不请求网络 |
 | `GlbBinary` | ~1100 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图、写入 Whack 的骨架、蒙皮与动画通道 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |

@@ -50,7 +50,7 @@ ApplicationWindow {
         mode: "preferences"
         onCloseRequested: close()
     }
-    WhackAssets { id: assets }
+    TextureStore { id: assets }
     ViewportCapture { id: capture }
     McpServer {
         id: mcp

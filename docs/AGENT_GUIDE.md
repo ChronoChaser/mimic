@@ -220,7 +220,7 @@ DISPLAY=:99 QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 QSG_RHI_BACKEND=opengl \
 27. **边环切割不是平面切**。`loopCutEdgeLoop()` 只沿种子边两侧的四边面对边遍历，所有 rung 边按传播的同一比例切；非四边面环直接返回 null。不要退回平面切割实现环切工具。
 28. **自由多切割依赖屏幕投影**。`Mesh.freeformCut()` 需要 `projectLocal(local)->{x,y}`；每个被切面必须恰有两个边界交点；端点会自动延长 24 px。修改投影或相机时保持 MouseArea、overlayView 坐标空间一致。
 29. **贴图变更必须同时刷新几何和外观**。`MeshNode.handleChange("material")` 需要 `syncGeometry()` 才能切换到带 UV 的 `MeshGeometry.setTexturedTriangleData()`；否则 `baseColorMap` 会贴在无 UV 的旧几何上。有导入 UV 时必须使用 `mesh.uvs`，只有缺失时才回退盒式投影；UV 使用绑定姿态顶点，避免蒙皮时游动。
-30. **FBX/OBJ 导入要保留 UV、材质与贴图**。OBJ 读 `vt/usemtl/mtllib` 与 MTL `Kd/Ns/map_Kd`；FBX 读 `LayerElementUV`、`LayerElementMaterial`、`Material`/`Texture`/`Video`/Connections。贴图路径相对模型目录解析，必须经 `QImageReader` 验证后再设置；按材质拆分对象，导入后共享同名/同参数材质。二进制 C++ 解析器要容忍尾部填充/损坏字符串，但不能静默返回空模型。
+30. **FBX/OBJ 导入要保留 UV、材质与贴图**。OBJ 读 `vt/usemtl/mtllib` 与 MTL `Kd/Ns/map_Kd`；FBX 读 `LayerElementUV`、`LayerElementMaterial`、`Material`/`Texture`/`Video`/Connections。贴图路径相对模型目录解析，必须经 `TextureImage::read` 解码验证后再设置；按材质拆分对象，导入后共享同名/同参数材质。二进制 C++ 解析器要容忍尾部填充/损坏字符串，但不能静默返回空模型。
 31. **UV 接缝影响渲染顶点**。`rebuildRenderFromFaces()` 必须在 auto-smooth 分组之外再按逐角 UV 拆分渲染顶点；`mesh.uvs` 与 `uniqueToVertices` 必须同步。`_applyTopology()` 不传 `faceUVs` 时必须清空旧 UV，不能保留错位数据。
 32. **骨骼 Gizmo 拖动必须走 `_afterBoneTransform()`**。只修改 `bone.head/quat` 而不重建 `boneVisuals`/发出 `skeletonChanged` 会导致骨架和蒙皮延迟；属性页的 `setBoneHead/Rotation` 仍走 `_afterBoneMutation()` 完整路径。
 33. **缩放 Gizmo 的可视手柄与命中轴是分开的**。视觉用立方体，`hitTest` 仍沿轴线检测；改视觉时不要改变 `axis` 名称或拖动数学。

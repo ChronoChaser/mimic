@@ -41,6 +41,7 @@ public:
     Q_INVOKABLE QVariantMap loadPanelLayout() const;
     Q_INVOKABLE void savePanelLayout(const QVariantMap &layout) const;
     Q_INVOKABLE QString mcpOutputDirectory() const;
+    Q_INVOKABLE bool isMcpTexture(const QString &reference) const;
     Q_INVOKABLE QString resolveMcpOutputPath(const QString &fileName) const;
 
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)

@@ -1,4 +1,5 @@
 #include "glbbinary.h"
+#include "textureimage.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -17,6 +18,44 @@ class GlbTest : public QObject
     Q_OBJECT
 
 private slots:
+    void compositeTextures()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath(QStringLiteral("image #1.psd"));
+        const auto scene = temp.filePath(QStringLiteral("scene.mimic"));
+        const auto ref = TextureImage::resolve(QStringLiteral("image #1.psd"), scene);
+        QCOMPARE(QUrl(ref).toLocalFile(), path);
+        QCOMPARE(TextureImage::relative(ref, scene), QStringLiteral("image #1.psd"));
+        QCOMPARE(TextureImage::relative(ref, temp.filePath("other/scene.mimic")), QStringLiteral("../image #1.psd"));
+
+        auto decode = [&](const QByteArray &bytes) {
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()) return QImage();
+            f.close();
+            return TextureImage::read(ref);
+        };
+        // Two pixels of grayscale, 16 bits per sample, then three empty sections.
+        auto header = QByteArray::fromHex("38425053 0001 000000000000 0001 00000001 00000002 0010 0001");
+        header.append(12, char(0));
+        const auto raw = QByteArray::fromHex("1234 5678");
+        const auto zip = qCompress(raw).mid(4);
+        const auto predicted = qCompress(QByteArray::fromHex("1234 4444")).mid(4);
+        for (const auto &data : {QByteArray::fromHex("0000")+raw, QByteArray::fromHex("0002")+zip,
+                                 QByteArray::fromHex("0003")+predicted}) {
+            const auto img = decode(header+data);
+            QCOMPARE(img.size(), QSize(2, 1));
+            QCOMPARE(img.pixel(0, 0), qRgb(18, 18, 18));
+            QCOMPARE(img.pixel(1, 0), qRgb(86, 86, 86));
+        }
+        QVERIFY(decode(header + QByteArray::fromHex("0001 0002 fcff")).isNull());
+        const auto rgb = QByteArray::fromHex("38425053 0001 000000000000 0003 00000001 00000002 0008 0003");
+        const auto packed = QByteArray::fromHex("0001 0003 0002 0002 01ff00 ff80 ff01");
+        auto image = decode(rgb + QByteArray(12, char(0)) + packed);
+        QCOMPARE(image.pixel(0, 0), qRgb(255, 128, 1));
+        QCOMPARE(image.pixel(1, 0), qRgb(0, 128, 1));
+    }
+
     void rigidHierarchyAndAnimation()
     {
         QTemporaryDir temp;

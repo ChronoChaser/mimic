@@ -30,6 +30,9 @@ endif()
 qt_standard_project_setup(REQUIRES 6.12)
 
 add_library(studio_core STATIC
+    src/texturestore.cpp
+    src/texturestore.h
+    src/textureimage.cpp
     src/meshgeometry.cpp
     src/meshgeometry.h
     src/fileio.cpp
@@ -57,7 +60,7 @@ target_link_libraries(studio_core PUBLIC
 )
 
 qt_add_executable(mimic src/main.cpp)
-qt_add_executable(whack src/main.cpp src/whackassets.cpp)
+qt_add_executable(whack src/main.cpp)
 target_link_libraries(mimic PRIVATE studio_core)
 target_link_libraries(whack PRIVATE studio_core)
 target_compile_definitions(whack PRIVATE WHACK_APP WHACK_VERSION="${WHACK_VERSION}")
@@ -142,6 +145,7 @@ qt_add_translations(studio_core
     SOURCES
         ${MIMIC_QML_FILES}
         src/fileio.cpp
+        src/texturestore.cpp
         src/mcpserver.cpp
     LUPDATE_OPTIONS
         -locations relative
@@ -216,6 +220,7 @@ if(BUILD_TESTING)
             src/fbxbinary.cpp
             src/fileio.cpp
             src/glbbinary.cpp
+            src/textureimage.cpp
         )
         target_include_directories(mimic_fbx_binary_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -233,11 +238,12 @@ if(BUILD_TESTING)
         add_executable(mimic_glb_binary_test
             tests/tst_glb.cpp
             src/glbbinary.cpp
+            src/textureimage.cpp
         )
         target_include_directories(mimic_glb_binary_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(mimic_glb_binary_test PRIVATE
-            Qt6::Core Qt6::Gui Qt6::Test)
+            Qt6::Core Qt6::Gui Qt6::Test ZLIB::ZLIB)
         target_compile_definitions(mimic_glb_binary_test PRIVATE
             MIMIC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
         add_test(NAME mimic_glb_binary COMMAND mimic_glb_binary_test)

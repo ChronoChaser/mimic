@@ -5,7 +5,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QImageReader>
+#include "textureimage.h"
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QSettings>
@@ -40,20 +40,15 @@ bool FileIo::fileExists(const QUrl &url) const
 QVariantMap FileIo::imageInfo(const QUrl &url) const
 {
     m_lastError.clear();
-    const QString path = toLocalPath(url);
-    QImageReader reader(path);
-    reader.setDecideFormatFromContent(true);
-    if (!reader.canRead()) {
-        setError(tr("无法读取图像：%1").arg(reader.errorString()));
-        return {{QStringLiteral("valid"), false},
-                {QStringLiteral("error"), m_lastError}};
-    }
-    const QSize size = reader.size();
-    return {{QStringLiteral("valid"), true},
-            {QStringLiteral("width"), size.width()},
-            {QStringLiteral("height"), size.height()},
-            {QStringLiteral("format"), QString::fromLatin1(reader.format())},
-            {QStringLiteral("error"), QString()}};
+    QString format, error;
+    const QImage image = TextureImage::read(url.toString(QUrl::FullyEncoded), &error, &format);
+    if (image.isNull())
+        setError(tr("无法读取图像：%1").arg(error));
+    return {{QStringLiteral("valid"), !image.isNull()},
+            {QStringLiteral("width"), image.width()},
+            {QStringLiteral("height"), image.height()},
+            {QStringLiteral("format"), format},
+            {QStringLiteral("error"), m_lastError}};
 }
 
 QVariantMap FileIo::readBinaryFbx(const QUrl &url) const
@@ -111,6 +106,25 @@ QString FileIo::mcpOutputDirectory() const
         root = QDir::home().absoluteFilePath(root);
     }
     return QDir::cleanPath(QDir(root).absolutePath());
+}
+
+// Accept relative image references only inside the same MCP project tree.
+// Reject links at every component, including a link to a missing target.
+bool FileIo::isMcpTexture(const QString &reference) const
+{
+    QString path = reference;
+    path.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (path.isEmpty() || path.startsWith('/') || path.contains(':') || path.contains(QChar(0)))
+        return false;
+    QDir dir(mcpOutputDirectory());
+    for (const auto &part : path.split('/')) {
+        if (part.isEmpty() || part == ".." || part != part.trimmed()) return false;
+        const QFileInfo info(dir, part);
+        if (info.isSymLink() || info.isJunction()) return false;
+        dir.setPath(info.absoluteFilePath());
+    }
+    const QFileInfo file(dir.absolutePath());
+    return !file.exists() || file.isFile();
 }
 
 QString FileIo::resolveMcpOutputPath(const QString &fileName) const

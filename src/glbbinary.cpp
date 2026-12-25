@@ -8,7 +8,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QImage>
-#include <QImageReader>
+#include "textureimage.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -753,15 +753,7 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
             return -1;
         if (textureCache.contains(source))
             return textureCache[source];
-        QString local = source;
-        const QUrl url(source);
-        if (url.isLocalFile())
-            local = url.toLocalFile();
-        else if (url.scheme().isEmpty())
-            local = QUrl::fromPercentEncoding(source.toUtf8());
-        QImageReader reader(local);
-        reader.setDecideFormatFromContent(true);
-        QImage image = reader.read();
+        const QImage image = TextureImage::read(source);
         if (image.isNull())
             return -1;
         QByteArray bytes;

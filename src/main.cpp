@@ -15,8 +15,8 @@
 #include <QTimer>
 #include <QTranslator>
 
+#include "texturestore.h"
 #ifdef WHACK_APP
-#include "whackassets.h"
 constexpr auto appName = "Whack";
 constexpr auto appVersion = WHACK_VERSION;
 constexpr auto entry = "/whack/Main.qml";
@@ -55,7 +55,6 @@ int main(int argc, char *argv[])
     application.setApplicationVersion(QString::fromLatin1(appVersion));
 #ifdef WHACK_APP
     application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/whack/app-icon-256.png")));
-    qmlRegisterType<WhackAssets>("Mimic.Core", 1, 0, "WhackAssets");
 #else
     application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/app-icon-256.png")));
 #endif
@@ -106,6 +105,7 @@ int main(int argc, char *argv[])
     }
 
     qmlRegisterType<MeshGeometry>("Mimic.Core", 1, 0, "MeshGeometry");
+    qmlRegisterType<TextureStore>("Mimic.Core", 1, 0, "TextureStore");
     qmlRegisterType<FileIo>("Mimic.Core", 1, 0, "FileIo");
     qmlRegisterType<McpServer>("Mimic.Core", 1, 0, "McpServer");
     qmlRegisterType<ViewportCapture>("Mimic.Core", 1, 0, "ViewportCapture");
