@@ -162,15 +162,21 @@ Item {
         function test_diorama() {
             verify(Demo.load(anim), anim.error)
             compare(anim.clips.length,2)
-            var lid = editor.activeObjectData
-            compare(lid.name,qsTr("箱盖"))
-            compare(lid.rotation[0],-13)
+            var hinge = anim.rig.ordered[0]
+            fuzzyCompare(hinge.rotation[0],-13,0.001)
             verify(anim.seek(49))
-            compare(lid.rotation[0],-51)
+            fuzzyCompare(anim.getBones(49)[0].rotation[0],-51,0.001)
+            verify(anim.visibleNotes.length===1)
+            var mimi = anim.scene.objects.find(function(o){return o.name==="Mimi"})
+            verify(anim.canAnimate(mimi))
+            var jump = anim.getPose(58).find(function(o){return o.id===mimi.id})
+            fuzzyCompare(anim.getBones(58)[1].head[1]-anim.rig.ordered[1].position[1],
+                         jump.position[1]-mimi.position[1],0.00001)
             verify(anim.selectClip("clip-2"))
             verify(anim.seek(32))
-            compare(lid.rotation[0],-21)
+            fuzzyCompare(anim.getBones(32)[0].rotation[0],-21,0.001)
             compare(anim.getPose(0),anim.getPose(90))
+            compare(anim.getBones(0),anim.getBones(90))
             verify(!anim.dirty && !anim.canUndo)
         }
 

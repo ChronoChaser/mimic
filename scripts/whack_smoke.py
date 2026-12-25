@@ -41,7 +41,7 @@ def run(root):
     with instance(root, "--example") as url:
         require(len(rpc(url, "tools/list")["tools"]) == 23, "Whack tool count")
         require(len(call_tool(url, "list_clips")["clips"]) == 2, "diorama clips")
-        target = call_tool(url, "get_tracks")["tracks"][0]["target"]
+        target = call_tool(url, "get_tracks")["tracks"][1]["target"]
         objects = call_tool(url, "get_scene")["objects"]
         require(any(o["uuid"] == target and o["editable"] for o in objects), "diorama target")
         call_tool(url, "create_clip", {"name": "Turn", "duration": 30})

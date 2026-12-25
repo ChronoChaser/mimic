@@ -13,12 +13,34 @@ TestCase {
         verify(Demo.load(animator), animator.error)
         var original = animator.serializeProject()
         var parts = Export.parts(animator)
-        compare(parts.length, animator.scene.objects.length)
+        verify(parts.length > animator.scene.objects.length)
         compare(parts[0].clips.length, 2)
         compare(parts[0].clips[1].extras.loop, true)
-        compare(parts[0].clips[0].channels.length, 4)
+        verify(parts[0].clips[0].channels.length > 4)
         compare(parts[0].clips[0].channels[0].times.length, 121)
-        compare(animator.serializeProject(), original)
+        verify(animator.seek(49))
+        compare(animator.visibleNotes.length,1)
+        var skins = parts.filter(function(p){return !!p.skin})
+        verify(skins.length>1)
+        var hinge = animator.rig.ordered[0]
+        var lid = skins.find(function(p){return p.skin.joints.length===1})
+        compare(lid.skin.matrices.length,16)
+        compare(lid.skin.weights.length,lid.positions.length/3*4)
+        compare(parts[lid.skin.joints[0]].node.extras.uuid,hinge.uuid)
+        compare(parts[0].clips[0].channels[0].node,lid.skin.joints[0])
+        compare(animator.serializeProject(),original)
+        verify(animator.loadProject(original),animator.error)
+        verify(animator.seek(49))
+        verify(animator.selectJoint(hinge.uuid))
+        verify(animator.recordBone())
+    }
+
+    function test_skinnedScene() {
+        var anim = fixture()
+        anim.scene.objects[0].skin = {enabled:true}
+        var failed = false
+        try { Export.parts(anim) } catch (error) { failed = true }
+        verify(failed)
     }
 
     function fixture() {
@@ -54,13 +76,5 @@ TestCase {
         compare(step.path, "translation")
         compare(step.interpolation, "STEP")
         compare(step.values, [3,0,0,3,10,0])
-    }
-
-    function test_skinnedScene() {
-        var anim = fixture()
-        anim.scene.objects[0].skin = {enabled:true}
-        var failed = false
-        try { Export.parts(anim) } catch (error) { failed = true }
-        verify(failed)
     }
 }

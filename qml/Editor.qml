@@ -5354,13 +5354,14 @@ Item {
         buildDiorama(false)
     }
 
-    // Whack uses the same geometry, with rigid pivots instead of skin bindings.
-    function buildDiorama(rigid) {
+    function buildDiorama(forAnimation) {
         var scene = Diorama.build()
-        var tailRoot = scene.tailPath[0].slice(0,3)
-        if (rigid) {
-            scene.lid.pitch = -13
-            scene.tail.position = tailRoot
+        if (forAnimation) {
+            // The tail is driven by world-space bones. Preserve its bind transform
+            // outside the moving group and key the root alongside Mimi's jump.
+            scene.tail.parent = null
+            scene.tail.position = scene.mimi.position.slice()
+            scene.tail.yaw = scene.mimi.yaw
         }
         _resetDocument(qsTr("Mimi & Mimic · 发现宝箱了！"))
         var list = [], collapsed = {}, library = {}
@@ -5370,7 +5371,7 @@ Item {
             var group = _createObject("group", {
                 group:true, name:g.name, position:g.position, rotation:[g.pitch || 0,g.yaw,0],
                 // Protect the world-space bind pose from parent transforms.
-                locked:!rigid && (g === scene.mimi || g === scene.chest || g === scene.tail || g === scene.lid),
+                locked:(!forAnimation && g === scene.mimi) || g === scene.chest || g === scene.tail || g === scene.lid,
                 parentId:g.parent ? g.parent.id : ""
             })
             g.id = group.id
@@ -5384,7 +5385,7 @@ Item {
                 if (!library[key]) library[key] = _addMaterialEntry(p.material,key)
                 var obj = _createObject("custom", {
                     name:p.name, mesh:geom.mesh,
-                    position:rigid && g === scene.tail ? M.sub(geom.position,tailRoot) : geom.position,
+                    position:geom.position,
                     parentId:g.id, material:library[key]
                 })
                 list.push(obj)
@@ -5395,8 +5396,7 @@ Item {
         objectCollapsedIds = collapsed
         _ensureMaterialLibrary()
 
-        if (!rigid) bindDiorama(scene)
-        else _rebuildBoneMap()
+        bindDiorama(scene)
         _rebuildBoneModel()
         _rebuildObjectModel()
         _rebuildBoneVisuals()
