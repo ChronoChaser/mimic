@@ -9,6 +9,7 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
+    Concurrent
     Gui
     Quick
     QuickControls2
@@ -30,6 +31,8 @@ endif()
 qt_standard_project_setup(REQUIRES 6.12)
 
 add_library(studio_core STATIC
+    src/projectreader.cpp
+    src/projectreader.h
     src/texturestore.cpp
     src/texturestore.h
     src/textureimage.cpp
@@ -49,6 +52,7 @@ add_library(studio_core STATIC
 
 target_link_libraries(studio_core PUBLIC
     Qt6::Core
+    Qt6::Concurrent
     Qt6::Gui
     Qt6::Quick
     Qt6::QuickControls2
@@ -145,6 +149,7 @@ qt_add_translations(studio_core
     SOURCES
         ${MIMIC_QML_FILES}
         src/fileio.cpp
+        src/projectreader.cpp
         src/texturestore.cpp
         src/mcpserver.cpp
     LUPDATE_OPTIONS

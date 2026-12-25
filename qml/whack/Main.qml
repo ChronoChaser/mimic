@@ -33,7 +33,7 @@ ApplicationWindow {
     readonly property string target: tab===1 ? anim.boneTarget : tab===0 && scene.activeObjectData ? scene.activeObjectData.uuid : ""
     readonly property bool editable: tab===1 ? !!anim.joint : tab===0 && anim.canAnimate(scene.activeObjectData)
     readonly property var currentKey: anim.keysFor(target,channel).find(function(k){return k.frame===anim.frame}) || null
-    readonly property bool canOpenDialog: !textEntryActive && !preferences.visible && !textures.visible && !cueDialog.visible && !anim.draggingBone && !helpDialog.visible && !discard.visible
+    readonly property bool canOpenDialog: !loader.busy && !textEntryActive && !preferences.visible && !textures.visible && !cueDialog.visible && !anim.draggingBone && !helpDialog.visible && !discard.visible
                                           && !removeClip.visible && !scene.transactionActive
                                           && !openDialog.visible && !saveDialog.visible && !exportDialog.visible
     readonly property bool keysEnabled: canOpenDialog && anim.loaded
@@ -71,8 +71,10 @@ ApplicationWindow {
         id: mcp
         onToolCallRequested: function(callId, name, args) {
             try {
+                if (loader.busy) throw new Error("Project is loading.")
                 if (studio.scene.transactionActive || anim.draggingBone || cueDialog.visible || textures.visible) throw new Error("Finish the current transform first.")
-                replyToolCall(callId, Tools.call(anim, name, args, studio))
+                var result=Tools.call(anim,name,args,studio,callId)
+                if (result!==null) replyToolCall(callId,result)
             } catch (err) {
                 replyToolCall(callId, {isError:true,content:[{type:"text",text:String(err)}]})
             }
@@ -128,16 +130,15 @@ ApplicationWindow {
     function deleteKey() { if (currentKey) check(anim.deleteKeyframes(target,channel,[anim.frame])) }
     function togglePlay() { if(anim.playing) anim.pause(); else check(anim.play()) }
     function addClip() { check(anim.createClip()) }
-    function startMcp(args) {
+    function startMcp(args,callId) {
         if (anim.loaded || !canOpenDialog) throw new Error("Requires an idle welcome screen.")
         if (args.source==="example" && args.fileName===undefined) {
             if (!Demo.load(anim,assets)) throw new Error(anim.error)
             channel="rotation.x"
         } else if (args.source==="file") {
-            var doc=Startup.read(io,args,["mimic","whack"])
-            var importing=doc.extension==="mimic"
-            var missing=Project.open(anim,assets,doc.text,importing,doc.path)
-            savedUrl=importing || missing ? "" : doc.url
+            var doc=Startup.resolve(io,args,["mimic","whack"])
+            studio.open(doc.url,callId)
+            return true
         } else throw new Error("Choose example or file with fileName.")
     }
     function saveMcp(name) {
@@ -185,17 +186,27 @@ ApplicationWindow {
             toast.show(qsTr("已保存项目"),"success")
         } catch (err) { toast.show(err.message,"error") }
     }
-    function open(url) {
-        try {
-            var importing=String(url).toLowerCase().endsWith(".mimic")
-            var data=io.readText(url)
-            if (!data) throw new Error(io.lastError || qsTr("空文件"))
-            var missing=Project.open(anim,assets,data,importing,io.toLocalPath(url))
+    ProjectLoader {
+        id: loader
+        onFinished: function(error,callId) {
+            if (callId) mcp.replyToolCall(callId,error ? {isError:true,content:[{type:"text",text:error}]}
+                                          : Tools.call(anim,"get_project",{},studio))
+            else if (error) toast.show(error,"warning")
+            if (studio.starting) studio.startServer()
+        }
+    }
+    function open(url,callId) {
+        var path=io.toLocalPath(url)
+        var importing=path.toLowerCase().endsWith(".mimic")
+        loader.begin(path,!importing,function(data,meshes) {
+            if (callId && importing) Startup.checkTextures(io,data)
+            var missing=Project.open(anim,assets,data,importing,path,meshes)
             savedUrl=importing || missing ? "" : url
-            io.addRecentFile(io.toLocalPath(url))
+            if (callId) return
+            io.addRecentFile(path)
             if (missing) toast.show(qsTr("%1 个材质缺少贴图，可在「文件 → 管理贴图」中修复").arg(missing),"warning")
             else if (importing) toast.show(qsTr("已导入场景副本，源模型保持不变"),"success")
-        } catch (err) { toast.show(err.message,"error") }
+        },callId)
     }
     function request(action) {
         anim.pause()
@@ -213,22 +224,30 @@ ApplicationWindow {
         } else openDialog.open()
     }
     onClosing: function(ev) {
+        if (loader.busy) loader.cancel()
         if (!allowClose && (anim.dirty || anim.poseModified)) {
             ev.accepted=false
             request("quit")
         }
     }
+    property bool starting: true
+    function startServer() {
+        starting=false
+        if (MIMIC_MCP_PORT>0 && !mcp.start(MIMIC_MCP_PORT)) toast.show(mcp.errorString,"error")
+    }
     Component.onCompleted: {
         mcp.toolDefinitions=Tools.definitions()
-        if (MIMIC_MCP_PORT>0 && !mcp.start(MIMIC_MCP_PORT)) toast.show(mcp.errorString,"error")
         if (WHACK_PATH) open(io.fromLocalPath(WHACK_PATH))
-        else if (WHACK_EXAMPLE) request("demo")
+        else {
+            if (WHACK_EXAMPLE) request("demo")
+            startServer()
+        }
     }
 
     Viewport.WelcomeOverlay {
         anchors.fill: parent
         anchors.topMargin: Ui.topBarHeight
-        active: !anim.loaded
+        active: !anim.loaded && !loader.busy
         animationMode: true
         recentFiles: io.recentProjects
         onOpenRecent: function(path) { studio.recentPath=path; studio.request("recent") }
@@ -557,7 +576,7 @@ ApplicationWindow {
     Shortcut { sequence:"Shift+Right"; enabled:studio.keysEnabled; onActivated:timeline.gotoKey(1) }
     Shortcut { sequence:"S"; enabled:studio.keysEnabled && studio.editable; onActivated:studio.record() }
     Shortcut { sequence:"Delete"; enabled:studio.keysEnabled && !!studio.currentKey; onActivated:studio.deleteKey() }
-    Shortcut { sequence:"Escape"; enabled:!cueDialog.visible && !studio.textEntryActive && !helpDialog.visible && !discard.visible && !removeClip.visible; onActivated:{stage.cancelDrag();anim.seek(anim.frame)} }
+    Shortcut { sequence:"Escape"; enabled:!loader.busy && !cueDialog.visible && !studio.textEntryActive && !helpDialog.visible && !discard.visible && !removeClip.visible; onActivated:{stage.cancelDrag();anim.seek(anim.frame)} }
     Shortcut { sequence:"F"; enabled:studio.keysEnabled; onActivated:studio.scene.frameSelection() }
     Shortcut { sequence:"A"; enabled:studio.keysEnabled; onActivated:studio.scene.frameAll() }
     Shortcut { sequence:"Q"; enabled:studio.keysEnabled && studio.tab===0; onActivated:studio.scene.setTransformTool("select") }

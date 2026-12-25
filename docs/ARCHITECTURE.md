@@ -1,6 +1,10 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.15` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 Mimic v0.16 和 Whack v0.3 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+
+## 项目加载
+
+两个应用共用 `ProjectReader` 和 `qml/ui/ProjectLoader.qml`。Qt Concurrent 工作线程读取并解析 JSON，主线程逐个取出对象，用 `Mesh.restoreSteps()` 分批恢复网格。存在有效的逻辑顶点和面时可以直接恢复拓扑，旧数据或映射失效时再从三角形推导。网格准备好后交给 Editor 或 Animator 校验并替换当前文档。取消时丢弃暂存状态，忽略仍在运行的读取任务的结果。贴图解码和最终视口更新仍在主线程执行。
 
 ## 1. 设计目标
 
@@ -51,7 +55,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 
 快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、边环循环切割）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
 
-**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast、是否隐藏地面网格，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
+**关键原则**：`McpServer` 不知道任何几何/场景概念。它按 callId 保存请求和 responder，交给 QML 分派，在收到回执时返回对应的 `CallToolResult`。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast、是否隐藏地面网格，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
 
 MCP 工具结果由简短的人类可读文本 `content[0].text` 和完整 `structuredContent` 组成。`get_mesh` 默认把坐标/索引数组组织为元组，并支持按焊接顶点分页；旧客户端可传 `arrayFormat: "flat"`。`create_mesh` 通过 `Mesh.fromFaces()` 和 `Editor.addCustomMesh()` 创建任意顶点/面拓扑；`group_objects` / `ungroup_objects` 调用 `Editor.groupSelectedObjects()` / `ungroupSelectedObjects()`；`save_scene` / `export_mesh` 只经 `FileIo.resolveMcpOutputPath()` 写入专用输出目录（默认 `Documents/Mimic`）。
 
@@ -451,7 +455,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | `FileIo` | ~190 | UTF-8/`qrc:` 文本读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings、MCP 输出目录沙箱 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `TextureStore` | ~80 | 共享图片缓存、路径转换与 Whack 的 PNG 嵌入 | 不请求网络 |
 | `GlbBinary` | ~1100 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图、写入 Whack 的骨架、蒙皮与动画通道 | 不解析动画/蒙皮/复杂扩展 |
-| `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
+| `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用与异步回执 | 不认识任何场景/网格/骨骼概念 |
 | `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 

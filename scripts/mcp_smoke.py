@@ -674,6 +674,14 @@ def main() -> int:
                         wait_for_health(url, probe, log_path)
                         if filename.endswith(".mimic"):
                             unsafe = json.loads((moved / filename).read_text(encoding="utf8"))
+                            broken = dict(unsafe, objects=unsafe["objects"] + [{"id": "broken", "mesh": {}}])
+                            for payload in ("{", json.dumps(broken)):
+                                (moved / "broken.mimic").write_text(payload, encoding="utf8")
+                                failed = rpc(url, "tools/call", {"name": "start_scene",
+                                             "arguments": {"source": "file", "fileName": "broken.mimic"}})
+                                require(failed.get("isError"), "broken scene accepted")
+                                state = call_tool(url, "get_scene")
+                                require(state["welcome"] and not state["objects"], "partial scene installed")
                             unsafe["materials"][0]["texture"] = "../bad.psd"
                             (moved / "outside.mimic").write_text(json.dumps(unsafe), encoding="utf8")
                             denied = rpc(url, "tools/call", {"name": "start_scene",

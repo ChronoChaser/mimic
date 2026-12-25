@@ -946,11 +946,16 @@ function startScene(editor,args,context) {
     if (Object.keys(args).some(function(k){return k!=="source" && k!=="fileName"}))
         throw new Error("Unknown parameter.")
     if (args.source==="file") {
-        var doc=Startup.read(context.fileIo,args,["mimic","obj"])
+        var doc=Startup.resolve(context.fileIo,args,["mimic","obj"])
         if (doc.extension==="obj") {
-            var parts=FileFormats.parseOBJ(doc.text,editor.sceneNameForPath(doc.path),"")
+            var text=context.fileIo.readText(doc.url)
+            if (!text) throw new Error(context.fileIo.lastError || "Empty file.")
+            var parts=FileFormats.parseOBJ(text,editor.sceneNameForPath(doc.path),"")
             if (!editor.importMeshParts(parts,"OBJ",{})) throw new Error("No OBJ geometry.")
-        } else if (!editor.loadScene(doc.text,doc.path)) throw new Error("Invalid Mimic scene.")
+        } else {
+            win.openScenePath(doc.path,context.callId)
+            return null // ProjectLoader replies after the scene has been installed.
+        }
         win.welcomeActive=false
     } else if ((args.source==="blank" || args.source==="example") && args.fileName===undefined) {
         win.executeAction(args.source==="blank" ? "new" : "example")

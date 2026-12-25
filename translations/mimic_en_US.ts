@@ -797,14 +797,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+181"/>
-        <location line="+5129"/>
+        <location line="+5132"/>
         <location line="+55"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5100"/>
+        <location line="-5103"/>
         <location line="+118"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -849,13 +849,13 @@
         <location line="+64"/>
         <location line="+2"/>
         <location line="+20"/>
-        <location line="+1647"/>
-        <location line="+2835"/>
+        <location line="+1646"/>
+        <location line="+2839"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4482"/>
+        <location line="-4485"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -881,7 +881,7 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1832"/>
+        <location line="+1831"/>
         <source>自定义网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -953,7 +953,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2664"/>
+        <location line="-2663"/>
         <source>用户</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1008,7 +1008,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+272"/>
+        <location line="+271"/>
         <source>设置对象父级</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1464,7 +1464,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+638"/>
+        <location line="+642"/>
         <source>Mimi &amp; Mimic · 发现宝箱了！</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1489,8 +1489,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5173"/>
-        <location line="+3521"/>
+        <location line="-5176"/>
+        <location line="+3520"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1510,8 +1510,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3313"/>
-        <location line="+3322"/>
+        <location line="-3312"/>
+        <location line="+3321"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1551,13 +1551,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3580"/>
-        <location line="+3584"/>
+        <location line="-3579"/>
+        <location line="+3583"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3577"/>
+        <location line="-3576"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1577,7 +1577,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3594"/>
+        <location line="+3593"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1661,12 +1661,12 @@
     <message>
         <location line="-2267"/>
         <location line="+2271"/>
-        <location line="+630"/>
+        <location line="+634"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-612"/>
+        <location line="-616"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1737,7 +1737,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+320"/>
+        <location line="+324"/>
         <source>已保存 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1767,13 +1767,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2957"/>
-        <location line="+2961"/>
+        <location line="-2961"/>
+        <location line="+2965"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-450"/>
         <source>“%1”绑定失败：%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1783,7 +1783,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+482"/>
+        <location line="+486"/>
         <source>无法加载场景：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2062,14 +2062,14 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+106"/>
+        <location filename="../qml/Main.qml" line="+107"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+14"/>
-        <location filename="../qml/whack/Main.qml" line="+243"/>
+        <location filename="../qml/whack/Main.qml" line="+262"/>
         <source>Mimic 场景 (*.mimic)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2090,17 +2090,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+721"/>
+        <location line="+726"/>
         <source>已加载 Mimi &amp; Mimic 示例场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+85"/>
         <source>已打开 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-861"/>
+        <location line="-874"/>
         <source>保存 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2148,12 +2148,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+237"/>
+        <location line="+238"/>
         <source>Mimic — 大纲</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Mimic — 属性</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2179,31 +2179,31 @@
     </message>
     <message>
         <location line="+35"/>
-        <location line="+309"/>
+        <location line="+312"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-308"/>
-        <location line="+309"/>
+        <location line="-311"/>
+        <location line="+312"/>
         <source>“%1”有尚未保存的更改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-308"/>
-        <location line="+309"/>
+        <location line="-311"/>
+        <location line="+312"/>
         <source>保存并继续</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-308"/>
-        <location line="+309"/>
+        <location line="-311"/>
+        <location line="+312"/>
         <source>取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-308"/>
-        <location line="+309"/>
+        <location line="-311"/>
+        <location line="+312"/>
         <source>不保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2213,7 +2213,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+96"/>
         <source>%1 张贴图无法读取，请在材质面板重新指定。%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2250,25 +2250,25 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/whack/Main.qml" line="-159"/>
-        <location line="+422"/>
+        <location filename="../qml/whack/Main.qml" line="-176"/>
+        <location line="+439"/>
         <source>位置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-422"/>
-        <location line="+422"/>
+        <location line="-439"/>
+        <location line="+439"/>
         <source>旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-422"/>
-        <location line="+422"/>
+        <location line="-439"/>
+        <location line="+439"/>
         <source>缩放</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-416"/>
+        <location line="-433"/>
         <location line="+12"/>
         <location line="+11"/>
         <source>请先记录或放弃临时姿势</source>
@@ -2280,7 +2280,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+47"/>
         <source>请按 S 记录姿势，或按 Esc 还原后保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2295,12 +2295,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>空文件</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+21"/>
         <source>%1 个材质缺少贴图，可在「文件 → 管理贴图」中修复</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2310,7 +2305,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+53"/>
         <source>打开项目或导入 Mimic 场景副本</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3200,6 +3195,62 @@
     <message>
         <location line="+39"/>
         <source>贴图不可用：%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ProjectLoader</name>
+    <message>
+        <location filename="../qml/ui/ProjectLoader.qml" line="+34"/>
+        <source>项目正在加载</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>已取消加载</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>对象数据不完整</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>对象“%1”的网格无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>正在读取并解析项目…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>正在准备视口…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>正在构建对象  %1 / %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ProjectReader</name>
+    <message>
+        <location filename="../src/projectreader.cpp" line="+18"/>
+        <source>JSON 解析失败（字节 %1）：%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>项目类型或场景数据无效</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

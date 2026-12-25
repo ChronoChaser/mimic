@@ -56,7 +56,7 @@ function result(data) {
     return {content:[{type:"text",text:JSON.stringify(data)}],structuredContent:data}
 }
 
-function call(anim,name,params,studio) {
+function call(anim,name,params,studio,callId) {
     var args=JSON.parse(JSON.stringify(params||{}))
     var definition=definitions().find(function(t){return t.name===name})
     if(!definition) throw new Error("Unknown Whack tool")
@@ -65,7 +65,7 @@ function call(anim,name,params,studio) {
        || Object.keys(args).some(function(k){return !Object.prototype.hasOwnProperty.call(schema.properties,k)}))
         throw new Error("Missing or unknown parameter")
     if (name==="start_project") {
-        studio.startMcp(args)
+        if (studio.startMcp(args,callId)) return null
         return status()
     }
     if (!anim.loaded) {

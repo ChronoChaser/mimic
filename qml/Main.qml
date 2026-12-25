@@ -8,6 +8,7 @@ import "ui"
 import "panels"
 import "viewport"
 import "js/theme.js" as Ui
+import "js/startup.js" as Startup
 import "js/mcptools.js" as McpTools
 import "js/fileformats.js" as FileFormats
 
@@ -39,7 +40,7 @@ ApplicationWindow {
                                   || importMeshDialog.visible
                                   || exportObjDialog.visible || exportFbxDialog.visible
                                   || exportGlbDialog.visible
-    property bool shortcutsEnabled: !textEntryActive && !annotationDialog.visible && !reopenDialog.visible
+    property bool shortcutsEnabled: !loader.busy && !textEntryActive && !annotationDialog.visible && !reopenDialog.visible
                                       && !helpDialog.opened
                                       && !settingsDialog.opened && !unsavedDialog.opened
                                       && !fileDialogOpen
@@ -311,7 +312,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         editor: editor
                         layoutMode: window.viewportLayout
-                        welcomeActive: window.welcomeActive
+                        welcomeActive: window.welcomeActive && !loader.busy
                         recentFiles: fileIo.recentProjects
                         onWelcomeRecentRequested: function(path) { window.openRecentFile(path) }
                         onDeleteRequested: window.deleteSelection()
@@ -410,6 +411,7 @@ ApplicationWindow {
 
     Window {
         id: outlinerWindow
+        contentItem.enabled: !loader.busy
         property bool textEntryActive: false
         visible: window.panelLayoutReady && !window.panelWindowsSuspended
                  && window.outlinerDock === "float"
@@ -457,6 +459,7 @@ ApplicationWindow {
 
     Window {
         id: inspectorWindow
+        contentItem.enabled: !loader.busy
         property bool textEntryActive: false
         visible: window.panelLayoutReady && !window.panelWindowsSuspended
                  && window.inspectorDock === "float"
@@ -585,8 +588,10 @@ ApplicationWindow {
         function onToolCallRequested(callId, toolName, args) {
             var result
             try {
+                if (loader.busy) throw new Error("Project is loading.")
                 result = McpTools.call(editor, toolName, args, {
                     window: window,
+                    callId: callId,
                     viewport: mainViewport,
                     capture: viewportCapture,
                     fileIo: fileIo
@@ -598,7 +603,7 @@ ApplicationWindow {
                     isError: true
                 }
             }
-            mcp.replyToolCall(callId, result)
+            if (result !== null) mcp.replyToolCall(callId, result)
         }
     }
 
@@ -842,6 +847,7 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
+        if (loader.busy) loader.cancel()
         if (forceClose) {
             savePanelLayout()
             panelLayoutReady = false
@@ -960,16 +966,24 @@ ApplicationWindow {
         requestAction("openRecent")
     }
 
-    function openScenePath(path) {
-        var text = fileIo.readText(fileIo.fromLocalPath(path))
-        if (fileIo.lastError !== "") {
-            editor.notify(fileIo.lastError, "error")
-            return false
+    ProjectLoader {
+        id: loader
+        onFinished: function(error,callId) {
+            if (callId) mcp.replyToolCall(callId,error ? McpTools.errorResult(error)
+                                          : McpTools.call(editor,"get_scene",{},{window:window}))
+            else if (error) editor.notify(error,"warning")
         }
-        if (!editor.loadScene(text, path)) {
-            editor.notify(editor.lastError, "error")
-            return false
-        }
+    }
+
+    function openScenePath(path,callId) {
+        loader.begin(path,false,function(data,meshes) {
+            if (callId) Startup.checkTextures(fileIo,data)
+            if (!editor.loadScene(data,path,null,meshes)) throw new Error(editor.lastError)
+            if (!callId) window.sceneOpened(path)
+        },callId)
+    }
+
+    function sceneOpened(path) {
         outliner.tab = 0
         inspector.tab = 0
         addRecentFile(path)

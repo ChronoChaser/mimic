@@ -39,6 +39,13 @@ def run(root):
         require(not call_tool(url, "get_project")["loaded"], "startup should show welcome")
         require(not call_tool(url, "list_clips")["clips"], "preloaded demo")
         require(call_tool(url, "get_scene")["welcome"], "welcome not reported")
+        invalid = {"format": "whack-project", "version": 2, "clips": [],
+                   "scene": {"format": "mimic-scene", "version": 6, "objects": []}}
+        (root / "invalid.whack").write_text(json.dumps(invalid), encoding="utf8")
+        failed = rpc(url, "tools/call", {"name": "start_project",
+                     "arguments": {"source": "file", "fileName": "invalid.whack"}})
+        require(failed.get("isError"), "invalid clips accepted")
+        require(not call_tool(url, "get_project")["loaded"], "partial project installed")
         require(call_tool(url, "start_project", {"source":"example"})["loaded"], "example")
         require(rpc(url, "tools/call", {"name":"start_project","arguments":{"source":"example"}})["isError"],
                 "replaced loaded project")

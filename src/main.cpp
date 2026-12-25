@@ -1,4 +1,5 @@
 #include "fileio.h"
+#include "projectreader.h"
 #include "mcpserver.h"
 #include "meshgeometry.h"
 #include "viewportcapture.h"
@@ -106,6 +107,7 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<MeshGeometry>("Mimic.Core", 1, 0, "MeshGeometry");
     qmlRegisterType<TextureStore>("Mimic.Core", 1, 0, "TextureStore");
+    qmlRegisterType<ProjectReader>("Mimic.Core", 1, 0, "ProjectReader");
     qmlRegisterType<FileIo>("Mimic.Core", 1, 0, "FileIo");
     qmlRegisterType<McpServer>("Mimic.Core", 1, 0, "McpServer");
     qmlRegisterType<ViewportCapture>("Mimic.Core", 1, 0, "ViewportCapture");
@@ -145,7 +147,10 @@ int main(int argc, char *argv[])
     if (parser.isSet(screenshotOption)) {
         const QString file = parser.value(screenshotOption);
         const int delay = qBound(100, parser.value(screenshotDelayOption).toInt(), 30000);
-        QTimer::singleShot(delay, &application, [&engine, file]() {
+        auto *capture = new QTimer(&application);
+        capture->setSingleShot(true);
+        capture->setInterval(delay);
+        QObject::connect(capture, &QTimer::timeout, &application, [&engine, file]() {
             auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
             if (!window) {
                 qWarning("Screenshot: root object is not a window");
@@ -162,6 +167,12 @@ int main(int argc, char *argv[])
                   image.width(), image.height());
             QCoreApplication::quit();
         });
+        // A command-line project can still be loading when engine.load returns.
+        auto *root = engine.rootObjects().constFirst();
+        if (root->property("starting").toBool())
+            QObject::connect(root, SIGNAL(startingChanged()), capture, SLOT(start()));
+        else
+            capture->start();
     }
 
     return application.exec();

@@ -6,7 +6,7 @@
 
 - CMake ≥ 3.24
 - C++20 编译器
-- Qt **6.12**：Quick、QuickControls2、Quick3D、HttpServer（含 WebSockets 依赖）、Network、Qml、LinguistTools
+- Qt **6.12**：Concurrent、Quick、QuickControls2、Quick3D、HttpServer（含 WebSockets 依赖）、Network、Qml、LinguistTools
 - zlib（二进制 FBX 数组解压）
 - Ninja（推荐）
 - 测试额外需要 `qmltestrunner6` 与 Python 3.10+
