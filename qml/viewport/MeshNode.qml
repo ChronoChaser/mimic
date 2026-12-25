@@ -29,7 +29,8 @@ Node {
                 syncGeometry()
             syncAppearance()
         } else if (aspect === "material") {
-            syncGeometry()
+            if (hasUVBuffer !== !!objectData.material.texture)
+                syncGeometry()
             syncAppearance()
         } else if (aspect === "mesh") {
             syncGeometry()
@@ -71,6 +72,9 @@ Node {
         syncAppearance()
     }
 
+    property bool hasUVBuffer: false
+    property CustomMaterial toonMaterial: null
+
     function syncGeometry() {
         if (!objectData || !objectData.mesh)
             return
@@ -91,7 +95,8 @@ Node {
 
         var bounds = Mesh.positionsBounds(positions)
         var textureUrl = objectData.material ? (objectData.material.texture || "") : ""
-        if (textureUrl !== "") {
+        hasUVBuffer = textureUrl !== ""
+        if (hasUVBuffer) {
             var texturedData = Mesh.texturedTriangleVertexData(mesh, positions, normals,
                                                               mesh.vertices, mesh.normals)
             shapeGeometry.setTexturedTriangleData(
@@ -153,6 +158,23 @@ Node {
             shapeMaterial.emissiveFactor = Qt.vector3d(ec.r * e, ec.g * e, ec.b * e)
         }
 
+        var useToon = mode !== "solid" && mode !== "wireframe" && material.shader === "toon"
+        if (useToon) {
+            if (!toonMaterial)
+                toonMaterial = toonComponent.createObject(root)
+            toonMaterial.baseTint = material.color
+            toonMaterial.shadeTint = material.shadowTint
+            toonMaterial.bandThreshold = material.threshold
+            toonMaterial.bandSoftness = material.softness
+            toonMaterial.rimStrength = material.rim
+            toonMaterial.alphaValue = material.opacity
+            toonMaterial.glow = shapeMaterial.emissiveFactor
+            toonMaterial.hasMap = !!material.texture
+        }
+        var active = useToon ? toonMaterial : shapeMaterial
+        if (shapeModel.materials[0] !== active)
+            shapeModel.materials = [active]
+
         shapeModel.visible = objectData.visible !== false
         shapeModel.castsShadows = editor.shadows && mode !== "wireframe"
         shapeModel.receivesShadows = true
@@ -210,6 +232,26 @@ Node {
         source: ""
         generateMipmaps: true
         mipFilter: Texture.Linear
+    }
+
+    Component {
+        id: toonComponent
+        CustomMaterial {
+            shadingMode: CustomMaterial.Shaded
+            fragmentShader: "toon.frag"
+            cullMode: Material.NoCulling
+            property color baseTint
+            property color shadeTint
+            property real bandThreshold
+            property real bandSoftness
+            property real rimStrength
+            property real alphaValue: 1
+            property vector3d glow
+            property bool hasMap
+            property TextureInput colorMap: TextureInput { texture: baseColorTexture }
+            sourceBlend: alphaValue < 0.999 ? CustomMaterial.SrcAlpha : CustomMaterial.NoBlend
+            destinationBlend: alphaValue < 0.999 ? CustomMaterial.OneMinusSrcAlpha : CustomMaterial.NoBlend
+        }
     }
 
     Model {

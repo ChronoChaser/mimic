@@ -28,6 +28,7 @@
 - **Maya 核心操作**。Alt+LMB/MMB/RMB、QWER、F8–F11、4/5/6、F/A 等遵循 Maya 预设，不要随意更改；新增快捷键时先查 Maya 是否有默认键，再选不冲突的便利键，并同步使用手册/帮助。后续新功能默认沿用这一原则。
 - **每个修改可撤销**。内容修改走 `performEdit` / `beginUserEdit` / `endUserEdit`；选择本身不入栈。分组/取消分组必须单次撤销，并用 `_reparentObjectPreservingWorld()` 保持世界变换。
 - **MCP 文件写入有沙箱**。`save_scene` / `export_mesh` 只经 `FileIo.resolveMcpOutputPath()` 解析，只能写 `MIMIC_MCP_OUTPUT_DIR`（默认 `Documents/Mimic`）中的纯文件名；不要把任意路径、绝对路径或读取任意文件的接口加进 MCP。
+- **Toon 和 PBR** 共用材质条目。新增参数时同步维护 `Materials.clone()`、材质签名、面板和 MCP。修改 `toon.frag` 后需实际渲染验证，QML 单元测试不编译 GPU 着色器。
 - **材质是场景级共享库**。对象只保存 `materialId`，`object.material` 是运行时缓存引用；快照/加载/撤销后必须重新绑定。修改材质必须走 `Editor.setMaterial()`，不能只改一个对象的副本。
 - **导入 UV 归网格所有**。`mesh.faceUVs` 与 `faces` 对齐，`mesh.uvs` 与渲染顶点对齐；拓扑编辑会丢弃 UV。渲染优先导入 UV，缺失时才使用盒式 UV。
 - **UV 编辑重建渲染接缝**。UV 只能通过 `Mesh.setFaceUVs()` / `Editor.setObjectFaceUVs()` 修改；重建会改变渲染顶点数，因此必须拒绝已蒙皮/锁定对象。拖动只产生一个撤销事务。

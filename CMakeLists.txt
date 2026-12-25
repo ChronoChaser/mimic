@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(Mimic VERSION 0.14.0 LANGUAGES CXX)
-set(WHACK_VERSION "0.1.0")
+project(Mimic VERSION 0.15.0 LANGUAGES CXX)
+set(WHACK_VERSION "0.1.1")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -76,6 +76,7 @@ qt_add_resources(studio_core "mimic_assets"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}"
     FILES
         ${MIMIC_QML_FILES}
+        qml/viewport/toon.frag
         assets/branding/app-icon-256.png
         assets/branding/chest-mark.png
         assets/branding/logo-on-dark.png

@@ -105,7 +105,7 @@ Mimic 提供 42 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) �
 | `ungroup_objects` | 写 | `ids?`（省略时取消当前选中的组） |
 | `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?`（相对父级的局部变换） |
 | `set_object_origin` | 写 | `objectId`, `mode?`（`position` 默认、`bounds`、`selection`）, `position?`（世界坐标） |
-| `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
+| `set_material` | 写 | `objectId`, `shader?`, `shadowTint?`, `threshold?`, `softness?`, `rim?`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
 | `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
 | `move_vertices_batch` | 写 | `objectId`, `moves[]`（每项 `[index, dx, dy, dz]`，世界空间，一项一次撤销） |
@@ -195,6 +195,7 @@ Mimic 提供 42 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) �
 - **面**用 `get_mesh.faces` 的下标指定；面以四边形为主，也允许三角形/高阶多边形。面点击只选择单面，不再自动扩展共面组。
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
 - `loop_cut` 从给定边两侧的四边面出发遍历完整面环；`offset` 是所有受影响 rung 边共用的切分比例（0–1，默认中点）。非四边面环会返回错误。编辑器 UI 的环切工具是同一算法的连续预览版本。
+- 例如 `{"objectId":"sphere-1","shader":"toon","color":"#8974CF","shadowTint":"#8654A3","threshold":0.35,"softness":0.018,"rim":0.48}` 可设置紫藤发色。阴影染色使用 `#RRGGBB`，明暗分界、边界柔和度和轮廓光范围均为 0 到 1。用 `"shader":"pbr"` 切回 PBR。
 - `set_material` 修改对象当前使用的共享材质库条目，因此会影响所有使用该材质的对象。`texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。贴图与场景一起保存。
 - `extrude_faces` 是区域挤出：相邻选中面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。侧壁与顶面优先保持四边形。
 - `extrude_edges` 沿相邻面平均法线复制边，生成四边形侧带，返回新边的选择。

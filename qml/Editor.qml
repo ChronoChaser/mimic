@@ -634,8 +634,9 @@ Item {
     }
 
     function _materialSignature(material) {
-        var m = material || {}
-        return [m.color || "#C48D68", m.roughness === undefined ? 0.55 : m.roughness,
+        var m = Materials.clone(material || {})
+        return [m.shader, m.shadowTint, m.threshold, m.softness, m.rim,
+                m.color || "#C48D68", m.roughness === undefined ? 0.55 : m.roughness,
                 m.metalness === undefined ? 0 : m.metalness,
                 m.opacity === undefined ? 1 : m.opacity,
                 m.emissive === undefined ? 0 : m.emissive,
@@ -5093,19 +5094,7 @@ Item {
         var materialData = []
         for (var mi = 0; mi < materials.length; ++mi) {
             var material = materials[mi]
-            materialData.push({
-                id: material.id,
-                uuid: material.uuid,
-                name: material.name,
-                color: material.color,
-                roughness: material.roughness,
-                metalness: material.metalness,
-                opacity: material.opacity,
-                emissive: material.emissive,
-                emissiveColor: material.emissiveColor,
-                texture: material.texture || "",
-                preset: material.preset || ""
-            })
+            materialData.push(cloneMaterialEntry(material))
         }
         var project = {
             format: "mimic-scene",
@@ -5607,6 +5596,7 @@ Item {
                 id: materials[m].id,
                 uuid: materials[m].uuid,
                 name: materials[m].name,
+                shader: materials[m].shader,
                 color: materials[m].color,
                 roughness: materials[m].roughness,
                 metalness: materials[m].metalness,

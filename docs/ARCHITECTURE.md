@@ -1,6 +1,6 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.14` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 `v0.15` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
 
 ## 1. 设计目标
 
@@ -110,12 +110,14 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 {
   id: "mat-1",
   name: "胡桃木",
+  shader: "pbr", shadowTint: "#987EAF", threshold: 0.25, softness: 0.03, rim: 0.15,
   color: "#7A4A32", roughness: 0.56, metalness: 0,
   opacity: 1, emissive: 0, emissiveColor: "#000000",
   texture: "file:///...", preset: "walnut"
 }
 ```
 
+- 场景 v6 的可选字段由 `Materials.clone()` 补全，旧场景默认使用 PBR。两个视口共用 `MeshNode`，仅在材质预览且 `shader === "toon"` 时按需创建 `CustomMaterial`，由 `toon.frag` 分别计算方向光与点光的明暗带。
 - `Materials.PRESETS` 只作为创建模板。材质窗格的「创建材质」菜单调用 `Editor.createMaterial(presetId)` 新建独立条目；预设本身不是场景材质。
 - 对象通过 `materialId` 共享条目；`Editor.setMaterial()` 替换库条目并更新所有使用者的 `object.material` 引用，因此一次编辑会同步到全部关联对象。
 - `assignMaterialToSelected()` 给当前对象选择换引用；`materialUsageCount()` 供列表显示使用数。

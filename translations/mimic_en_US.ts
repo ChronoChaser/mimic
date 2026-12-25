@@ -581,14 +581,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+180"/>
-        <location line="+5161"/>
+        <location line="+5150"/>
         <location line="+55"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5141"/>
+        <location line="-5130"/>
         <location line="+118"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -630,16 +630,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+62"/>
         <location line="+2"/>
         <location line="+20"/>
         <location line="+1647"/>
-        <location line="+2891"/>
+        <location line="+2879"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4538"/>
+        <location line="-4526"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -737,7 +737,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2652"/>
+        <location line="-2653"/>
         <source>用户</source>
         <translation type="unfinished"></translation>
     </message>
@@ -787,7 +787,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+217"/>
         <source>组 / 空节点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1232,7 +1232,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+633"/>
+        <location line="+621"/>
         <source>Mimi &amp; Mimic · 发现宝箱了！</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1257,8 +1257,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5214"/>
-        <location line="+3518"/>
+        <location line="-5203"/>
+        <location line="+3519"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1278,8 +1278,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3310"/>
-        <location line="+3319"/>
+        <location line="-3311"/>
+        <location line="+3320"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1319,13 +1319,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3577"/>
-        <location line="+3581"/>
+        <location line="-3578"/>
+        <location line="+3582"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3574"/>
+        <location line="-3575"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1345,7 +1345,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3591"/>
+        <location line="+3592"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1429,12 +1429,12 @@
     <message>
         <location line="-2315"/>
         <location line="+2319"/>
-        <location line="+639"/>
+        <location line="+627"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-621"/>
+        <location line="-609"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1505,7 +1505,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+329"/>
+        <location line="+317"/>
         <source>已保存 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1535,13 +1535,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3013"/>
-        <location line="+3017"/>
+        <location line="-3001"/>
+        <location line="+3005"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-454"/>
+        <location line="-442"/>
         <source>“%1”绑定失败：%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1551,7 +1551,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+490"/>
+        <location line="+478"/>
         <source>无法加载场景：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2219,13 +2219,13 @@
 <context>
     <name>MaterialPage</name>
     <message>
-        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+39"/>
-        <location line="+261"/>
+        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+40"/>
+        <location line="+303"/>
         <source>无贴图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-242"/>
+        <location line="-284"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2235,7 +2235,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+98"/>
         <source>图像贴图</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2260,7 +2260,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-141"/>
+        <location line="-183"/>
         <source>材质库</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2295,7 +2295,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+45"/>
+        <source>卡通 Toon</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>阴影染色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>明暗分界</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>边界柔和度</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>轮廓光</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+27"/>
         <source>金属度</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4749,7 +4774,27 @@
 <context>
     <name>materials</name>
     <message>
-        <location filename="../qml/js/materials.js" line="+8"/>
+        <location filename="../qml/js/materials.js" line="+10"/>
+        <source>日系 · 桃色肌肤</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>日系 · 紫藤发色</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>赛璐璐 · 绀蓝制服</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>柔彩 · 薄荷绿</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>胡桃木</source>
         <translation type="unfinished"></translation>
     </message>

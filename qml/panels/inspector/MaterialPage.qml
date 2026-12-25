@@ -24,6 +24,7 @@ Column {
     }
     readonly property int selectedCount: editor ? editor.selectedObjectIds.length : 0
     readonly property color color: { rev; return mat ? mat.color : "#C48D68" }
+    readonly property bool toon: { rev; return !!mat && mat.shader === "toon" }
     readonly property real roughness: { rev; return mat ? mat.roughness : 0.5 }
     readonly property real metalness: { rev; return mat ? mat.metalness : 0.0 }
     readonly property real materialOpacity: { rev; return mat ? mat.opacity : 1.0 }
@@ -203,8 +204,50 @@ Column {
         }
     }
 
-    SliderField {
+    SegmentedControl {
         visible: !!root.mat
+        width: parent.width
+        model: [{label: "PBR"}, {label: qsTr("卡通 Toon")}]
+        currentIndex: root.toon ? 1 : 0
+        onActivated: function(index) { root.setField("shader", index ? "toon" : "pbr") }
+    }
+
+    Row {
+        visible: root.toon
+        width: parent.width
+        Text {
+            width: parent.width - 158
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("阴影染色")
+            color: Ui.textMuted
+            font.family: Ui.fontFamily
+            font.pixelSize: Ui.captionSize
+        }
+        ColorField {
+            width: 158
+            value: { root.rev; return root.toon ? root.mat.shadowTint : "#987EAF" }
+            onColorEdited: function(value) { root.setField("shadowTint", String(value)) }
+        }
+    }
+
+    Repeater {
+        model: root.toon ? [{key:"threshold", title:qsTr("明暗分界")},
+                            {key:"softness", title:qsTr("边界柔和度")},
+                            {key:"rim", title:qsTr("轮廓光")}] : []
+        delegate: SliderField {
+            required property var modelData
+            width: root.width
+            label: modelData.title
+            value: { root.rev; return root.toon ? root.mat[modelData.key] : 0 }
+            valueText: value.toFixed(3)
+            onEditStarted: root.beginEdit()
+            onEdited: function(value) { root.setField(modelData.key, value) }
+            onEditFinished: root.finishEdit()
+        }
+    }
+
+    SliderField {
+        visible: !!root.mat && !root.toon
         width: parent.width
         label: qsTr("粗糙度")
         value: root.roughness
@@ -215,7 +258,7 @@ Column {
         onEditFinished: root.finishEdit()
     }
     SliderField {
-        visible: !!root.mat
+        visible: !!root.mat && !root.toon
         width: parent.width
         label: qsTr("金属度")
         value: root.metalness

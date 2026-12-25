@@ -269,7 +269,7 @@ function definitions() {
         {
             name: "set_material",
             title: "Edit shared material",
-            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Materials are shared: changes apply to every object using the same material.",
+            description: "Edit a PBR or toon material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Materials are shared: changes apply to every object using the same material.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -280,6 +280,11 @@ function definitions() {
                     opacity: { type: "number", minimum: 0, maximum: 1 },
                     emissive: { type: "number", minimum: 0, maximum: 10 },
                     emissiveColor: { type: "string" },
+                    shader: { type: "string", enum: ["pbr", "toon"] },
+                    shadowTint: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+                    threshold: { type: "number", minimum: 0, maximum: 1 },
+                    softness: { type: "number", minimum: 0, maximum: 1 },
+                    rim: { type: "number", minimum: 0, maximum: 1 },
                     texture: { type: "string",
                                description: "Local path or file URL to a base-colour image; empty clears it." }
                 },
@@ -1489,6 +1494,19 @@ function setMaterial(editor, args) {
     if (object.locked)
         throw new Error("Object is locked")
     var patch = {}
+    if (args.shader !== undefined) {
+        if (args.shader !== "toon" && args.shader !== "pbr")
+            throw new Error("shader must be pbr or toon")
+        patch.shader = args.shader
+    }
+    if (args.shadowTint !== undefined) {
+        validateColor(args.shadowTint)
+        if (args.shadowTint.length !== 7) throw new Error("shadowTint must be #RRGGBB")
+        patch.shadowTint = args.shadowTint
+    }
+    for (var key of ["threshold", "softness", "rim"]) {
+        if (args[key] !== undefined) patch[key] = requireNumber(args[key], key, 0, 1)
+    }
     if (args.color !== undefined) {
         validateColor(args.color)
         patch.color = String(args.color)
