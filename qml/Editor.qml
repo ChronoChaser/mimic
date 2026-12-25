@@ -2891,6 +2891,67 @@ Item {
         return qsTr("没有选中的对象")
     }
 
+    // Relocate an object's local origin without moving its contents. The
+    // origin lives in parent space, while vertices, notes and direct child
+    // translations must all receive the same correction in object space.
+    function setObjectOrigin(id, worldPoint) {
+        var object = objectById[id]
+        if (bonePreviewActive || !Notes.triple(worldPoint) || !_ensureTransformable(object))
+            return false
+        var world = objectWorldTransform(object)
+        if (world.scale.some(function(s) { return !isFinite(s) || Math.abs(s) < 1e-9 })) {
+            notify(qsTr("缩放为零，无法移动轴心"), "warning")
+            return false
+        }
+        if (M.distance(worldPoint, world.position) < 1e-9)
+            return true
+        var delta = objectWorldToLocalPoint(object, worldPoint)
+        var position = object.parentId ? objectWorldToLocalPoint(object.parentId, worldPoint)
+                                       : worldPoint.slice()
+        if (!Notes.triple(delta) || !Notes.triple(position))
+            return false
+        performEdit(qsTr("移动轴心"), function() {
+            object.position = position
+            // Pure translation leaves normals, UV seams and topology intact.
+            if (object.mesh) {
+                for (var buffer of [object.mesh.uniquePositions, object.mesh.vertices]) {
+                    for (var i = 0; i < buffer.length; ++i)
+                        buffer[i] -= delta[i % 3]
+                }
+                Mesh.computeBounds(object.mesh)
+            }
+            for (var child of objectChildren(id))
+                child.position = M.sub(child.position, delta)
+            annotations = annotations.map(function(note) {
+                if (note.objectId !== id) return note
+                return Object.assign({}, note, { position: M.sub(note.position, delta) })
+            })
+            if (object.mesh)
+                objectChanged(id, "mesh")
+            _touchObject(object, "transform")
+        })
+        return true
+    }
+
+    function centerObjectOrigin(id) {
+        var object = objectById[id]
+        if (!object) return false
+        var bounds = object.mesh && object.mesh.bounds
+        var center = bounds ? objectWorldPoint(object, M.mul(M.add(bounds.min, bounds.max), 0.5))
+                            : _selectionCenterWorld([object])
+        return setObjectOrigin(id, center)
+    }
+
+    function originToComponents() {
+        if (!componentMode || !activeEditableObject() || faceCreateActive) return false
+        var ids = selectedComponentVertices()
+        if (!ids.length) return false
+        var center = [0, 0, 0]
+        for (var i of ids)
+            center = M.add(center, Mesh.uniqueVertexPosition(activeObjectData.mesh, i))
+        return setObjectOrigin(activeObjectId, objectWorldPoint(activeObjectData, M.mul(center, 1/ids.length)))
+    }
+
     function setObjectTransform(id, patch) {
         var object = objectById[id]
         if (!_ensureTransformable(object))

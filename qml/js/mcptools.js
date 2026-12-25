@@ -251,6 +251,22 @@ function definitions() {
             }
         },
         {
+            name: "set_object_origin",
+            title: "Move object origin",
+            description: "Set the local pivot without moving the geometry, children or attached notes. Use a world position, the bounds centre, or the centroid of currently selected components on the active mesh.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    mode: { type: "string", enum: ["position", "bounds", "selection"], default: "position" },
+                    position: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3,
+                                description: "World XYZ metres. Required only for position mode." }
+                },
+                required: ["objectId"],
+                additionalProperties: false
+            }
+        },
+        {
             name: "set_material",
             title: "Edit shared material",
             description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Materials are shared: changes apply to every object using the same material.",
@@ -648,6 +664,7 @@ function call(editor, name, args, context) {
         case "group_objects": return groupObjects(editor, args)
         case "ungroup_objects": return ungroupObjects(editor, args)
         case "set_transform": return setTransform(editor, args)
+        case "set_object_origin": return setObjectOrigin(editor, args)
         case "set_material": return setMaterial(editor, args)
         case "select_objects": return selectObjects(editor, args)
         case "move_vertices": return moveVertices(editor, args)
@@ -1437,6 +1454,34 @@ function setTransform(editor, args) {
         throw new Error("Object transform could not be changed (locked or skinned).")
     return success(editor.objectSummary(object.id, false),
                    "Updated transform of " + object.name + " (" + object.id + ").")
+}
+
+function setObjectOrigin(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    var mode = args.mode === undefined ? "position" : args.mode
+    var ok
+    if (mode === "position") {
+        // HTTP arguments can arrive as a Qt sequence instead of a JS Array.
+        var p = args.position
+        if (!p || p.length !== 3 || typeof p[0] !== "number"
+                || typeof p[1] !== "number" || typeof p[2] !== "number")
+            throw new Error("Provide a world position [x, y, z].")
+        ok = editor.setObjectOrigin(object.id, requireVec3(args.position, "position"))
+    } else {
+        if (args.position !== undefined)
+            throw new Error("position is only valid in position mode.")
+        if (mode === "bounds")
+            ok = editor.centerObjectOrigin(object.id)
+        else if (mode === "selection") {
+            if (object.id !== editor.activeObjectId || !editor.selectedComponentVertices().length)
+                throw new Error("Select vertices, edges or faces on this object first.")
+            ok = editor.originToComponents()
+        } else throw new Error("Unknown origin mode.")
+    }
+    if (!ok) throw new Error("Cannot edit this origin. Check locks, skinning, scale and preview mode.")
+    var result = editor.objectSummary(object.id, false)
+    result.originWorld = editor.objectWorldTransform(object).position
+    return success(result, "Set origin of " + object.name + " (" + object.id + ").")
 }
 
 function setMaterial(editor, args) {

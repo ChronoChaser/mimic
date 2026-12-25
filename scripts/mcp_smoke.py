@@ -132,7 +132,7 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     expected = {
         "get_scene", "get_mesh", "create_primitive", "create_mesh",
         "delete_objects", "group_objects", "ungroup_objects",
-        "set_transform", "set_material", "select_objects", "move_vertices",
+        "set_transform", "set_object_origin", "set_material", "select_objects", "move_vertices",
         "move_vertices_batch", "render_viewport", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
@@ -143,7 +143,7 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         "delete_annotation", "inspect_annotation_area",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
-    require(len(tool_names) == 41, f"expected 41 tools, found {len(tool_names)}")
+    require(len(tool_names) == 42, f"expected 42 tools, found {len(tool_names)}")
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
@@ -212,6 +212,13 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     })
     require(abs(transformed["transform"]["position"][0] - 3.25) < 1e-6,
             "set_transform did not apply")
+
+    pivot = call_tool(url, "set_object_origin", {
+        "objectId": cube_id, "expectedUuid": created["uuid"], "position": [3.25, 0.9, 1.1],
+    })
+    require(abs(pivot["originWorld"][1] - 0.9) < 1e-6, "origin edit did not apply")
+    centered = call_tool(url, "set_object_origin", {"objectId": cube_id, "mode": "bounds"})
+    require(abs(centered["originWorld"][1] - 0.65) < 1e-6, "origin edit moved cube geometry")
 
     material = call_tool(url, "set_material", {
         "objectId": cube_id,

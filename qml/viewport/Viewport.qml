@@ -1278,6 +1278,7 @@ Item {
     MenuPopup {
         id: contextMenu
         target: interaction
+        property var point: null
         items: {
             var menu = []
             if (!editor) return menu
@@ -1289,6 +1290,12 @@ Item {
                       : mode === "annotation" ? 1 : editor.selectedObjectIds.length
             if (mode === "object" && count)
                 menu.push({id:"copy",label:qsTr("复制对象"),shortcut:"Ctrl+D"})
+            if (!editor.bonePreviewActive && editor.isEditable(editor.activeObjectData)) {
+                if (mode === "object" && count === 1 && point)
+                    menu.push({id:"origin",label:qsTr("轴心移到此处")})
+                if (editor.componentMode && count && !editor.faceCreateActive)
+                    menu.push({id:"selectionOrigin",label:qsTr("轴心移到所选组件")})
+            }
             if (mode === "annotation")
                 menu.push({id:"edit",label:qsTr("编辑注记")})
             if (mode === "vertex" && count > 1)
@@ -1305,6 +1312,8 @@ Item {
         }
         onTriggered: function(id) {
             if (id === "copy") editor.duplicateSelectedObjects()
+            else if (id === "origin") editor.setObjectOrigin(editor.activeObjectId,point)
+            else if (id === "selectionOrigin") editor.originToComponents()
             else if (id === "edit") editor.annotationRequested(editor.annotation(editor.activeAnnotationId))
             else if (id === "merge") editor.mergeSelectedVertices()
             else if (id === "extrude") editor.extrudeSelectedComponents()
@@ -1589,6 +1598,9 @@ Item {
                 else if (mode) editor.setSelectionMode(mode)
                 else if (editor.activeTopologyTool) editor.deactivateTopologyTool()
                 else {
+                    var pick = view3d.pick(mouse.x,mouse.y)
+                    var p = pick.scenePosition
+                    contextMenu.point = pick.objectHit ? [p.x,p.y,p.z] : constructionPoint(mouse.x,mouse.y)
                     contextMenu.x = mouse.x
                     contextMenu.y = mouse.y
                     contextMenu.open()

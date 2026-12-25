@@ -138,6 +138,13 @@ if(BUILD_TESTING)
             HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
     endif()
     if(QMLTESTRUNNER_EXECUTABLE)
+        foreach(suite IN ITEMS origin)
+            add_test(NAME ${suite}_qml COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
+            set_tests_properties(${suite}_qml PROPERTIES
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1")
+        endforeach()
         add_test(NAME mimic_editor_qml
             COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
                     -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_editor.qml")

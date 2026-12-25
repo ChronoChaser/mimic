@@ -38,7 +38,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
         │                               │
 ┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
 │ McpTools.js             │   │ MeshGeometry (C++)            │
-│ 41 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+│ 42 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
 └───────┬─────────────────┘   └───────────────────────────────┘
         │ QML signal bridge
 ┌───────▼─────────────────────────────────────────────────────┐
@@ -97,6 +97,8 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 对象通过 `parentId` 组成树，`objects[]` 保持稳定顺序，大纲按父子关系递归生成（`objectModel` 行带 `depth`/`hasChildren`/`expanded`）。`kind: "group"` 且 `mesh: null` 表示空组；`_createObject`、删除、复制、序列化都必须支持。`_reparentObjectPreservingWorld()` 是所有重设父级操作（对象父级下拉、分组、取消分组、导入）的统一入口；`groupSelectedObjects()` 创建组并把顶层选中对象移入，`ungroupSelectedObjects()` 删除选中组并提升直接子级，二者都保持世界变换且各占一次撤销。`objectWorldTransform()` 递归组合父级 TRS，`objectWorldPoint()`/`objectWorldToLocalPoint()` 是视口、拓扑工具和导出的统一入口；`MeshNode` 直接使用世界变换，因此父级移动会带动子网格。父级非均匀缩放与子级旋转组合会产生剪切，当前用 TRS 近似并记录为限制。
 
 对象变换字段是相对父级的局部变换；检查器显示“相对父级”。Gizmo 的世界位移/旋转/缩放会通过 `objectWorldToLocalPoint()` 换算回局部。已蒙皮对象的对象变换被锁定（`_ensureTransformable` / `canTransformSelection`），因为蒙皮和对象自身变换会叠加。解除蒙皮后可正常变换。
+
+`Editor.setObjectOrigin(id, worldPoint)` 将世界目标转换为父空间中的新位置，同时从局部焊接顶点、渲染顶点、直接子级的位置和本对象的附着注记中减去该目标在原对象空间的坐标。单次事务保留法线、UV、层级与世界位置，轴心随原有 TRS 和网格保存。包围盒居中与选中组件居中均调用这个入口。
 
 ### 4.1.1 材质库（Materials）
 

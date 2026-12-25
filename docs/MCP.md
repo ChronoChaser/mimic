@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 41 |
+| 工具数量 | 42 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -102,6 +102,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `group_objects` | 写 | `ids?`（省略时用当前选择，至少两个顶层对象）, `name?` |
 | `ungroup_objects` | 写 | `ids?`（省略时取消当前选中的组） |
 | `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?`（相对父级的局部变换） |
+| `set_object_origin` | 写 | `objectId`, `mode?`（`position` 默认、`bounds`、`selection`）, `position?`（世界坐标） |
 | `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
 | `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
@@ -164,6 +165,14 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - `group_objects` 创建新的空组，并把所选对象变成它的子级；世界变换保持不变。若选中的对象有共同父级，新组放在该父级下，否则放在根节点。组的位置使用选中对象包围盒中心。
 - 如果同时选中了某个祖先及其后代，后代不会重复分组；最终至少需要两个顶层对象。
 - `ungroup_objects` 删除当前选中的组，把组的直接子级提升到组的父级，同样保持世界变换。需要撤销时两个工具各自只产生一个撤销记录。
+
+### 对象轴心
+
+`set_object_origin` 修改网格或组的旋转和缩放中心，同时保持几何、子对象和附着注记的世界位置。返回对象摘要及 `originWorld`。锁定、蒙皮、零缩放或预览状态会拒绝操作。
+
+- `{"objectId":"box-1","position":[0,1,0]}` 将轴心移到给定世界坐标。只有此模式需要且允许传入 `position`。
+- `{"objectId":"box-1","mode":"bounds"}` 使用包围盒中心。
+- `{"objectId":"box-1","mode":"selection"}` 使用活动网格当前所选顶点、边或面的焊接顶点平均位置。没有选中组件，或目标与活动对象不符时会报错。
 
 ### 视口截图
 
