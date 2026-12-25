@@ -116,7 +116,7 @@ Column {
                     color: root.editor && root.editor.activeMaterialId === modelData.id
                            ? Ui.text : Ui.textSecondary
                     font.family: Ui.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Ui.bodySize
                     elide: Text.ElideRight
                 }
                 Text {
@@ -130,7 +130,7 @@ Column {
                     }
                     color: Ui.textFaint
                     font.family: Ui.monoFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Ui.captionSize
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -164,7 +164,7 @@ Column {
             text: qsTr("名称")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
         TextInputField {
             anchors.right: parent.right
@@ -189,7 +189,7 @@ Column {
             text: qsTr("基础色")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
         ColorField {
             anchors.right: parent.right
@@ -257,7 +257,7 @@ Column {
             text: qsTr("基础色贴图")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
         Row {
             anchors.right: parent.right
@@ -300,7 +300,7 @@ Column {
             text: qsTr("无贴图")
             color: Ui.textFaint
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
     }
 
@@ -308,7 +308,7 @@ Column {
         visible: !!root.mat
         width: parent.width
         text: qsTr("UV 编辑…")
-        icon: "grid"
+        icon: "uv"
         compact: true
         enabled: !!root.obj && root.editor
                  && !root.obj.locked && !root.editor.isSkinned(root.obj)
@@ -347,7 +347,7 @@ Column {
             text: qsTr("发光颜色")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
         ColorField {
             anchors.right: parent.right

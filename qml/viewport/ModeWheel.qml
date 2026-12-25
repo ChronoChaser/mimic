@@ -28,7 +28,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 text: modelData
-                font.pixelSize: 12
+                font.pixelSize: Ui.bodySize
                 color: index === wheel.sector ? Ui.inverseText : Ui.text
             }
         }

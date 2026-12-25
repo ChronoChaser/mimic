@@ -134,7 +134,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: Notes.done(note) ? "✓" : note.resolution ? "?" : note.id.slice(4)
-                    font.pixelSize: 12
+                    font.pixelSize: Ui.bodySize
                     color: marker.tint
                 }
             }
@@ -150,7 +150,7 @@ Item {
                     text: Notes.label(note) + " · " + note.content.replace(/\s+/g, " ")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font.pixelSize: 12; color: Ui.text
+                    font.pixelSize: Ui.bodySize; color: Ui.text
                 }
             }
         }

@@ -14,19 +14,6 @@ Rectangle {
         x: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
-        IconButton {
-            icon: "undo"; buttonSize: 28
-            tooltip: qsTr("撤销 %1 (Ctrl+Z)").arg(root.editor ? root.editor.undoLabel : "")
-            enabled: !!root.editor && !!root.editor.undoStack.length && !root.editor.transactionActive
-            onClicked: root.editor.undo()
-        }
-        IconButton {
-            icon: "redo"; buttonSize: 28
-            tooltip: qsTr("重做 %1 (Ctrl+Shift+Z)").arg(root.editor ? root.editor.redoLabel : "")
-            enabled: !!root.editor && !!root.editor.redoStack.length && !root.editor.transactionActive
-            onClicked: root.editor.redo()
-        }
-        Divider {}
         Repeater {
             model: [["object","cube",qsTr("对象"),"F8"], ["vertex","vertex",qsTr("顶点"),"F9"],
                     ["edge","edge",qsTr("边"),"F10"], ["face","face",qsTr("面"),"F11"],
@@ -53,7 +40,7 @@ Rectangle {
             onClicked: root.editor.snapEnabled = !root.editor.snapEnabled
         }
         FlatButton {
-            icon: "focus"; text: qsTr("选择中心")
+            icon: "pivot"; text: qsTr("选择中心")
             tooltip: qsTr("多选时以选择中心为变换枢轴")
             enabled: root.editor && root.editor.selectionMode === "object"
             active: root.editor && root.editor.centerPivot

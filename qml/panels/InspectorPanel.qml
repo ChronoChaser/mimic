@@ -51,8 +51,8 @@ Item {
             text: qsTr("属性")
             color: Ui.text
             font.family: Ui.fontFamily
-            font.pixelSize: 12
-            font.weight: 500
+            font.pixelSize: Ui.headingSize
+            font.weight: Ui.headingWeight
         }
         IconButton {
             anchors.right: parent.right
@@ -107,7 +107,7 @@ Item {
                           : qsTr("对象")
                     color: Ui.textMuted
                     font.family: Ui.fontFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Ui.captionSize
                 }
             }
         }
@@ -149,8 +149,8 @@ Item {
                         text: modelData
                         color: root.tab === index ? Ui.text : Ui.textMuted
                         font.family: Ui.fontFamily
-                        font.pixelSize: 11
-                        font.weight: root.tab === index ? 500 : 400
+                        font.pixelSize: Ui.bodySize
+                        font.weight: root.tab === index ? Ui.actionWeight : Ui.bodyWeight
                     }
                     MouseArea {
                         anchors.fill: parent

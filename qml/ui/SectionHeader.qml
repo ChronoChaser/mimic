@@ -13,11 +13,10 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 3
         text: root.title
-        color: Ui.textMuted
+        color: Ui.textSecondary
         font.family: Ui.fontFamily
-        font.pixelSize: 10
-        font.letterSpacing: 0.7
-        font.capitalization: Font.AllUppercase
+        font.pixelSize: Ui.bodySize
+        font.weight: Ui.headingWeight
     }
 
     Text {
@@ -28,7 +27,7 @@ Item {
         text: root.hint
         color: Ui.textFaint
         font.family: Ui.monoFamily
-        font.pixelSize: 10
+        font.pixelSize: Ui.captionSize
     }
 
     Rectangle {

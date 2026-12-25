@@ -57,8 +57,8 @@ Item {
                                : (root.active ? Ui.accentBright
                                               : (mouse.containsMouse ? Ui.text : root.baseColor))
             font.family: Ui.fontFamily
-            font.pixelSize: root.compact ? 11.5 : 12
-            font.weight: 500
+            font.pixelSize: Ui.bodySize
+            font.weight: Ui.actionWeight
         }
     }
 

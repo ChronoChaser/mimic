@@ -841,30 +841,7 @@ Item {
         anchors.fill: parent
         camera: viewport.projectionMode === "orthographic" ? orthoCamera : camera
 
-        environment: SceneEnvironment {
-            backgroundMode: SceneEnvironment.Transparent
-            antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.High
-            tonemapMode: SceneEnvironment.TonemapModeFilmic
-            aoEnabled: viewport.editor ? viewport.editor.ambientOcclusion : true
-            aoStrength: 58
-            aoDistance: 2.2
-            aoSoftness: 42
-            aoBias: 0.08
-            aoSampleRate: 2
-            aoDither: true
-            specularAAEnabled: true
-            depthPrePassEnabled: true
-            fog: Fog {
-                enabled: true
-                color: editor ? Qt.darker(editor.backgroundColor, 1.4) : "#101419"
-                density: 1.0
-                depthEnabled: true
-                depthNear: 10
-                depthFar: 42
-                depthCurve: 1.0
-            }
-        }
+        environment: StudioEnvironment { editor: viewport.editor }
 
         PerspectiveCamera {
             id: camera
@@ -921,37 +898,7 @@ Item {
             Component.onCompleted: updateLook()
         }
 
-        DirectionalLight {
-            eulerRotation: Qt.vector3d(-42, -27, 0)
-            color: "#FFF0D6"
-            brightness: 1.12 * (viewport.editor ? viewport.editor.keyLightIntensity
-                                                 * viewport.editor.exposure : 1)
-            castsShadow: viewport.editor ? viewport.editor.shadows : true
-            shadowMapFar: 30
-            shadowFactor: 55
-            shadowBias: 0.02
-        }
-
-        DirectionalLight {
-            eulerRotation: Qt.vector3d(-24, 138, 0)
-            color: "#8EAAD2"
-            brightness: 0.55 * (viewport.editor ? viewport.editor.exposure : 1)
-            castsShadow: false
-        }
-
-        PointLight {
-            position: Qt.vector3d(-3.6, 3.2, -2.8)
-            color: "#D9A969"
-            brightness: 0.8 * (viewport.editor ? viewport.editor.exposure : 1)
-            quadraticFade: 1.4
-        }
-
-        DirectionalLight {
-            eulerRotation: Qt.vector3d(-18, 3, 0)
-            color: "#FFF2DE"
-            brightness: 0.22 * (viewport.editor ? viewport.editor.exposure : 1)
-            castsShadow: false
-        }
+        StudioLights { editor: viewport.editor }
 
         GroundPlane {
             editor: viewport.editor
@@ -1072,7 +1019,7 @@ Item {
             text: qsTr("骨骼预览")
             color: Ui.accentBright
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
     }
 
@@ -1719,15 +1666,15 @@ Item {
                 text: viewport.modeLabel
                 color: Ui.text
                 font.family: Ui.fontFamily
-                font.pixelSize: 12
-                font.weight: 600
+                font.pixelSize: Ui.bodySize
+                font.weight: Ui.headingWeight
             }
             Text {
                 width: parent.width
                 text: viewport.detailLabel
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
                 elide: Text.ElideRight
             }
         }
@@ -1764,22 +1711,15 @@ Item {
             }
             IconButton {
                 id: displayButton
-                icon: "eye"
+                icon: "sliders"
                 tooltip: qsTr("显示选项")
                 buttonSize: 30
                 iconSize: 16
                 onClicked: displayMenu.open()
             }
             IconButton {
-                icon: "frame"
-                tooltip: qsTr("聚焦选中 (F)")
-                buttonSize: 30
-                iconSize: 16
-                onClicked: editor.frameSelection()
-            }
-            IconButton {
                 id: layoutButton
-                icon: "grid"
+                icon: "layout"
                 tooltip: qsTr("视图布局")
                 active: viewport.layoutMode !== "single"
                 buttonSize: 30
@@ -1787,7 +1727,7 @@ Item {
                 onClicked: layoutMenu.open()
             }
             IconButton {
-                icon: "frame"
+                icon: "projection"
                 tooltip: viewport.projectionMode === "orthographic"
                          ? qsTr("平行投影（点击切换透视）")
                          : qsTr("透视投影（点击切换平行）")
@@ -1812,9 +1752,11 @@ Item {
                 id: viewButton
                 text: qsTr("视角")
                 icon: "camera"
+                anchors.verticalCenter: parent.verticalCenter
                 compact: true
                 onClicked: cameraMenu.open()
             }
+            ViewActions { editor: viewport.editor }
         }
     }
 
@@ -1827,12 +1769,12 @@ Item {
         items: [
             { id: "single", label: qsTr("单视图"), icon: "cube",
               checked: viewport.layoutMode === "single" },
-            { id: "dual", label: qsTr("双视图 · 前视 + 透视"), icon: "grid",
+            { id: "dual", label: qsTr("双视图 · 前视 + 透视"), icon: "layout",
               checked: viewport.layoutMode === "dual" },
-            { id: "quad", label: qsTr("四视图 · 前 / 顶 / 侧 + 透视"), icon: "grid",
+            { id: "quad", label: qsTr("四视图 · 前 / 顶 / 侧 + 透视"), icon: "layout",
               checked: viewport.layoutMode === "quad" },
             { separator: true },
-            { id: "uv", label: qsTr("UV 编辑 · 透视 + UV"), icon: "material",
+            { id: "uv", label: qsTr("UV 编辑 · 透视 + UV"), icon: "uv",
               checked: viewport.layoutMode === "uv" }
         ]
         onTriggered: function(id) { viewport.layoutRequested(id) }
@@ -1862,7 +1804,7 @@ Item {
         menuWidth: 210
         items: [
             { id: "persp", label: qsTr("透视视图"), icon: "camera" },
-            { id: "front", label: qsTr("前视图"), icon: "frame" },
+            { id: "front", label: qsTr("前视图") },
             { id: "back", label: qsTr("后视图") },
             { id: "left", label: qsTr("左视图") },
             { id: "right", label: qsTr("右视图") },
@@ -1870,7 +1812,7 @@ Item {
             { id: "bottom", label: qsTr("底视图") },
             { separator: true },
             { id: "focus", label: qsTr("聚焦选中"), icon: "focus", shortcut: "F" },
-            { id: "frameAll", label: qsTr("显示全部"), icon: "frame" },
+            { id: "frameAll", label: qsTr("显示全部"), icon: "frame", shortcut: "A" },
             { separator: true },
             { id: "projectionPerspective", label: qsTr("透视投影"),
               checked: viewport.projectionMode === "perspective" },
@@ -1923,7 +1865,7 @@ Item {
             text: viewport.statsLabel
             color: Ui.textMuted
             font.family: Ui.monoFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
     }
 

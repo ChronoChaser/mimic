@@ -43,8 +43,8 @@ Popup {
             text: popup.title
             color: Ui.text
             font.family: Ui.fontDisplay
-            font.pixelSize: 17
-            font.weight: 500
+            font.pixelSize: Ui.titleSize
+            font.weight: Ui.actionWeight
             wrapMode: Text.WordWrap
         }
 
@@ -54,7 +54,7 @@ Popup {
             text: popup.message
             color: Ui.textSecondary
             font.family: Ui.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: Ui.bodySize
             lineHeight: 1.5
             wrapMode: Text.WordWrap
         }
@@ -65,7 +65,7 @@ Popup {
             text: popup.detail
             color: Ui.textMuted
             font.family: Ui.monoFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
             wrapMode: Text.WrapAnywhere
         }
 

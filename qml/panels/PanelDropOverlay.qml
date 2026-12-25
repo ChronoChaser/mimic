@@ -28,7 +28,7 @@ Item {
             text: qsTr("停靠到左侧")
             color: root.target === "left" ? Ui.accentBright : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Ui.headingSize
         }
     }
 
@@ -46,7 +46,7 @@ Item {
             text: qsTr("浮动窗口")
             color: root.target === "float" ? Ui.accentBright : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Ui.headingSize
         }
     }
 
@@ -64,7 +64,7 @@ Item {
             text: qsTr("停靠到右侧")
             color: root.target === "right" ? Ui.accentBright : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Ui.headingSize
         }
     }
 }

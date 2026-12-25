@@ -21,7 +21,7 @@ Item {
             text: root.label
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.bodySize
         }
     }
 

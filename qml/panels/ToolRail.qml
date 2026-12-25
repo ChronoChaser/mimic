@@ -18,11 +18,11 @@ Rectangle {
                 ["rotate", "rotate", qsTr("旋转 (E)")],
                 ["scale", "scale", qsTr("缩放 (R)")],
                 [],
-                ["split", "plus", qsTr("插入顶点 · 点击边")],
+                ["split", "split", qsTr("插入顶点 · 点击边")],
                 ["extrude", "extrude", qsTr("交互挤出 · 拖动边或面")],
                 ["loopcut", "loopCut", qsTr("环切 (Ctrl+R)")],
                 ["multicut", "multiCut", qsTr("多切割 · 拖动画线")],
-                ["face", "face", qsTr("生成面 · 指定 3–4 个点")],
+                ["face", "newFace", qsTr("生成面 · 指定 3–4 个点")],
                 [],
                 ["joint", "joint", qsTr("创建关节")],
                 ["annotation", "annotation", qsTr("添加注记")]

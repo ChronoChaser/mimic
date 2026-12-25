@@ -16,14 +16,15 @@ var borderSoft = "#20262E"
 
 var text = "#EDEAE3"
 var textSecondary = "#9BA3AE"
-var textMuted = "#68717D"
-var textFaint = "#4B535E"
+var textMuted = "#86909D"
+var textFaint = "#727E8D"
 var inverseText = "#191307"
 
-var accent = "#E6B35C"
-var accentBright = "#F4C978"
-var accentDeep = "#C18B37"
-var accentSoft = "#3A2E1A"
+var whack = Qt.application.name === "Whack"
+var accent = whack ? "#B598FF" : "#E6B35C"
+var accentBright = whack ? "#D7C4FF" : "#F4C978"
+var accentDeep = whack ? "#916ADF" : "#C18B37"
+var accentSoft = whack ? "#372C54" : "#3A2E1A"
 
 var danger = "#E2786F"
 var success = "#84C9A2"
@@ -44,6 +45,16 @@ var tooltipBg = "#242B34"
 var fontFamily = Qt.application.font.family
 var fontDisplay = fontFamily
 var monoFamily = fontFamily
+
+// Shared type scale in Qt logical pixels. Density changes padding, not type.
+var captionSize = 11
+var bodySize = 12
+var headingSize = 13
+var titleSize = 16
+var displaySize = 24
+var bodyWeight = 400
+var actionWeight = 500
+var headingWeight = 600
 
 var radiusSmall = 4
 var radius = 7

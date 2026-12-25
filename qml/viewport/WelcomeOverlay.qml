@@ -7,6 +7,7 @@ import "../js/theme.js" as Ui
 // than being loaded automatically.
 Item {
     id: root
+    property bool animationMode: false
     property bool active: false
     signal startBlank()
     signal openExample()
@@ -58,21 +59,21 @@ Item {
                     height: 43
                 }
                 Text {
-                    text: qsTr("轻量 3D 建模")
+                    text: root.animationMode ? qsTr("3D 动画编辑") : qsTr("轻量 3D 建模")
                     color: Ui.textMuted
                     font.family: Ui.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Ui.bodySize
                 }
             }
 
             Item { width: 1; height: 16 }
 
             Text {
-                text: qsTr("欢迎使用 Mimic")
+                text: root.animationMode ? qsTr("欢迎使用 Whack") : qsTr("欢迎使用 Mimic")
                 color: Ui.text
                 font.family: Ui.fontDisplay
-                font.pixelSize: 26
-                font.weight: 550
+                font.pixelSize: Ui.displaySize
+                font.weight: Ui.headingWeight
             }
 
             Item { width: 1; height: 18 }
@@ -114,11 +115,11 @@ Item {
                             }
                         }
                         Text {
-                            text: qsTr("空白场景")
+                            text: root.animationMode ? qsTr("从 Mimic 场景新建") : qsTr("空白场景")
                             color: Ui.text
                             font.family: Ui.fontFamily
-                            font.pixelSize: 14
-                            font.weight: 550
+                            font.pixelSize: Ui.headingSize
+                            font.weight: Ui.headingWeight
                         }
                     }
                     HoverHandler { id: blankHover }
@@ -163,8 +164,8 @@ Item {
                             text: qsTr("Mimi & Mimic · 示例")
                             color: Ui.accentBright
                             font.family: Ui.fontFamily
-                            font.pixelSize: 14
-                            font.weight: 550
+                            font.pixelSize: Ui.headingSize
+                            font.weight: Ui.headingWeight
                         }
                     }
                     HoverHandler { id: exampleHover }
@@ -196,7 +197,7 @@ Item {
                         text: qsTr("打开已有项目")
                         color: openHover.hovered ? Ui.text : Ui.textSecondary
                         font.family: Ui.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Ui.bodySize
                     }
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
@@ -232,7 +233,7 @@ Item {
                     text: "v" + Qt.application.version
                     color: Ui.textFaint
                     font.family: Ui.monoFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Ui.captionSize
                 }
             }
         }

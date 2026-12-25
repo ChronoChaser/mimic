@@ -47,7 +47,7 @@ Column {
             text: qsTr("背景颜色")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
         ColorField {
             anchors.right: parent.right
@@ -178,7 +178,7 @@ Column {
                     text: modelData.label
                     color: Ui.textSecondary
                     font.family: Ui.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Ui.captionSize
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -192,7 +192,7 @@ Column {
     FlatButton {
         width: parent.width
         text: qsTr("重置渲染设置")
-        icon: "settings"
+        icon: "reset"
         compact: true
         onClicked: {
             if (!root.editor)

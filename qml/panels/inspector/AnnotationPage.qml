@@ -49,7 +49,7 @@ Column {
             color: Ui.text
             placeholderText: qsTr("搜索注记 (%1)").arg(page.notes.length)
             placeholderTextColor: Ui.textMuted
-            font.pixelSize: 12
+            font.pixelSize: Ui.bodySize
             background: Rectangle { color: Ui.bgSoft; radius: 6; border.color: Ui.border }
             onActiveFocusChanged: if (Window.window) Window.window.textEntryActive = activeFocus
         }
@@ -90,7 +90,7 @@ Column {
         width: parent.width
         color: Ui.textMuted
         text: page.notes.length ? qsTr("没有匹配的注记") : qsTr("用注记工具在视口中点击放置")
-        font.pixelSize: 12
+        font.pixelSize: Ui.bodySize
     }
     Repeater {
         id: rows
@@ -111,12 +111,12 @@ Column {
                       + (card.note.objectId && editor && editor.objectById[card.note.objectId]
                          ? "  ·  " + editor.objectById[card.note.objectId].name : "")
                 color: Notes.done(card.note) ? Ui.success : Ui.accent
-                font.pixelSize: 11; elide: Text.ElideRight; textFormat: Text.PlainText
+                font.pixelSize: Ui.bodySize; elide: Text.ElideRight; textFormat: Text.PlainText
             }
             Text {
                 x: 10; y: 33; width: parent.width - 54
                 text: card.note.content.replace(/\s+/g, " ")
-                font.pixelSize: 13; color: Ui.text; elide: Text.ElideRight; textFormat: Text.PlainText
+                font.pixelSize: Ui.headingSize; color: Ui.text; elide: Text.ElideRight; textFormat: Text.PlainText
             }
             MouseArea {
                 id: hit

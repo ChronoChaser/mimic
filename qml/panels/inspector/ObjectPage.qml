@@ -83,7 +83,7 @@ Column {
                 text: qsTr("没有选中的对象")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Ui.bodySize
                 horizontalAlignment: Text.AlignHCenter
             }
             FlatButton {
@@ -139,7 +139,7 @@ Column {
                 width: parent.width
                 text: root.obj ? root.obj.name : ""
                 enabled: !!root.obj && !root.obj.locked
-                textPixelSize: 12
+                textPixelSize: Ui.bodySize
                 onEdited: function(text) {
                     if (root.obj)
                         root.editor.renameObject(root.obj.id, text)
@@ -152,7 +152,7 @@ Column {
                       : ""
                 color: Ui.textFaint
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
                 elide: Text.ElideRight
             }
         }
@@ -213,7 +213,7 @@ Column {
             text: qsTr("父级")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: Ui.bodySize
         }
         FlatButton {
             id: parentButton
@@ -253,7 +253,7 @@ Column {
             text: qsTr("已蒙皮 · 变换已锁定")
             color: Ui.accent
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
             wrapMode: Text.WordWrap
             lineHeight: 1.35
         }

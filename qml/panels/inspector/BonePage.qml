@@ -82,8 +82,8 @@ Column {
                     text: qsTr("骨骼预览")
                     color: root.previewActive ? Ui.accentBright : Ui.text
                     font.family: Ui.fontFamily
-                    font.pixelSize: 11
-                    font.weight: 500
+                    font.pixelSize: Ui.bodySize
+                    font.weight: Ui.actionWeight
                 }
                 Item { width: 1; height: 1 }
             }
@@ -169,7 +169,7 @@ Column {
                 text: qsTr("未选择关节")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Ui.bodySize
                 horizontalAlignment: Text.AlignHCenter
             }
             FlatButton {
@@ -227,7 +227,7 @@ Column {
                                       : qsTr("根关节")
                 color: Ui.textFaint
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
             }
         }
     }
@@ -337,7 +337,7 @@ Column {
             }
             color: root.skinned ? Ui.accent : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
             wrapMode: Text.WordWrap
             lineHeight: 1.35
         }

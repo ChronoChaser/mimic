@@ -76,8 +76,8 @@ Item {
                 text: root.label
                 color: root.enabled ? root.labelColor : Ui.textFaint
                 font.family: Ui.monoFamily
-                font.pixelSize: 10
-                font.weight: 600
+                font.pixelSize: Ui.bodySize
+                font.weight: Ui.headingWeight
             }
         }
 
@@ -90,7 +90,7 @@ Item {
             selectionColor: Ui.alpha(Ui.accent, 0.5)
             selectedTextColor: Ui.text
             font.family: Ui.monoFamily
-            font.pixelSize: 12
+            font.pixelSize: Ui.bodySize
             readOnly: !root.enabled
             selectByMouse: true
             inputMethodHints: Qt.ImhFormattedNumbersOnly

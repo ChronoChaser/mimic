@@ -42,8 +42,8 @@ Popup {
                     text: root.mode === "system" ? qsTr("系统设置") : qsTr("用户偏好设置")
                     color: Ui.text
                     font.family: Ui.fontDisplay
-                    font.pixelSize: 18
-                    font.weight: 500
+                    font.pixelSize: Ui.titleSize
+                    font.weight: Ui.actionWeight
                 }
             }
             IconButton {
@@ -72,8 +72,8 @@ Popup {
                 text: qsTr("Mimic %1").arg(Qt.application.version)
                 color: Ui.text
                 font.family: Ui.fontDisplay
-                font.pixelSize: 22
-                font.weight: 500
+                font.pixelSize: Ui.displaySize
+                font.weight: Ui.actionWeight
             }
 
             Repeater {
@@ -93,7 +93,7 @@ Popup {
                         text: modelData.label
                         color: Ui.textMuted
                         font.family: Ui.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Ui.bodySize
                     }
                     Text {
                         anchors.right: parent.right
@@ -101,7 +101,7 @@ Popup {
                         text: modelData.value
                         color: Ui.textSecondary
                         font.family: Ui.monoFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Ui.bodySize
                     }
                     Rectangle {
                         anchors.bottom: parent.bottom
@@ -124,7 +124,7 @@ Popup {
                 text: qsTr("视口与操作")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
                 font.letterSpacing: 0.4
             }
             ToggleSwitch {

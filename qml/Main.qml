@@ -186,11 +186,15 @@ ApplicationWindow {
 
         TopBar {
             Layout.fillWidth: true
-            Layout.preferredHeight: 50
+            Layout.preferredHeight: Ui.topBarHeight
             editor: editor
             mcp: mcp
             mcpPort: window.startupMcpPort > 0 ? window.startupMcpPort : 6712
             recentFiles: window.recentFiles
+            onDuplicateRequested: window.duplicateSelection()
+            onDeleteRequested: window.deleteSelection()
+            onSelectAllRequested: window.selectAllAction()
+            onDeselectRequested: window.escapeAction()
             onNewSceneRequested: window.requestAction("new")
             onOpenRequested: window.requestAction("open")
             onImportRequested: importMeshDialog.open()

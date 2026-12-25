@@ -36,8 +36,8 @@ Item {
             text: root.obj ? root.obj.name : ""
             color: Ui.text
             font.family: Ui.fontFamily
-            font.pixelSize: 13
-            font.weight: 550
+            font.pixelSize: Ui.headingSize
+            font.weight: Ui.headingWeight
             elide: Text.ElideRight
         }
 
@@ -65,7 +65,7 @@ Item {
                   .arg(root.editor.selectedVertices.length).arg(root.editor.selectedEdges.length).arg(root.editor.selectedFaces.length)
             color: Ui.textMuted
             font.family: Ui.monoFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
 
 
