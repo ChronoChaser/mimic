@@ -22,10 +22,15 @@ Item {
             var step = steps.next()
             while (!step.done) {
                 ++checkpoints
+                // The loader can return to the event loop and run GC between batches.
+                wait(0)
+                gc()
                 step = steps.next()
             }
             verify(checkpoints >= 3)
+            verify(step.value !== null)
             compare(step.value.faces.length, source.faces.length)
+            compare(step.value.vertexToUnique.join(), source.vertexToUnique.join())
             compare(step.value.edges.join(), source.edges.join())
             compare(step.value.featureEdges.join(), source.featureEdges.join())
         }
