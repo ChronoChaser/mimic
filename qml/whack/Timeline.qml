@@ -7,6 +7,8 @@ Rectangle {
     id: root
     required property var anim
     required property var studio
+    readonly property var visibleTracks: !anim.clip || studio.tab===2 ? [] :
+        anim.clip.tracks.filter(function(t){return !!root.anim.rig.rest[t.target] === (root.studio.tab===1)})
     readonly property int duration: anim.clip ? anim.clip.duration : 1
     readonly property int gutter: 217
     readonly property real unit: (width-gutter-24)/duration
@@ -20,7 +22,7 @@ Rectangle {
     function fromX(x) { return Math.round(Math.max(0,Math.min(duration,(x-gutter)/unit))) }
     function gotoKey(direction) {
         var best = direction > 0 ? duration : 0
-        for (var t of anim.clip.tracks)
+        for (var t of visibleTracks)
             for (var k of t.keys)
                 if ((k.frame-anim.frame)*direction>0 && (best-k.frame)*direction>0) best=k.frame
         anim.seek(best)
@@ -112,6 +114,14 @@ Rectangle {
                 text:index*root.step; font.pixelSize: Ui.captionSize; color:Ui.textSecondary
             }
         }
+        Repeater {
+            model: root.anim.annotations
+            Rectangle {
+                x: root.pos(modelData.start); y: parent.height-4; height: 4
+                width: Math.max(4,(modelData.end-modelData.start)*root.unit)
+                color: Ui.info
+            }
+        }
         MouseArea {
             anchors.fill:parent
             onPressed:function(m){forceActiveFocus();root.anim.seek(root.fromX(m.x))}
@@ -128,7 +138,7 @@ Rectangle {
             id: tracks
             anchors.fill:parent; clip:true; boundsBehavior:Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy:ScrollBar.AsNeeded }
-            model: root.anim.clip ? root.anim.clip.tracks : []
+            model:root.visibleTracks
             delegate: Rectangle {
                 id: row
                 required property var modelData
@@ -138,7 +148,11 @@ Rectangle {
                 readonly property string tint: [Ui.axisX,Ui.axisY,Ui.axisZ]["xyz".indexOf(track.channel.slice(-1))]
                 width: tracks.width; height:30
                 color: current ? Ui.alpha(Ui.accent,.09) : "transparent"
-                function selectTrack() { root.studio.choose(object.id); root.studio.channel=track.channel }
+                function selectTrack() {
+                    if (root.anim.rig.rest[track.target]) root.studio.chooseJoint(track.target)
+                    else root.studio.choose(object.id)
+                    root.studio.channel=track.channel
+                }
                 Rectangle { width:parent.width; height:1; y:parent.height-1; color:Ui.borderSoft }
                 Rectangle { x:12; width:3; height:14; radius:1; y:8; color:row.tint }
                 Text {
@@ -202,7 +216,8 @@ Rectangle {
         }
         Text {
             anchors.centerIn:parent; visible:tracks.count===0
-            text:qsTr("选择部件，按 S 记录第一个姿势"); font.pixelSize: Ui.headingSize; color:Ui.textMuted
+            text:root.studio.tab===2 ? qsTr("拖动时间尺预览动作注记") :
+                 root.studio.tab===1 ? qsTr("选择骨骼，按 S 记录第一个姿势") : qsTr("选择部件，按 S 记录第一个姿势"); font.pixelSize: Ui.headingSize; color:Ui.textMuted
         }
     }
     Rectangle {

@@ -27,15 +27,21 @@ ApplicationWindow {
     readonly property alias animator: anim
     readonly property var scene: anim.editor
     readonly property string projectName: !anim.loaded ? "" : String(savedUrl) ? io.fileName(savedUrl) : scene.sceneName
-    readonly property string target: scene.activeObjectData ? scene.activeObjectData.uuid : ""
-    readonly property bool editable: anim.canAnimate(scene.activeObjectData)
+    property int tab: 0
+    property string noteAnchor: ""
+    readonly property string target: tab===1 ? anim.boneTarget : tab===0 && scene.activeObjectData ? scene.activeObjectData.uuid : ""
+    readonly property bool editable: tab===1 ? !!anim.joint : tab===0 && anim.canAnimate(scene.activeObjectData)
     readonly property var currentKey: anim.keysFor(target,channel).find(function(k){return k.frame===anim.frame}) || null
-    readonly property bool canOpenDialog: !preferences.visible && !textEntryActive && !helpDialog.visible && !discard.visible
+    readonly property bool canOpenDialog: !textEntryActive && !preferences.visible && !cueDialog.visible && !anim.draggingBone && !helpDialog.visible && !discard.visible
                                           && !removeClip.visible && !scene.transactionActive
                                           && !openDialog.visible && !saveDialog.visible && !exportDialog.visible
     readonly property bool keysEnabled: canOpenDialog && anim.loaded
 
-    Whack.Animator { id: anim }
+    Whack.Animator {
+        id: anim
+        onSceneChanged: { studio.tab = 0; studio.noteAnchor = "" }
+    }
+    CueDialog { id: cueDialog; studio: shell }
     FileIo { id: io }
     SettingsDialog {
         id: preferences
@@ -49,7 +55,7 @@ ApplicationWindow {
         id: mcp
         onToolCallRequested: function(callId, name, args) {
             try {
-                if (studio.scene.transactionActive) throw new Error("Finish the current transform first.")
+                if (studio.scene.transactionActive || anim.draggingBone || cueDialog.visible) throw new Error("Finish the current transform first.")
                 replyToolCall(callId, Tools.call(anim, name, args, studio))
             } catch (err) {
                 replyToolCall(callId, {isError:true,content:[{type:"text",text:String(err)}]})
@@ -57,12 +63,40 @@ ApplicationWindow {
         }
     }
 
-    function objectFor(uuid) { return scene.objects.find(function(o){return o.uuid===uuid}) }
+    function objectFor(uuid) { return anim.rig.rest[uuid] || scene.objects.find(function(o){return o.uuid===uuid}) }
     function channelName(key) {
         var labels={position:qsTr("位置"),rotation:qsTr("旋转"),scale:qsTr("缩放")}
         return labels[key.split(".")[0]]+" "+key.slice(-1).toUpperCase()
     }
+    function switchTab(index) {
+        if (index===tab || scene.transactionActive || anim.draggingBone) return
+        if (anim.poseModified) {
+            toast.show(qsTr("请先记录或放弃临时姿势"),"warning")
+            return
+        }
+        noteAnchor=index===2 ? target : ""
+        scene.clearSelection()
+        anim.selectJoint("")
+        tab=index
+        scene.showSkeleton=tab===1
+    }
+    function chooseJoint(uuid) {
+        if (tab!==1) return
+        if (anim.rigidDraft || (!uuid && anim.boneDraft)) {
+            toast.show(qsTr("请先记录或放弃临时姿势"),"warning")
+            return
+        }
+        if (!anim.selectJoint(uuid)) return
+        if (!uuid) return
+        var track=anim.clip.tracks.find(function(t){return t.target===uuid})
+        channel=track ? track.channel : "rotation.z"
+    }
     function choose(id) {
+        if (tab!==0 || (id && !anim.canAnimate(scene.objectById[id]))) return
+        if (anim.rigidDraft && id!==scene.activeObjectId) {
+            toast.show(qsTr("请先记录或放弃临时姿势"),"warning")
+            return
+        }
         if (!id) scene.clearSelection()
         else {
             scene.selectObject(id,false,false)
@@ -235,8 +269,8 @@ ApplicationWindow {
             canSave: anim.loaded
             server: mcp
             port: MIMIC_MCP_PORT || 6713
-            canUndo: anim.canUndo && !scene.transactionActive
-            canRedo: anim.canRedo && !scene.transactionActive
+            canUndo: anim.canUndo && !scene.transactionActive && !anim.draggingBone
+            canRedo: anim.canRedo && !scene.transactionActive && !anim.draggingBone
             onOpenRequested: studio.request("open")
             onSaveRequested: studio.save(studio.savedUrl)
             onUndoRequested: anim.undo()
@@ -256,7 +290,7 @@ ApplicationWindow {
                     onClicked: { anim.pause(); preferences.open() }
                 },
                 FlatButton {
-                    enabled: anim.loaded
+                    enabled: anim.loaded && studio.tab!==2 && !anim.poseModified
                     active: anim.autoKey
                     text: qsTr("自动关键帧")
                     tooltip: qsTr("编辑变换后自动记录")
@@ -322,9 +356,43 @@ ApplicationWindow {
                 Layout.preferredWidth:232; Layout.fillHeight:true; color:Ui.surface
                 ColumnLayout {
                     anchors.fill:parent; spacing:0
-                    Heading { Layout.leftMargin:15; Layout.preferredHeight:39; verticalAlignment:Text.AlignVCenter; text:qsTr("场景部件") }
+                    SegmentedControl {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 8; Layout.bottomMargin: 8
+                        model: [{label:qsTr("部件")},{label:qsTr("骨骼")},{label:qsTr("注记")}]
+                        currentIndex: studio.tab
+                        onActivated: function(index) { studio.switchTab(index) }
+                    }
+                    CueList {
+                        visible: studio.tab===2
+                        Layout.fillWidth:true; Layout.fillHeight:true
+                        anim:studio.animator; dialog:cueDialog
+                    }
                     ListView {
-                        id:tree; Layout.fillWidth:true; Layout.fillHeight:true; clip:true
+                        id: joints
+                        visible: studio.tab===1
+                        Layout.fillWidth:true; Layout.fillHeight:true; clip:true
+                        model: anim.rig.ordered
+                        ScrollBar.vertical: ScrollBar {}
+                        currentIndex: anim.joint ? anim.rig.ordered.indexOf(anim.joint) : -1
+                        LabelText {
+                            visible: !joints.count
+                            anchors.centerIn: parent
+                            text: qsTr("此场景没有骨架")
+                        }
+                        delegate: Rectangle {
+                            width:joints.width; height:30
+                            color: anim.boneTarget===modelData.uuid ? Ui.accentSoft : "transparent"
+                            Icon { x:12; anchors.verticalCenter:parent.verticalCenter; name:"bone"; size:14; color:Ui.accentBright }
+                            LabelText {
+                                x:32; width:parent.width-42; anchors.verticalCenter:parent.verticalCenter
+                                text: (modelData.parentId ? "↳  " : "")+modelData.name
+                            }
+                            MouseArea { anchors.fill:parent; onClicked:studio.chooseJoint(modelData.uuid) }
+                        }
+                    }
+                    ListView {
+                        id:tree; visible:studio.tab===0; Layout.fillWidth:true; Layout.fillHeight:true; clip:true
                         model:studio.scene.objectList
                         currentIndex: studio.scene.objectRow(studio.scene.activeObjectId)
                         highlightMoveDuration: 0
@@ -378,7 +446,13 @@ ApplicationWindow {
             }
             Stage {
                 id:stage; Layout.fillWidth:true; Layout.fillHeight:true; anim:studio.animator
+                tab:studio.tab
+                onNoteSelected:function(uuid) {
+                    anim.pause()
+                    cueDialog.edit(anim.annotations.find(function(n){return n.uuid===uuid}),null)
+                }
                 onSelected:function(id){studio.choose(id)}
+                onJointSelected:function(uuid){studio.chooseJoint(uuid)}
             }
             Rectangle {
                 Layout.preferredWidth:285; Layout.fillHeight:true; color:Ui.surface
@@ -387,13 +461,15 @@ ApplicationWindow {
                     ScrollBar.vertical:ScrollBar {}
                     Column {
                         id:panel; x:15; y:14; width:parent.width-30; spacing:10
-                        Heading { width:parent.width; text:studio.target ? studio.scene.activeObjectData.name : qsTr("选择部件") }
+                        Heading { width:parent.width; text:studio.tab===2 ? qsTr("动作注记") : studio.tab===1 ? (anim.joint ? anim.joint.name : qsTr("选择骨骼")) : studio.target ? studio.scene.activeObjectData.name : qsTr("选择部件") }
+                        BoneControls { studio:shell; visible:!!anim.joint }
                         LabelText {
+                            visible:studio.tab===0
                             width:parent.width; font.pixelSize: Ui.captionSize
                             text:studio.editable ? qsTr("局部变换") : qsTr("选择可编辑的刚体部件")
                         }
                         Repeater {
-                            model:["position","rotation","scale"]
+                            model:studio.tab===0 ? ["position","rotation","scale"] : []
                             TransformRow {
                                 width:panel.width; enabled:studio.editable && !anim.playing
                                 label:[qsTr("位置"),qsTr("旋转"),qsTr("缩放")][index]
@@ -406,7 +482,13 @@ ApplicationWindow {
                             }
                         }
                         Rule {}
-                        Curves { width:parent.width; studio:shell }
+                        LabelText {
+                            visible:studio.tab===2
+                            width:parent.width; wrapMode:Text.Wrap
+                            text:studio.noteAnchor ? qsTr("新注记跟随 %1").arg(studio.objectFor(studio.noteAnchor)?.name || "")
+                                                   : qsTr("在左侧添加注记，或点击画面中的注记进行编辑")
+                        }
+                        Curves { visible:studio.tab!==2; width:parent.width; studio:shell }
                         Rule {}
                         Heading { text:qsTr("动作设置") }
                         TextInputField {
@@ -442,15 +524,15 @@ ApplicationWindow {
     Shortcut { sequence:"Right"; enabled:studio.keysEnabled; onActivated:anim.seek(Math.min(anim.clip.duration,anim.frame+1)) }
     Shortcut { sequence:"Shift+Left"; enabled:studio.keysEnabled; onActivated:timeline.gotoKey(-1) }
     Shortcut { sequence:"Shift+Right"; enabled:studio.keysEnabled; onActivated:timeline.gotoKey(1) }
-    Shortcut { sequence:"S"; enabled:studio.keysEnabled; onActivated:studio.record() }
-    Shortcut { sequence:"Delete"; enabled:studio.keysEnabled; onActivated:studio.deleteKey() }
-    Shortcut { sequence:"Escape"; enabled:!studio.textEntryActive && !helpDialog.visible && !discard.visible && !removeClip.visible; onActivated:{stage.cancelDrag();anim.seek(anim.frame)} }
+    Shortcut { sequence:"S"; enabled:studio.keysEnabled && studio.editable; onActivated:studio.record() }
+    Shortcut { sequence:"Delete"; enabled:studio.keysEnabled && !!studio.currentKey; onActivated:studio.deleteKey() }
+    Shortcut { sequence:"Escape"; enabled:!cueDialog.visible && !studio.textEntryActive && !helpDialog.visible && !discard.visible && !removeClip.visible; onActivated:{stage.cancelDrag();anim.seek(anim.frame)} }
     Shortcut { sequence:"F"; enabled:studio.keysEnabled; onActivated:studio.scene.frameSelection() }
     Shortcut { sequence:"A"; enabled:studio.keysEnabled; onActivated:studio.scene.frameAll() }
-    Shortcut { sequence:"Q"; enabled:studio.keysEnabled; onActivated:studio.scene.setTransformTool("select") }
-    Shortcut { sequence:"W"; enabled:studio.keysEnabled; onActivated:studio.scene.setTransformTool("move") }
-    Shortcut { sequence:"E"; enabled:studio.keysEnabled; onActivated:studio.scene.setTransformTool("rotate") }
-    Shortcut { sequence:"R"; enabled:studio.keysEnabled; onActivated:studio.scene.setTransformTool("scale") }
+    Shortcut { sequence:"Q"; enabled:studio.keysEnabled && studio.tab===0; onActivated:studio.scene.setTransformTool("select") }
+    Shortcut { sequence:"W"; enabled:studio.keysEnabled && studio.tab===0; onActivated:studio.scene.setTransformTool("move") }
+    Shortcut { sequence:"E"; enabled:studio.keysEnabled && studio.tab===0; onActivated:studio.scene.setTransformTool("rotate") }
+    Shortcut { sequence:"R"; enabled:studio.keysEnabled && studio.tab===0; onActivated:studio.scene.setTransformTool("scale") }
     Shortcut { sequence:"F1"; enabled:studio.canOpenDialog; onActivated:helpDialog.showPage("shortcuts") }
     Shortcut { sequence:"Ctrl+O"; enabled:studio.canOpenDialog; onActivated:studio.request("open") }
     Shortcut { sequence:"Ctrl+S"; enabled:studio.keysEnabled; onActivated:studio.save(studio.savedUrl) }

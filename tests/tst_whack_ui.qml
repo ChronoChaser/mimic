@@ -9,6 +9,7 @@ Item {
 
     Whack.Animator { id: animator }
     readonly property alias animator: animator
+    property int tab: 0
     property string target: ""
     property string channel: "rotation.z"
     readonly property bool editable: !!target
@@ -37,6 +38,7 @@ Item {
         name: "WhackUI"
         when: windowShown
         function init() {
+            shell.tab = 0
             animator.editor.newScene()
             var box = animator.editor.addPrimitive("box")
             verify(animator.captureScene())
@@ -46,6 +48,23 @@ Item {
                 {frame:30,value:360}
             ]))
             waitForRendering(timeline)
+        }
+
+        function test_trackModes() {
+            var joint = animator.editor.addBone({head:[0,0,0],length:1,limit:180})
+            verify(animator.captureScene())
+            verify(animator.setKeyframes(shell.target,"rotation.x",[{frame:8,value:30}]))
+            verify(animator.setKeyframes(joint.uuid,"rotation.z",[{frame:3,value:25}]))
+            compare(timeline.visibleTracks.length,1)
+            compare(timeline.visibleTracks[0].target,shell.target)
+            shell.tab = 1
+            compare(timeline.visibleTracks.length,1)
+            compare(timeline.visibleTracks[0].target,joint.uuid)
+            verify(animator.seek(0))
+            timeline.gotoKey(1)
+            compare(animator.frame,3)
+            shell.tab = 2
+            compare(timeline.visibleTracks.length,0)
         }
 
         function test_dragKey() {

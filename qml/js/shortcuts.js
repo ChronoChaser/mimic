@@ -29,7 +29,9 @@ function sections(whack) {
             [qsTr("定位播放头"), qsTr("单击或拖动时间尺")]
         ] }
         var keys = { title: qsTr("姿势与关键帧"), rows: [
-            [qsTr("记录所选部件的姿势"), "S"],
+            [qsTr("记录所选部件或骨骼的姿势"), "S"],
+            [qsTr("FK 旋转当前骨骼"), qsTr("拖动骨骼旋转环")],
+            [qsTr("IK 调整骨链"), qsTr("拖动高亮末端")],
             [qsTr("还原当前帧的临时姿势"), "Esc"],
             [qsTr("选中关键帧和通道"), qsTr("单击菱形")],
             [qsTr("移动关键帧"), qsTr("左右拖动菱形")],

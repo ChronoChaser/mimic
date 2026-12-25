@@ -9,9 +9,12 @@ Rectangle {
     id: root
     required property var anim
     readonly property var scene: anim.editor
-    readonly property bool editable: anim.canAnimate(scene.activeObjectData)
+    required property int tab
+    signal noteSelected(string uuid)
+    readonly property bool editable: tab===0 && anim.canAnimate(scene.activeObjectData)
     property bool capture: false
     signal selected(string id)
+    signal jointSelected(string uuid)
     Binding {
         target: root.scene
         property: "viewportAspect"
@@ -79,7 +82,12 @@ Rectangle {
                 mode = m.button === Qt.LeftButton ? "orbit" : m.button === Qt.RightButton ? "dolly" : "pan"
             } else if (m.button === Qt.LeftButton) {
                 root.anim.pause()
-                var axis = gizmo.hitTest(px,py)
+                if (root.tab===2) return
+                if (root.tab===1) {
+                    if (!view.pick(px,py).objectHit) root.jointSelected("")
+                    return
+                }
+                var axis = gizmo.visible ? gizmo.hitTest(px,py) : ""
                 if (axis && gizmo.beginDrag(axis,px,py)) mode = "drag"
                 else {
                     var hit = view.pick(px,py).objectHit
@@ -95,7 +103,7 @@ Rectangle {
             else if (mode === "orbit") root.scene.orbitCamera(dx,dy)
             else if (mode === "pan") root.scene.panCamera(dx,dy,height)
             else if (mode === "dolly") root.scene.dollyCamera(dy)
-            else gizmo.updateHover(px,py)
+            else if (gizmo.visible) gizmo.updateHover(px,py)
         }
         onReleased: {
             if (mode === "drag") {
@@ -107,11 +115,43 @@ Rectangle {
         }
         onCanceled: { root.cancelDrag(); mode = "" }
         onWheel: function(w) { root.scene.zoomCamera(w.angleDelta.y/120) }
-        onDoubleClicked: root.scene.frameSelection()
+        onDoubleClicked: if (root.tab===0) root.scene.frameSelection()
+    }
+    BoneHandles {
+        id: handles
+        anim:root.anim; view:view
+        visible: !root.capture && root.tab===1
+        onSelected: function(uuid) { root.jointSelected(uuid) }
+    }
+    Item {
+        anchors.fill: parent; clip: true; visible: !root.capture
+        Repeater {
+            model: root.anim.showNotes && !root.capture ? root.anim.visibleNotes : []
+            delegate: Rectangle {
+                required property var modelData
+                readonly property var projected: handles.project(modelData.point)
+                x: projected.x; y: projected.y-height
+                visible: projected.z>0
+                width: Math.min(220,caption.implicitWidth+16); height:caption.height+10
+                radius: 6; color:Ui.alpha(Ui.surfaceRaised,.9); border.color:Ui.info
+                MouseArea {
+                    anchors.fill:parent
+                    enabled:root.tab===2
+                    cursorShape:Qt.PointingHandCursor
+                    onClicked:root.noteSelected(modelData.uuid)
+                }
+                Text {
+                    id:caption; x:8; y:5; width:parent.width-16
+                    text: modelData.content; textFormat:Text.PlainText; color:Ui.text
+                    maximumLineCount:3; wrapMode:Text.Wrap; elide:Text.ElideRight
+                    font.pixelSize:Ui.bodySize
+                }
+            }
+        }
     }
     AxisIndicator { visible: !root.capture; editor: root.scene; x: 12; y: parent.height-height-12 }
     Row {
-        visible: !root.capture
+        visible: !root.capture && root.tab===0
         x: 12; y: 12; spacing: 5
         Repeater {
             model: [["select",qsTr("选择 (Q)")],["move",qsTr("移动 (W)")],["rotate",qsTr("旋转 (E)")],["scale",qsTr("缩放 (R)")]]
