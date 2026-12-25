@@ -216,6 +216,11 @@ Node {
         function onSelectionChanged() {
             root.syncSelection()
         }
+        function onBonePoseChanged(changedBones) {
+            var skin = root.objectData && root.objectData.skin
+            if (skin && skin.enabled && skin.boneIds.some(function(id){return changedBones.has(id)}))
+                root.syncGeometry()
+        }
         function onSkeletonChanged() {
             if (root.objectData && Skin.validForBones(root.objectData.skin, root.editor.bones))
                 root.syncGeometry()
