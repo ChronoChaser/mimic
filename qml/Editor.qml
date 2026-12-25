@@ -898,24 +898,23 @@ Item {
 
     function _rebuildObjectModel() {
         objectModel.clear()
+        var children = Object.create(null)
+        for (var object of objects) {
+            var parent = object.parentId || ""
+            if (!children[parent]) children[parent] = []
+            children[parent].push(object)
+        }
         function appendTree(parentId, depth) {
-            for (var i = 0; i < objects.length; ++i) {
-                var object = objects[i]
-                if ((object.parentId || "") !== parentId)
-                    continue
-                _appendObjectRow(object, depth)
-                if (objectCollapsedIds[object.id] !== true)
-                    appendTree(object.id, depth + 1)
+            for (var child of children[parentId] || []) {
+                _appendObjectRow(child, depth)
+                if (objectCollapsedIds[child.id] !== true)
+                    appendTree(child.id, depth + 1)
             }
         }
         appendTree("", 0)
-        // Orphans (e.g. a malformed legacy file) remain visible at root.
-        for (var j = 0; j < objects.length; ++j) {
-            var parentId = objects[j].parentId || ""
-            if (parentId !== "" && objectById[parentId])
-                continue
-            if (objectRow(objects[j].id) < 0)
-                _appendObjectRow(objects[j], 0)
+        for (var orphan of objects) {
+            if (orphan.parentId && !objectById[orphan.parentId])
+                _appendObjectRow(orphan, 0)
         }
     }
 
@@ -5020,6 +5019,10 @@ Item {
     }
 
     function serializeScene(nameOverride, destination) {
+        return JSON.stringify(sceneData(nameOverride, destination), null, 2)
+    }
+
+    function sceneData(nameOverride, destination) {
         var objectData = []
         for (var i = 0; i < objects.length; ++i) {
             var object = objects[i]
@@ -5031,9 +5034,9 @@ Item {
                 parentId: object.parentId || "",
                 visible: object.visible !== false,
                 locked: object.locked === true,
-                position: object.position,
-                rotation: object.rotation,
-                scale: object.scale,
+                position: object.position.slice(),
+                rotation: object.rotation.slice(),
+                scale: object.scale.slice(),
                 materialId: object.materialId || "",
                 mesh: object.mesh ? Mesh.toSerialized(object.mesh) : null,
                 skin: Skin.toSerialized(object.skin)
@@ -5049,8 +5052,8 @@ Item {
                 uuid: bones[b].uuid,
                 name: bones[b].name,
                 parentId: bones[b].parentId,
-                head: previewSaved ? previewSaved.head : bones[b].head,
-                quat: previewSaved ? previewSaved.quat : bones[b].quat,
+                head: (previewSaved ? previewSaved.head : bones[b].head).slice(),
+                quat: (previewSaved ? previewSaved.quat : bones[b].quat).slice(),
                 length: bones[b].length,
                 limit: bones[b].limit === undefined ? 75 : bones[b].limit
             })
@@ -5068,13 +5071,13 @@ Item {
             version: 6,
             sceneUuid: sceneUuid,
             nextAnnotationSerial: nextAnnotationSerial,
-            annotations: annotations,
+            annotations: JSON.parse(JSON.stringify(annotations)),
             name: nameOverride || sceneName,
             objects: objectData,
             materials: materialData,
             bones: boneData,
             selection: {
-                objects: selectedObjectIds,
+                objects: selectedObjectIds.slice(),
                 active: activeObjectId,
                 bone: activeBoneId,
                 mode: selectionMode
@@ -5098,7 +5101,7 @@ Item {
                 wireframeOverlay: wireframeOverlay
             }
         }
-        return JSON.stringify(project, null, 2)
+        return project
     }
 
     function markSaved(path) {
@@ -5109,11 +5112,11 @@ Item {
         notify(qsTr("已保存 %1").arg(sceneName), "success")
     }
 
-    function loadScene(text, path, validateRig) {
+    function loadScene(text, path, validateRig, preparedMeshes) {
         lastError = ""
         var data
         try {
-            data = JSON.parse(text)
+            data = typeof text === "string" ? JSON.parse(text) : text
         } catch (error) {
             lastError = qsTr("文件不是有效的 JSON：%1").arg(error)
             return false
@@ -5171,7 +5174,7 @@ Item {
                 if (!od.id)
                     throw new Error(qsTr("对象数据不完整"))
                 var isGroup = od.kind === "group" || od.mesh === null
-                var mesh = isGroup ? null : Mesh.fromSerialized(od.mesh)
+                var mesh = isGroup ? null : preparedMeshes ? preparedMeshes[i] : Mesh.fromSerialized(od.mesh)
                 if (!isGroup && !mesh)
                     throw new Error(qsTr("对象“%1”的网格无效").arg(od.name || od.id))
                 var object = {

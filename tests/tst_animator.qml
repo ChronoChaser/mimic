@@ -22,6 +22,13 @@ Item {
             anim.markSaved()
         }
 
+        function test_restSceneIndependentOfPreview() {
+            var rest = anim.serializeProject()
+            target.position[0] = 100
+            compare(anim.scene.objects[0].position[0], 3)
+            compare(anim.serializeProject(), rest)
+        }
+
         function test_scrubAndRoundTrip() {
             var uid = target.uuid
             verify(anim.setKeyframes(uid,"rotation.y",[

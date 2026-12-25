@@ -111,25 +111,25 @@ Item {
     }
 
     function captureExample(clips) {
-        return _reset(JSON.parse(preview.serializeScene()), clips, clips[0].id, true)
+        return _reset(preview.sceneData(), clips, clips[0].id, true)
     }
 
     function captureScene() {
         var initial = Animation.newClip([])
-        return _reset(JSON.parse(preview.serializeScene()), [initial], initial.id, false)
+        return _reset(preview.sceneData(), [initial], initial.id, false)
     }
 
-    function importScene(text) {
-        if (!preview.loadScene(text, "", Skeleton.build)) return _fail(preview.lastError)
+    function importScene(text, preparedMeshes) {
+        if (!preview.loadScene(text, "", Skeleton.build, preparedMeshes)) return _fail(preview.lastError)
         return captureScene()
     }
 
-    function loadProject(text) {
+    function loadProject(text, preparedMeshes) {
         // Check all tracks against their embedded source before replacing the
         // current document. A malformed animation cannot partially load.
         try {
             var project = Animation.parseProject(text)
-            if (!preview.loadScene(JSON.stringify(project.scene), ""))
+            if (!preview.loadScene(project.scene, "", null, preparedMeshes))
                 return _fail(preview.lastError)
             return _reset(project.scene, project.clips, project.activeClipId, true)
         } catch (e) {

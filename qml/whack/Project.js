@@ -2,8 +2,8 @@
 
 // Only Mimic imports resolve source files. MCP checks those references in
 // startup.js first. Whack projects use only their embedded image table.
-function open(anim, assets, text, importing, sourcePath) {
-    var project = JSON.parse(text)
+function open(anim, assets, text, importing, sourcePath, preparedMeshes) {
+    var project = typeof text === "string" ? JSON.parse(text) : text
     var scene = importing ? project : project.scene
     if (!scene || scene.format !== "mimic-scene") throw new Error(qsTr("缺少 Mimic 场景"))
     var images = new Map()
@@ -27,8 +27,8 @@ function open(anim, assets, text, importing, sourcePath) {
     for (var mat of scene.materials || []) restore(mat)
     for (var obj of scene.objects || []) restore(obj.material)
     delete project.images
-    var content = JSON.stringify(project)
-    if (!(importing ? anim.importScene(content) : anim.loadProject(content))) throw new Error(anim.error)
+    if (!(importing ? anim.importScene(project, preparedMeshes) : anim.loadProject(project, preparedMeshes)))
+        throw new Error(anim.error)
     for (var mat of anim.editor.materials) {
         if (missing.has(mat.id)) mat.missingTexture = missing.get(mat.id)
     }

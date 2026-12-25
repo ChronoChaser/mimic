@@ -165,7 +165,7 @@ function blockedTargets(objects) {
 }
 
 function parseProject(text) {
-    var project = JSON.parse(text)
+    var project = typeof text === "string" ? JSON.parse(text) : text
     if (!project || project.format !== "whack-project" || ![1,2].includes(project.version)
             || !project.scene || project.scene.format !== "mimic-scene" || project.scene.version !== 6
             || !Array.isArray(project.scene.objects) || !Array.isArray(project.clips) || !project.clips.length)
