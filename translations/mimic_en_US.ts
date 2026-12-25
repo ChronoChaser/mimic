@@ -2219,18 +2219,18 @@
 <context>
     <name>MaterialPage</name>
     <message>
-        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+40"/>
-        <location line="+303"/>
+        <location filename="../qml/panels/inspector/MaterialPage.qml" line="+42"/>
+        <location line="+339"/>
         <source>无贴图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-284"/>
+        <location line="-320"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+167"/>
         <source>基础色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2260,7 +2260,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-183"/>
+        <location line="-218"/>
         <source>材质库</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2275,7 +2275,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+111"/>
         <source>材质设置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2365,7 +2365,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>从预设创建材质</source>
         <translation type="unfinished"></translation>
     </message>

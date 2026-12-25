@@ -2,6 +2,7 @@ import QtQuick
 import QtTest 6.0
 import "../qml"
 import "../qml/panels/inspector"
+import "../qml/panels"
 import "../qml/ui"
 import "../qml/viewport"
 import "../qml/js/materials.js" as Materials
@@ -18,6 +19,11 @@ Item {
     MaterialPage {
         id: page
         editor: editor
+    }
+
+    Component {
+        id: inspectorComponent
+        InspectorPanel { width: 320; height: 720; tab: 2 }
     }
 
     UVEditorPane {
@@ -84,6 +90,47 @@ Item {
             for (var patch of [{shader:"unknown"}, {shadowTint:"#00000000"}, {rim:-1}])
                 verify(Mcp.call(editor, "set_material", Object.assign({},args,patch)).isError)
             compare(page.mat.rim, 0.4)
+        }
+
+        function test_boundedLibraryFollowsActiveMaterial() {
+            var list = findChild(page, "materialList")
+            verify(list)
+            for (var i = 0; i < 32; ++i)
+                editor.createMaterial("gold", false)
+            tryCompare(list, "count", editor.materials.length)
+            compare(list.rows, 5)
+            tryVerify(function() { return list.atYEnd })
+            verify(!list.itemAtIndex(0))
+            editor.activeMaterialId = editor.materials[0].id
+            tryVerify(function() { return list.atYBeginning })
+            compare(page.mat.id, editor.materials[0].id)
+        }
+
+        function test_libraryUsesSparePanelHeight() {
+            var panel = createTemporaryObject(inspectorComponent, page.parent, {editor: editor})
+            verify(panel)
+            var list = findChild(panel, "materialList")
+            verify(list)
+            compare(list.rows, 5)
+            for (var i = 0; i < 32; ++i)
+                editor.createMaterial("gold", false)
+            var pitch = list.rowHeight + list.spacing
+            tryVerify(function() { return list.parent.implicitHeight > list.parent.availableHeight })
+            panel.height = 1500
+            tryVerify(function() {
+                var spare = list.parent.availableHeight - list.parent.implicitHeight
+                return spare >= 0 && spare < pitch
+            })
+            tryVerify(function() { return list.rows > 5 && list.rows < list.count })
+            var rows = list.rows
+            panel.height += 2 * pitch
+            tryCompare(list, "rows", rows + 2)
+            page.setField("shader", "toon")
+            tryVerify(function() { return list.rows < rows + 2 && list.rows >= 5 })
+            panel.height = 3000
+            tryCompare(list, "rows", list.count)
+            panel.height = 720
+            tryCompare(list, "rows", 5)
         }
 
         function test_textureFieldUpdates() {

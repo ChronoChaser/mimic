@@ -202,6 +202,9 @@ Item {
                 }
                 if (root.tab === 2) {
                     item.fileIo = root.fileIo
+                    item.availableHeight = Qt.binding(function() {
+                        return Math.max(0, flick.height - 2 * pageLoader.y)
+                    })
                     if (item.uvEditRequested)
                         item.uvEditRequested.connect(root.uvEditRequested)
                 }
