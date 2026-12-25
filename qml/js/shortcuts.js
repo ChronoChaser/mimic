@@ -30,7 +30,7 @@ function sections(whack) {
         ] }
         var keys = { title: qsTr("姿势与关键帧"), rows: [
             [qsTr("记录所选部件或骨骼的姿势"), "S"],
-            [qsTr("FK 旋转当前骨骼"), qsTr("拖动骨骼旋转环")],
+            [qsTr("FK 旋转当前骨骼"), qsTr("内环绕 XYZ 轴，外环绕视线，左上切换世界 / 局部")],
             [qsTr("IK 调整骨链"), qsTr("拖动高亮末端")],
             [qsTr("还原当前帧的临时姿势"), "Esc"],
             [qsTr("选中关键帧和通道"), qsTr("单击菱形")],

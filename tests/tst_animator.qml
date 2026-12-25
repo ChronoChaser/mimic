@@ -251,6 +251,25 @@ Item {
             compare(anim.serializeProject(),solved)
         }
 
+        function test_worldAndLocalFkWithRotatedParent() {
+            var parent=editor.addBone({head:[0,0,0],length:1,limit:180})
+            var child=editor.addBone({head:[0,1,0],length:1,limit:180})
+            verify(anim.captureScene())
+            anim.autoKey=true
+            verify(anim.setFK(parent.uuid,"rotation.z",90))
+            verify(anim.selectJoint(child.uuid))
+            // Parent maps child-local X onto world Y.
+            anim.turnBone([0,1,0],30,null,false)
+            fuzzyCompare(anim.bonePose().rotation[0],30,.001)
+            compare(anim.clip.tracks.length,2)
+            verify(anim.undo())
+            anim.turnBone([1,0,0],30,null,false)
+            fuzzyCompare(anim.bonePose().rotation[1],-30,.001)
+            compare(anim.clip.tracks.length,2)
+            verify(anim.undo())
+            compare(anim.clip.tracks.length,1)
+        }
+
         function test_ringAndAttachedNote() {
             anim.autoKey = true
             var base = editor.addBone({head:[0,0,0],length:1})

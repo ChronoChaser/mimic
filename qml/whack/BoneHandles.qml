@@ -57,47 +57,41 @@ Item {
             }
         }
     }
-    Rectangle {
+    RotationRings {
         id: ring
+        readonly property var bone: {
+            handlesRoot.scene.skeletonRevision
+            return handlesRoot.scene.activeBoneData
+        }
         readonly property var center: {
             handlesRoot.scene.skeletonRevision
-            var b = handlesRoot.scene.activeBoneData
-            return b ? handlesRoot.project(b.head) : {x:0,y:0,z:0}
+            return bone ? handlesRoot.project(bone.head) : {x:0,y:0,z:0}
+        }
+        property var previous
+        cameraBasis: M.cameraBasis(handlesRoot.scene.cameraYaw,handlesRoot.scene.cameraPitch)
+        orientation: {
+            if (!handlesRoot.scene.localAxes || !bone) return M.quatIdentity()
+            handlesRoot.scene.skeletonRevision
+            return bone.quat
         }
         visible: center.z>0 && !handlesRoot.anim.playing
-        width: 108; height: width; radius: width/2
-        x: center.x-radius; y: center.y-radius
-        color: "transparent"
-        border.width: 2; border.color: Ui.accent
-        MouseArea {
-            anchors.fill: parent
-            anchors.margins: -7
-            enabled: !handlesRoot.anim.rigidDraft
-            property real start
-            property real degrees
-            property var previous
-            property var axis
-            onPressed: function(m) {
-                if (Math.abs(Math.hypot(m.x-width/2,m.y-height/2)-ring.radius)>7) {
-                    m.accepted = false
-                    return
-                }
-                start = Math.atan2(m.y-height/2,m.x-width/2)
-                previous = null
-                axis = M.cameraBasis(handlesRoot.scene.cameraYaw,handlesRoot.scene.cameraPitch).forward
-                handlesRoot.anim.draggingBone = true
+        enabled: !handlesRoot.anim.rigidDraft
+        x: center.x-width/2; y: center.y-height/2
+        onBegan: {
+            previous=null
+            handlesRoot.anim.draggingBone=true
+        }
+        onRotated: function(axis,degrees,preview) {
+            if (!handlesRoot.anim.draggingBone) return
+            if (preview || previous) previous=handlesRoot.anim.turnBone(axis,degrees,previous,preview)
+            if (!preview) handlesRoot.anim.draggingBone=false
+        }
+        onCancelled: if (handlesRoot.anim.draggingBone) handlesRoot.anim.seek(handlesRoot.anim.frame)
+        Connections {
+            target: handlesRoot.anim
+            function onDraggingBoneChanged() {
+                if (!handlesRoot.anim.draggingBone && ring.drag) ring.resetDrag()
             }
-            onPositionChanged: function(m) {
-                if (!handlesRoot.anim.draggingBone) return
-                degrees = (Math.atan2(m.y-height/2,m.x-width/2)-start)*180/Math.PI
-                previous = handlesRoot.anim.turnBone(axis,degrees,previous,true)
-            }
-            onReleased: {
-                if (!handlesRoot.anim.draggingBone) return
-                handlesRoot.anim.draggingBone = false
-                if (previous) handlesRoot.anim.turnBone(axis,degrees,previous,false)
-            }
-            onCanceled: if (handlesRoot.anim.draggingBone) handlesRoot.anim.seek(handlesRoot.anim.frame)
         }
     }
     // Keep the handle alive across boneVisuals rebuilds. Project at the depth

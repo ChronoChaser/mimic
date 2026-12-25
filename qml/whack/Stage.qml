@@ -151,10 +151,10 @@ Rectangle {
     }
     AxisIndicator { visible: !root.capture; editor: root.scene; x: 12; y: parent.height-height-12 }
     Row {
-        visible: !root.capture && root.tab===0
+        visible: !root.capture && root.tab!==2
         x: 12; y: 12; spacing: 5
         Repeater {
-            model: [["select",qsTr("选择 (Q)")],["move",qsTr("移动 (W)")],["rotate",qsTr("旋转 (E)")],["scale",qsTr("缩放 (R)")]]
+            model: root.tab===1 ? [] : [["select",qsTr("选择 (Q)")],["move",qsTr("移动 (W)")],["rotate",qsTr("旋转 (E)")],["scale",qsTr("缩放 (R)")]]
             delegate: IconButton {
                 icon: modelData[0]; tooltip: modelData[1]
                 active: root.scene.transformTool === modelData[0]
@@ -164,6 +164,7 @@ Rectangle {
         FlatButton {
             icon: "orbit"
             text: active ? qsTr("局部") : qsTr("世界")
+            enabled: !root.anim.draggingBone
             active: root.scene.localAxes
             onClicked: root.scene.localAxes = !root.scene.localAxes
         }
