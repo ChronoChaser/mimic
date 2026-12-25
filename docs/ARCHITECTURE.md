@@ -4,7 +4,7 @@
 
 ## 1. 设计目标
 
-CMake 通过 `studio_core` 静态库共享 C++ 桥接和资源。两个程序各自启动 QML 引擎、文档历史和 MCP 服务。Mimic 从 `qml/Main.qml` 启动，Whack 从 `qml/whack/Main.qml` 启动。后者用 `Animator.qml` 管理动作，使用独立的 Editor 预览姿势。详见 [Whack 数据与接口](WHACK.md)。
+CMake 通过 `studio_core` 静态库共享 C++ 桥接和资源。两个程序各自启动 QML 引擎、文档历史和 MCP 服务。Mimic 从 `qml/Main.qml` 启动，Whack 从 `qml/whack/Main.qml` 启动。后者用 `Animator.qml` 管理动作，使用独立的 Editor 预览姿势。`rig.js` 向两个应用提供 IK 解算和关节约束。Whack 从静止姿态求出每帧骨骼变换，通过 `bonePoseChanged` 通知引用变化骨骼的网格更新蒙皮。详见 [Whack 数据与接口](WHACK.md)。
 
 Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建）工具。第一阶段不做动画，重点是把以下闭环打通：
 
@@ -40,7 +40,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
         │                               │
 ┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
 │ McpTools.js             │   │ MeshGeometry (C++)            │
-│ 42 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+│ 43 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
 └───────┬─────────────────┘   └───────────────────────────────┘
         │ QML signal bridge
 ┌───────▼─────────────────────────────────────────────────────┐
@@ -450,7 +450,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | `FbxBinary` | ~1210 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级、LimbNode 骨骼、Deformer/Cluster 蒙皮权重 | 不导出二进制 FBX，不导入 morph/动画/复杂材质节点图 |
 | `FileIo` | ~190 | UTF-8/`qrc:` 文本读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings、MCP 输出目录沙箱 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
 | `WhackAssets` | ~60 | 缓存嵌入的 PNG 并恢复本地 URL | 不请求网络 |
-| `GlbBinary` | ~1100 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图、写入 Whack 烘焙的动画通道 | 不解析动画/蒙皮/复杂扩展 |
+| `GlbBinary` | ~1100 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图、写入 Whack 的骨架、蒙皮与动画通道 | 不解析动画/蒙皮/复杂扩展 |
 | `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
 | `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
@@ -487,7 +487,7 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 两个主视口共用 `ViewActions`、`StudioEnvironment` 和 `StudioLights`。网格图标控制地面网格，焦点图标聚焦所选，取景框显示全部。`theme.js` 统一提供辅助文字、正文、标题、对话框和欢迎标题的字号及字重。
 
-最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
+最近场景在 `FileIo` 中通过 `QSettings("Mimic", applicationName)` 分别保存 `recentFiles`、`recentEnabled` 和 `recentLimit`，默认 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
 
 `SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供网格、线框、吸附、阴影和环境光遮蔽开关。偏好当前只影响会话，不持久化。两款应用共用 `HelpMenu.qml` 和 `HelpDialog.qml`。操作列表由 `js/shortcuts.js` 按应用分组，行底纹在组内交替。关于页使用应用各自的品牌、版本和简介，许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`theme.js` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
 

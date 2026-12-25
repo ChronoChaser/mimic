@@ -17,7 +17,7 @@
 
 - **Qt 6.12 + QML + Quick3D**；不要引入 QWidget 或 Qt3D。
 - **尽量减少 C++**。C++ 只放渲染缓冲、文件 I/O、网络传输等桥接；不要在 C++ 里实现场景、网格或 MCP 工具语义。
-- **应用边界**。Mimic 负责建模与骨骼绑定。时间线、关键帧、播放、刚体动画导出由 [Whack](WHACK.md) 负责，代码位于 `qml/whack`，两者共享 `studio_core`。
+- **应用边界**。Mimic 负责建模与骨骼绑定。时间线、关键帧、播放、动作注记与混合动画导出由 [Whack](WHACK.md) 负责，代码位于 `qml/whack`，两者共享 `studio_core` 和 `qml/js/rig.js`。编辑动作前通过 `list_annotations` 读取源场景和各动作的注记。
 - **空白启动**。启动不得自动加载示例；示例只能从欢迎页/文件菜单/MCP/测试显式加载。
 - **默认简体中文**。所有用户可见字符串使用 `qsTr()`；MCP schema/描述保持英文。
 - **平台主题**。非 Windows 平台启动时使用 Qt 的 `generic` 平台主题，避免桌面主题插件在受限环境中读写 `~/.config`；Windows 使用原生 `windows` 平台主题。不要在 Windows 上强制 `generic`，`qwindows` 平台插件会在启动时访问冲突。
@@ -59,7 +59,7 @@
 | `qml/ui/SettingsDialog.qml` | 系统设置 / 用户偏好设置 | 系统页为运行信息；偏好切换仅当前会话；可重置持久化的面板布局 |
 | `qml/ui/StudioHeader.qml`、`qml/panels/TopBar.qml` | 共用顶栏、文件/编辑/帮助菜单、最近文件 | Logo 只作标识，设置从齿轮进入 |
 | `qml/panels/PanelDockHandle.qml` / `PanelResizeHandle.qml` / `PanelDropOverlay.qml` | 面板拖动、缩放与落点预览 | 面板通过重设 parent 复用同一对象；落点用 Main 的 workspace 坐标判定 |
-| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件、面板布局与 MCP 输出目录 | 最近文件最多 10 条；面板布局用 `panelLayout` 保存；`qrc:` 文本读取和 MCP 输出路径安全都在这里 |
+| `src/fileio.*` | 文件读写、纹理信息、FBX/GLB 二进制桥接、最近文件、面板布局与 MCP 输出目录 | 最近项目默认 10 条，可设为 1–16 条或禁用；面板布局用 `panelLayout` 保存；`qrc:` 文本读取和 MCP 输出路径安全都在这里 |
 | `src/viewportcapture.*` | MCP 主视口 PNG 捕获的薄桥接 | 只裁剪窗口渲染并编码 PNG；隐藏 HUD/Toast 由 QML 负责 |
 | `qml/panels/SelectionBar.qml` | 选择模式、变换选项、撤销重做与即时操作 | 交互工具放在 `ToolRail.qml`，通过 `currentTool` 高亮 |
 | `qml/js/fileformats.js` | OBJ / ASCII FBX 解析与导出、MTL/UV、二进制结果转换 | 不依赖外部 SDK；导出烘焙对象变换；FBX/GLB 二进制由 C++ 读取 |
@@ -271,7 +271,7 @@ ctest --test-dir build --output-on-failure
 - `mimic_help_qml` 全部通过（两款应用的快捷键分组、行底纹、滚动位置、关于与许可页切换、文件 IO 为空时的回退）。
 - `mimic_fbx_binary` 全部通过（FBX 6.1 32 位 + FBX 7.5 64 位二进制夹具，含压缩数组/旧式内嵌几何/UV/材质/FileIo 桥接 3 个测试函数）。
 - `mimic_glb_binary` 全部通过（GLB 几何/UV/材质/嵌入 PNG 往返与动画写入）。
-- `mimic_mcp_smoke` 通过（42 个工具，含自定义网格、结构化网格分页、视口网格开关、保存/导出、分组、批量顶点、UV、拓扑与生成面）。
+- `mimic_mcp_smoke` 通过（43 个工具，含自定义网格、结构化网格分页、视口网格开关、保存/导出、分组、批量顶点、UV、拓扑与生成面）。
 - 启动为空场景；示例场景由 `qml/js/diorama.js` 生成，含 4 个顶层组、箱盖铰链、7 节尾骨和 2 条默认隐藏的对白注记。编辑器与材质测试使用独立的简单网格，避免依赖示例对象编号。
 
 做视觉/交互变更时额外检查：
@@ -296,7 +296,7 @@ ctest --test-dir build --output-on-failure
 18. 新建/关闭的未保存提示。
 19. 保存 `.mimic` 后重新打开（可临时用 QML harness 或走 UI）；v4 材质库/拓扑/UV/孤立顶点/贴图/对象父子层级保存加载，旧 v2/v3 场景可迁移。
 20. 导入/导出 OBJ 与 ASCII FBX；导入 FBX 6.x/7.x 二进制与 ASCII 文件，确认 UV、材质分组和相对贴图自动导入，导入后网格可继续编辑。
-21. MCP smoke（42 个工具，含自定义网格、分组、保存/导出、结构化网格分页、PNG 截图和 `includeGrid`/`includeHud` 开关）。
+21. MCP smoke（43 个工具，含自定义网格、分组、保存/导出、结构化网格分页、PNG 截图和 `includeGrid`/`includeHud` 开关）。
 22. 顶部撤销/重做/旋转工具的箭头沿圆弧切线方向（`arcArrow`），没有反向或脱离曲线。
 23. 视图布局单/双/四/UV 切换；四视图顶/前/侧与主视图同步，主视口仍可操作，辅助窗格只读；UV 窗格关闭后恢复原布局。
 

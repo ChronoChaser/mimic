@@ -4,7 +4,29 @@
 <context>
     <name>Animator</name>
     <message>
-        <location filename="../qml/whack/Animator.qml" line="+191"/>
+        <location filename="../qml/whack/Animator.qml" line="+227"/>
+        <source>骨骼或局部通道无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+22"/>
+        <location line="+11"/>
+        <source>请先记录或放弃临时姿势</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>请先选择动作并记录临时姿势</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>无法删除动作注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+62"/>
         <source>没有可撤销的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15,18 +37,18 @@
     </message>
     <message>
         <location line="+9"/>
-        <location line="+45"/>
-        <location line="+146"/>
+        <location line="+46"/>
+        <location line="+151"/>
         <source>请先载入场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-181"/>
+        <location line="-187"/>
         <source>请先选择动作</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>至少保留一个动作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -41,7 +63,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
+        <source>仅根骨骼可平移，骨骼不可缩放</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>目标不存在、已锁定或已蒙皮</source>
         <translation type="unfinished"></translation>
     </message>
@@ -62,12 +89,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>目标或变换值无效</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+37"/>
         <source>请先选择对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -321,6 +348,60 @@
     </message>
 </context>
 <context>
+    <name>BoneControls</name>
+    <message>
+        <location filename="../qml/whack/BoneControls.qml" line="+18"/>
+        <source>FK · 拖动旋转环或输入局部角度</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>位置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>旋转</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>IK · 拖动末端或输入世界坐标</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>目标</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>链根 · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>全部</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>整条骨链</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>弯曲 · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+7"/>
+        <source>自动</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>BonePage</name>
     <message>
         <location filename="../qml/panels/inspector/BonePage.qml" line="+92"/>
@@ -507,6 +588,130 @@
     </message>
 </context>
 <context>
+    <name>CueDialog</name>
+    <message>
+        <location filename="../qml/whack/CueDialog.qml" line="+47"/>
+        <source>动作注记 · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>描述这段动作的意图…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>起始帧</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>结束帧</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>跟随 · %1   /   局部坐标</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>世界坐标</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>跟随所选目标</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>固定在场景</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>终点同起点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>终点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>起点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>删除</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>取消</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>保存注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CueList</name>
+    <message>
+        <location filename="../qml/whack/CueList.qml" line="+15"/>
+        <source>当前动作</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Mimic 原注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>在当前帧添加注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>显示动作注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <source>转为动作注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>编辑注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Cues</name>
+    <message>
+        <location filename="../qml/whack/Cues.js" line="+8"/>
+        <source>动作注记列表无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>请检查注记内容、帧范围及关联目标</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>找不到动作注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Curves</name>
     <message>
         <location filename="../qml/whack/Curves.qml" line="+12"/>
@@ -567,28 +772,33 @@
 <context>
     <name>DioramaClips</name>
     <message>
-        <location filename="../qml/whack/DioramaClips.js" line="+21"/>
+        <location filename="../qml/whack/DioramaClips.js" line="+25"/>
         <source>发现宝箱了！</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+20"/>
         <source>假装没看见</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1"/>
+        <source>箱盖弹开，尾巴从根部依次翘起</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>Editor</name>
     <message>
-        <location filename="../qml/Editor.qml" line="+180"/>
-        <location line="+5182"/>
+        <location filename="../qml/Editor.qml" line="+181"/>
+        <location line="+5088"/>
         <location line="+55"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5162"/>
+        <location line="-5068"/>
         <location line="+118"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -634,12 +844,12 @@
         <location line="+2"/>
         <location line="+20"/>
         <location line="+1647"/>
-        <location line="+2909"/>
+        <location line="+2815"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4556"/>
+        <location line="-4462"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -953,12 +1163,12 @@
     <message>
         <location line="+25"/>
         <location line="+46"/>
-        <location line="+1880"/>
+        <location line="+1785"/>
         <source>“%1”已锁定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1922"/>
+        <location line="-1827"/>
         <source>“%1”已蒙皮，请先解除绑定再移动对象，或直接编辑骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1223,7 +1433,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+774"/>
+        <location line="+679"/>
         <source>；已烘焙非均匀缩放</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1238,7 +1448,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+621"/>
+        <location line="+623"/>
         <source>Mimi &amp; Mimic · 发现宝箱了！</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1248,7 +1458,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+71"/>
         <source>尾巴 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1263,7 +1473,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5235"/>
+        <location line="-5141"/>
         <location line="+3521"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
@@ -1402,7 +1612,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+176"/>
         <source>请先创建骨架</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1422,7 +1632,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+57"/>
         <location line="+54"/>
         <source>预览模式不能修改骨架结构</source>
         <translation type="unfinished"></translation>
@@ -1433,8 +1643,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2345"/>
-        <location line="+2349"/>
+        <location line="-2250"/>
+        <location line="+2254"/>
         <location line="+627"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
@@ -1531,7 +1741,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+36"/>
         <source>对象数据不完整</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1541,13 +1751,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3031"/>
-        <location line="+3035"/>
+        <location line="-2937"/>
+        <location line="+2941"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-442"/>
+        <location line="-443"/>
         <source>“%1”绑定失败：%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1557,7 +1767,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+478"/>
+        <location line="+479"/>
         <source>无法加载场景：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1581,13 +1791,38 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+20"/>
+        <source>蒙皮权重数量无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>请先在 Mimic 中烘焙蒙皮对象的非均匀或负缩放</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>缺少绑定骨骼</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>蒙皮权重或关节编号无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>蒙皮存在未绑定顶点</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>场景为空</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>暂不支持导出蒙皮动画，请使用刚体层级</source>
+        <source>蒙皮缺少有效骨架或网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1601,7 +1836,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+44"/>
         <source>动作引用了不存在的节点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1629,7 +1864,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+84"/>
         <source>无法打开文件：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1811,14 +2046,14 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+103"/>
+        <location filename="../qml/Main.qml" line="+104"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+14"/>
-        <location filename="../qml/whack/Main.qml" line="+168"/>
+        <location filename="../qml/whack/Main.qml" line="+227"/>
         <source>Mimic 场景 (*.mimic)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1839,17 +2074,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+718"/>
+        <location line="+721"/>
         <source>已加载 Mimi &amp; Mimic 示例场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+73"/>
         <source>已打开 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-855"/>
+        <location line="-857"/>
         <source>保存 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1897,7 +2132,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+237"/>
         <source>Mimic — 大纲</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1927,32 +2162,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
-        <location line="+310"/>
+        <location line="+35"/>
+        <location line="+309"/>
         <source>保存更改？</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>“%1”有尚未保存的更改。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>保存并继续</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>取消</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-309"/>
-        <location line="+310"/>
+        <location line="-308"/>
+        <location line="+309"/>
         <source>不保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1962,7 +2197,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+378"/>
+        <location line="+377"/>
         <source>请先选择网格对象再编辑 UV</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1994,30 +2229,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/whack/Main.qml" line="-113"/>
-        <location line="+321"/>
+        <location filename="../qml/whack/Main.qml" line="-158"/>
+        <location line="+419"/>
         <source>位置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-321"/>
-        <location line="+321"/>
+        <location line="-419"/>
+        <location line="+419"/>
         <source>旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-321"/>
-        <location line="+321"/>
+        <location line="-419"/>
+        <location line="+419"/>
         <source>缩放</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-413"/>
+        <location line="+12"/>
+        <location line="+11"/>
+        <source>请先记录或放弃临时姿势</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>已记录第 %1 帧的姿势</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+48"/>
         <source>请按 S 记录姿势，或按 Esc 还原后保存</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2027,7 +2269,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>已保存项目</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2037,12 +2279,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>已导入场景副本，源模型保持不变</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+45"/>
         <source>打开项目或导入 Mimic 场景副本</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2097,17 +2339,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+24"/>
         <source>打开项目 / 导入场景副本…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>Mimi &amp; Mimic · 示例</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>记录姿势</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2117,7 +2359,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-21"/>
+        <location line="+28"/>
+        <source>部件</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>骨骼</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>此场景没有骨架</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-69"/>
         <source>保存项目</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2132,7 +2394,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
         <source>撤销</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2142,12 +2404,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="-36"/>
         <source>自动关键帧</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7"/>
+        <location line="-13"/>
         <source>编辑</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2157,17 +2419,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
+        <source>用户偏好设置</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>编辑变换后自动记录</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+58"/>
-        <source>场景部件</source>
+        <location line="+10"/>
+        <source>最近打开的文件</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+3"/>
+        <source>无最近文件</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+121"/>
         <source>动作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2182,12 +2454,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+32"/>
         <source>选择部件</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+0"/>
+        <source>动作注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>选择骨骼</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>局部变换</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2197,7 +2479,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
+        <source>新注记跟随 %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>在左侧添加注记，或点击画面中的注记进行编辑</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>动作设置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3164,7 +3456,7 @@
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../qml/ui/SettingsDialog.qml" line="+42"/>
+        <location filename="../qml/ui/SettingsDialog.qml" line="+43"/>
         <source>系统设置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3220,7 +3512,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+38"/>
+        <source>记录并显示最近使用的项目</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>保留项目数（1–16）</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>清空列表</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>视口与操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3261,9 +3568,32 @@
     </message>
 </context>
 <context>
+    <name>Skeleton</name>
+    <message>
+        <location filename="../qml/whack/Skeleton.js" line="+17"/>
+        <source>骨骼初始姿态或标识无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>骨架存在循环或父级缺失</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>IK 目标或弯曲方向无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>链根必须是当前骨骼或其祖先</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Stage</name>
     <message>
-        <location filename="../qml/whack/Stage.qml" line="+117"/>
+        <location filename="../qml/whack/Stage.qml" line="+157"/>
         <source>选择 (Q)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3293,7 +3623,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>临时姿势 · 按 S 记录，切帧会丢弃</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3407,7 +3737,7 @@
 <context>
     <name>Timeline</name>
     <message>
-        <location filename="../qml/whack/Timeline.qml" line="+49"/>
+        <location filename="../qml/whack/Timeline.qml" line="+51"/>
         <source>新建动作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3457,8 +3787,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+110"/>
+        <source>拖动时间尺预览动作注记</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>选择部件，按 S 记录第一个姿势</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>选择骨骼，按 S 记录第一个姿势</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3528,7 +3868,7 @@
 <context>
     <name>TopBar</name>
     <message>
-        <location filename="../qml/panels/TopBar.qml" line="+47"/>
+        <location filename="../qml/panels/TopBar.qml" line="+48"/>
         <source>文件</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3781,7 +4121,7 @@
 <context>
     <name>Viewport</name>
     <message>
-        <location filename="../qml/viewport/Viewport.qml" line="+81"/>
+        <location filename="../qml/viewport/Viewport.qml" line="+83"/>
         <source>顶点模式</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4179,7 +4519,7 @@
 <context>
     <name>WelcomeOverlay</name>
     <message>
-        <location filename="../qml/viewport/WelcomeOverlay.qml" line="+62"/>
+        <location filename="../qml/viewport/WelcomeOverlay.qml" line="+70"/>
         <source>轻量 3D 建模</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4199,7 +4539,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+63"/>
+        <source>最近使用的项目</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-128"/>
         <source>空白场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4209,12 +4554,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+2"/>
         <source>Mimi &amp; Mimic · 示例</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="-1"/>
         <source>打开已有项目</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4222,7 +4567,7 @@
 <context>
     <name>animation</name>
     <message>
-        <location filename="../qml/whack/animation.js" line="+46"/>
+        <location filename="../qml/whack/animation.js" line="+48"/>
         <location line="+47"/>
         <source>未知的插值方式</source>
         <translation type="unfinished"></translation>
@@ -4273,8 +4618,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>动作编号无效或重复</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>动作注记需要项目格式 v2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5027,7 +5377,27 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>记录所选部件的姿势</source>
+        <source>记录所选部件或骨骼的姿势</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>FK 旋转当前骨骼</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>内环绕 XYZ 轴，外环绕视线，左上切换世界 / 局部</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>IK 调整骨链</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>拖动高亮末端</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

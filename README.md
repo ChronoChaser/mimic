@@ -19,14 +19,14 @@ Mimic 使用 **Qt 6 + QML + Quick3D** 构建。场景、网格拓扑、材质、
 - **界面与视图**：可浮动/停靠的面板、单/双/四视图、每个窗格独立的视角与投影切换，以及线框/实体/材质显示模式。
 - **空间注记**：用点、矢量和球形范围标明位置，用户与 Agent 可以互相留言、确认已阅并记录处理结果。见[使用手册](docs/MANUAL.md#空间注记)。
 - **文件交换**：Mimic `.mimic` 场景（v6），以及 OBJ、FBX、GLB 的导入导出；FBX 支持二进制导入并保留节点层级、骨架与蒙皮，GLB 支持三角网格、UV 与 PBR 材质。
-- **MCP 自动化**：默认在 `127.0.0.1:6712/mcp` 提供 MCP，共 42 个工具。Agent 可以编辑场景、拓扑、材质、骨骼和分组，创建自定义网格，批量移动顶点、分页读取结构化网格数据、导出 OBJ/FBX/GLB，把场景保存到受限输出目录，并把当前 3D 视口截成 PNG（可选择省略地面网格）。
+- **MCP 自动化**：默认在 `127.0.0.1:6712/mcp` 提供 MCP，共 43 个工具。Agent 可以编辑场景、拓扑、材质、骨骼和分组，创建自定义网格，批量移动顶点、分页读取结构化网格数据、导出 OBJ/FBX/GLB，把场景保存到受限输出目录，并把当前 3D 视口截成 PNG（可选择省略地面网格）。
 - **空白启动**：从欢迎页打开「Mimi & Mimic · 示例」，在微缩地下城里转动宝箱盖、摆动猫尾巴，或到注记页看看双方的悄悄话。
 
 ## Whack 动画编辑器
 
 ![Whack 的地下城示例与时间线](docs/images/whack.png)
 
-同一次构建还会生成 [Whack](docs/WHACK.md)。启动 `./build/whack`，在欢迎页选「Mimi & Mimic · 示例」，按空格看 Mimi 发现宝箱后的反应。切到「假装没看见」可以体验循环动作。也可以在 Mimic 设置好部件原点，把 `.mimic` 导入 Whack，按 **S** 记录姿势，拖动关键帧并调整出段曲线。项目另存为自带模型和贴图的 `.whack`，支持导出刚体动画 GLB。
+同一次构建还会生成 [Whack](docs/WHACK.md)。启动 `./build/whack`，在欢迎页选「Mimi & Mimic · 示例」，按空格看 Mimi 发现宝箱后的反应。切到「假装没看见」可以体验循环动作。也可以在 Mimic 设置好部件原点，把 `.mimic` 导入 Whack，按 **S** 记录姿势，拖动关键帧并调整出段曲线。项目另存为自带模型和贴图的 `.whack`，支持导出刚体和骨骼混合动画 GLB。同一个示例中可试用 FK、IK 和带帧范围的动作注记。
 
 ## 快速开始
 
@@ -67,7 +67,7 @@ MCP 无状态、仅接受 POST，并默认只监听本机回环地址。完整�
 | [Windows 构建与部署](docs/WINDOWS.md) | MSVC、Qt 模块、vcpkg zlib 与 `windeployqt` |
 | [macOS 构建与自行安装](docs/MACOS.md) | Apple Silicon、未签名 CI DMG、Qt 6.12 与 macdeployqt |
 | [Whack 手册](docs/WHACK.md) | 关键帧、插值、嵌入项目和动画 MCP |
-| [MCP 接入与工具参考](docs/MCP.md) | MCP 接入、42 个工具的 schema 与使用约定 |
+| [MCP 接入与工具参考](docs/MCP.md) | MCP 接入、43 个工具的 schema 与使用约定 |
 | [架构与数据模型](docs/ARCHITECTURE.md) | QML/JS 分层、渲染结构、C++ 边界与数据不变量 |
 | [Agent / 开发者指南](docs/AGENT_GUIDE.md) | 上车顺序、产品约束、开发与验证流程 |
 | [路线图](docs/ROADMAP.md) | 已完成能力、后续优先级与明确不做的事项 |
@@ -100,4 +100,4 @@ Mimic 自有代码以 **GNU GPL v3.0 或更高版本（GPL-3.0-or-later）** 发
 
 ## 已知限制
 
-Mimic v0.15.0 专注建模，动画由 Whack v0.1.1 负责。Mimic 暂不支持权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。
+Mimic v0.15.0 专注建模，动画由 Whack v0.2.0 负责。Mimic 暂不支持权重绘制、倒角/桥接、PBR 多通道贴图或离线渲染；GLB 不导入骨骼/蒙皮，OBJ/FBX 导出不含 UV/材质，macOS 提供 Apple Silicon 的未签名 CI 测试包和自行编译指引、没有官方签名包。完整行为限制见 [使用手册](docs/MANUAL.md#已知限制) 与 [文件与格式](docs/FILES.md#已知限制)，后续优先级见 [路线图](docs/ROADMAP.md)。

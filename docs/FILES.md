@@ -15,11 +15,11 @@
 - v5 新增顶层 `annotations` 数组。每条包含 `id`、`origin`（user/agent）、`author`、`content`、`reply`、`objectId`、`position`、可选 `normal`、`type`（point/vector/sphere）、`read`、`resolution`。矢量另存 `vector`，球另存世界半径 `radius`。有附着对象时位置、法线和矢量按对象局部坐标保存，否则使用世界坐标。
 - 已阅记录包含 `by` 和 `at`（ISO 8601 UTC），处理记录另有 `type` 和 `response`，空记录为 null。旧文件加载为空注记列表，OBJ/FBX/GLB 不携带注记。
 
-加载器兼容 v1 至 v5，并把旧场景的内联对象材质迁移到共享材质库。关闭、新建或打开其他文件前会提示保存未保存更改。文件菜单中的「最近打开的文件」最多记录 10 条。
+加载器兼容 v1 至 v5，并把旧场景的内联对象材质迁移到共享材质库。关闭、新建或打开其他文件前会提示保存未保存更改。欢迎页与文件菜单共用最近项目列表。默认保留 10 条，可在设置里调整或关闭。
 
 ## 动画项目 `.whack`
 
-[Whack](WHACK.md) 导入场景副本，以 UUID 绑定轨道。项目内嵌场景、动作和 PNG 贴图，修改源场景不会自动更新副本。Whack 可导出带刚体动画的 GLB，Mimic 读取 GLB 时仍只导入静态内容。
+[Whack](WHACK.md) 导入场景副本，以 UUID 绑定轨道。项目内嵌场景、动作和 PNG 贴图，修改源场景不会自动更新副本。Whack 可导出带刚体和蒙皮骨骼动画的 GLB，Mimic 读取 GLB 时仍只导入静态内容。
 
 ## 文件菜单
 
