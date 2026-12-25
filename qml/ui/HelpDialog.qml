@@ -1,12 +1,15 @@
 import QtQuick
 import QtQuick.Controls
 import "../js/theme.js" as Ui
+import "../js/shortcuts.js" as Shortcuts
 
 Popup {
     id: root
     property string mode: "shortcuts" // shortcuts | about | license
     property var fileIo: null
     property string noticesText: ""
+    readonly property string aboutTitle: Ui.whack ? qsTr("关于 Whack") : qsTr("关于 Mimic")
+    readonly property var sections: Shortcuts.sections(Ui.whack)
     signal closeRequested()
 
     parent: Overlay.overlay
@@ -26,9 +29,9 @@ Popup {
     }
 
     function showMode(next) {
-        mode = next
-        if (next === "license")
+        if (mode === next && next === "license")
             loadNotices()
+        mode = next
     }
 
     function loadNotices() {
@@ -44,13 +47,12 @@ Popup {
     }
 
     onModeChanged: {
-        if (mode === "license")
+        if (mode === "license") {
+            licenseFlick.contentY = 0
             loadNotices()
+        }
     }
-    onOpened: {
-        if (mode === "license")
-            loadNotices()
-    }
+    onAboutToShow: shortcutsFlick.contentY = 0
 
     contentItem: Column {
         spacing: 14
@@ -65,13 +67,13 @@ Popup {
                 BrandMark { visible: root.mode === "about"; width: 34; height: 34 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.mode === "about" ? qsTr("关于 Mimic")
+                    text: root.mode === "about" ? root.aboutTitle
                           : root.mode === "license" ? qsTr("开源软件许可证")
                           : qsTr("操作与快捷键")
                     color: Ui.text
                     font.family: Ui.fontDisplay
-                    font.pixelSize: 18
-                    font.weight: 500
+                    font.pixelSize: Ui.titleSize
+                    font.weight: Ui.actionWeight
                 }
             }
             IconButton {
@@ -90,121 +92,80 @@ Popup {
             color: Ui.borderSoft
         }
 
-        // Shortcuts -----------------------------------------------------
-        Item {
-            id: shortcutsViewport
+        Flickable {
+            id: shortcutsFlick
+            objectName: "shortcutList"
             visible: root.mode === "shortcuts"
             width: parent.width
-            height: Math.min(shortcutsColumn.implicitHeight,
-                             root.parent ? Math.max(260, root.parent.height - 290) : 420)
+            height: Math.min(contentHeight,
+                             root.parent ? Math.max(240, root.parent.height - 240) : 420)
+            contentWidth: width
+            contentHeight: shortcutsColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-            Flickable {
-                id: shortcutsFlick
-                anchors.fill: parent
-                contentWidth: width
-                contentHeight: shortcutsColumn.implicitHeight
-                clip: true
-                interactive: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
+            Column {
+                id: shortcutsColumn
+                width: shortcutsFlick.width - 12
+                spacing: 16
+                Repeater {
+                    model: root.sections
+                    delegate: Column {
+                        id: section
+                        required property var modelData
+                        required property int index
+                        width: shortcutsColumn.width
 
-                Column {
-                    id: shortcutsColumn
-                    width: shortcutsFlick.width - 10
-                    spacing: 13
-
-                    Repeater {
-                        model: [
-                            { title: qsTr("工具与选择"),
-                              rows: [
-                                  { key: "Q / W / E / R", label: qsTr("选择 / 移动 / 旋转 / 缩放") },
-                                  { key: qsTr("右键"), label: qsTr("上下文菜单 · 拖动切换模式") },
-                                  { key: "F8", label: qsTr("对象 / 组件") },
-                                  { key: "F9 / F10 / F11", label: qsTr("顶点 / 边 / 面") },
-                                  { key: "4 / 5 / 6", label: qsTr("线框 / 实体 / 材质") },
-                                  { key: "F / A", label: qsTr("聚焦 / 全部") },
-                                  { key: "M", label: qsTr("合并顶点") },
-                                  { key: "Ctrl + E", label: qsTr("挤出") },
-                                  { key: "Ctrl + R", label: qsTr("环切") },
-                                  { key: qsTr("多切割"), label: qsTr("拖拽切割") },
-                                  { key: "Shift / Ctrl", label: qsTr("加选 / 切换") },
-                                  { key: qsTr("左键拖拽"), label: qsTr("框选") },
-                                  { key: "Enter / Backspace", label: qsTr("生成面确认 / 撤回") },
-                                  { key: qsTr("双击注记"), label: qsTr("编辑 · Ctrl+Enter 确认") },
-                                  { key: "Esc", label: qsTr("取消 / 退出") }
-                              ] },
-                            { title: qsTr("视口"),
-                              rows: [
-                                  { key: "Alt + 左键", label: qsTr("旋转") },
-                                  { key: "Alt + 中键", label: qsTr("平移") },
-                                  { key: "Alt + 右键 / 滚轮", label: qsTr("缩放") }
-                              ] },
-                            { title: qsTr("编辑"),
-                              rows: [
-                                  { key: "Ctrl + Z", label: qsTr("撤销") },
-                                  { key: "Ctrl + Shift + Z", label: qsTr("重做") },
-                                  { key: "Del / Backspace", label: qsTr("删除") },
-                                  { key: "Ctrl + D", label: qsTr("复制对象") },
-                                  { key: "Ctrl + G", label: qsTr("分组") },
-                                  { key: "Ctrl + Shift + G", label: qsTr("取消分组") },
-                                  { key: "Ctrl + A / Esc", label: qsTr("全选 / 取消") }
-                              ] },
-                            { title: qsTr("文件"),
-                              rows: [
-                                  { key: "Ctrl + N / O", label: qsTr("新建 / 打开") },
-                                  { key: "Ctrl + S", label: qsTr("保存") },
-                                  { key: "Ctrl + Shift + S", label: qsTr("另存为") },
-                                  { key: "Ctrl + Q", label: qsTr("退出") }
-                              ] }
-                        ]
-                        delegate: Column {
-                            width: parent.width
-                            spacing: 5
-                            Text {
-                                text: modelData.title
-                                color: Ui.textMuted
-                                font.family: Ui.fontFamily
-                                font.pixelSize: 10
-                                font.letterSpacing: 0.6
-                                font.capitalization: Font.AllUppercase
-                            }
-                            Repeater {
-                                model: modelData.rows
-                                delegate: Item {
-                                    width: parent.width
-                                    height: 22
-                                    Text {
-                                        anchors.left: parent.left
-                                        text: modelData.label
-                                        color: Ui.textSecondary
-                                        font.family: Ui.fontFamily
-                                        font.pixelSize: 11
-                                    }
-                                    Text {
-                                        anchors.right: parent.right
-                                        text: modelData.key
-                                        color: Ui.accent
-                                        font.family: Ui.monoFamily
-                                        font.pixelSize: 9
-                                    }
+                        Text {
+                            height: 28
+                            leftPadding: 10
+                            verticalAlignment: Text.AlignVCenter
+                            text: section.modelData.title
+                            color: Ui.text
+                            font.family: Ui.fontFamily
+                            font.pixelSize: Ui.headingSize
+                            font.weight: Ui.headingWeight
+                        }
+                        Repeater {
+                            model: section.modelData.rows
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                objectName: "shortcutRow-" + section.index + "-" + index
+                                width: section.width
+                                height: Math.max(30, action.implicitHeight + 10, key.implicitHeight + 10)
+                                color: index % 2 === 0 ? Ui.surface : Ui.surfaceHigh
+                                Text {
+                                    id: action
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 10
+                                    anchors.right: key.left
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData[0]
+                                    wrapMode: Text.Wrap
+                                    color: Ui.text
+                                    font.family: Ui.fontFamily
+                                    font.pixelSize: Ui.bodySize
+                                }
+                                Text {
+                                    id: key
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData[1]
+                                    width: Math.min(implicitWidth, parent.width * .46)
+                                    horizontalAlignment: Text.AlignRight
+                                    wrapMode: Text.Wrap
+                                    color: Ui.accentBright
+                                    font.family: Ui.monoFamily
+                                    font.pixelSize: Ui.bodySize
                                 }
                             }
                         }
                     }
                 }
-            }
-
-            Rectangle {
-                visible: shortcutsFlick.contentHeight > shortcutsFlick.height
-                z: 5
-                width: 4
-                radius: 2
-                x: shortcutsViewport.width - width - 3
-                height: Math.max(26, shortcutsViewport.height * shortcutsViewport.height
-                                     / shortcutsFlick.contentHeight)
-                y: (shortcutsViewport.height - height)
-                   * Math.max(0, Math.min(1, shortcutsFlick.contentY
-                       / Math.max(1, shortcutsFlick.contentHeight - shortcutsFlick.height)))
-                color: Ui.alpha(Ui.accent, 0.42)
             }
         }
 
@@ -225,10 +186,10 @@ Popup {
             }
             Text {
                 width: parent.width
-                text: qsTr("轻量 3D 建模工具")
+                text: Ui.whack ? qsTr("轻量 3D 动画编辑器") : qsTr("轻量 3D 建模工具")
                 color: Ui.textSecondary
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Ui.bodySize
                 horizontalAlignment: Text.AlignHCenter
             }
             Text {
@@ -236,13 +197,13 @@ Popup {
                 text: qsTr("版本 v%1").arg(Qt.application.version)
                 color: Ui.textFaint
                 font.family: Ui.monoFamily
-                font.pixelSize: 9
+                font.pixelSize: Ui.captionSize
                 horizontalAlignment: Text.AlignHCenter
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 11
+                font.pixelSize: Ui.bodySize
                 color: Ui.textSecondary
                 text: qsTr("AI 开发协作") + "  ·  DeepSeek  ·  Codex / GPT"
             }
@@ -272,7 +233,7 @@ Popup {
                     textFormat: Text.PlainText
                     color: Ui.textSecondary
                     font.family: Ui.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Ui.captionSize
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     lineHeight: 1.3
                 }
