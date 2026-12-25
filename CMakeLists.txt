@@ -138,7 +138,7 @@ if(BUILD_TESTING)
             HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
     endif()
     if(QMLTESTRUNNER_EXECUTABLE)
-        foreach(suite IN ITEMS origin studio_ui)
+        foreach(suite IN ITEMS origin animator whack_ui studio_ui)
             add_test(NAME ${suite}_qml COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
                 -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
             set_tests_properties(${suite}_qml PROPERTIES
