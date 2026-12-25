@@ -66,13 +66,53 @@ function bake(clip, group, object, budget) {
             interpolation:stepped ? "STEP" : "LINEAR", times:times, values:values}
 }
 
+// Bind heads and rotations are mesh-local. Convert each inverse bind to
+// joint space, including the mesh scale. The skin itself lives at scene root.
+function skinData(skin, scale, nodes, count) {
+    var stride = skin.maxInfluences
+    if (!skin.boneIds || !skin.boneIds.length || !Number.isInteger(stride)
+            || stride < 1 || stride > 4 || skin.indices.length !== count*stride
+            || skin.weights.length !== count*stride)
+        throw new Error(qsTr("蒙皮权重数量无效"))
+    if (scale[0]<=0 || Math.abs(scale[0]-scale[1])>1e-5 || Math.abs(scale[0]-scale[2])>1e-5)
+        throw new Error(qsTr("请先在 Mimic 中烘焙蒙皮对象的非均匀或负缩放"))
+    var data = {joints:[],matrices:[],indices:[],weights:[]}
+    for (var id of skin.boneIds) {
+        var bind = skin.bindPose[id]
+        if (!bind || !nodes.has(id)) throw new Error(qsTr("缺少绑定骨骼"))
+        data.joints.push(nodes.get(id))
+        var inverse = Math3D.quatConjugate(Math3D.quatNormalize(bind.quat))
+        for (var axis of [[1,0,0],[0,1,0],[0,0,1],Math3D.mul(bind.head,-1)]) {
+            var col = Math3D.quatRotate(inverse,Math3D.mul(axis,scale[0]))
+            data.matrices.push(col[0],col[1],col[2],0)
+        }
+        data.matrices[data.matrices.length-1] = 1
+    }
+    for (var v=0; v<count; ++v) {
+        var sum=0
+        for (var j=0; j<4; ++j) {
+            var offset=v*stride+j
+            var w=j<stride ? skin.weights[offset] : 0
+            var joint=w ? skin.indices[offset] : 0
+            if (!Number.isFinite(w) || w<0 || !Number.isInteger(joint) || joint<0 || joint>=data.joints.length)
+                throw new Error(qsTr("蒙皮权重或关节编号无效"))
+            data.indices.push(joint)
+            data.weights.push(w)
+            sum+=w
+        }
+        if (!(sum>1e-6)) throw new Error(qsTr("蒙皮存在未绑定顶点"))
+        for (var k=0; k<4; ++k) data.weights[4*v+k] /= sum
+    }
+    return data
+}
+
 function parts(anim) {
     var objects = anim.scene && anim.scene.objects
     if (!objects || !objects.length) throw new Error(qsTr("场景为空"))
     var byId = new Map(), byUuid = new Map()
     objects.forEach(function(obj, i) {
-        if (obj.skin && obj.skin.enabled)
-            throw new Error(qsTr("暂不支持导出蒙皮动画，请使用刚体层级"))
+        if (obj.skin && obj.skin.enabled && (obj.kind === "group" || !anim.rig))
+            throw new Error(qsTr("蒙皮缺少有效骨架或网格"))
         byId.set(obj.id, i)
         byUuid.set(obj.uuid, i)
     })
@@ -102,6 +142,32 @@ function parts(anim) {
         return part
     })
 
+    var targets = objects.slice()
+    var joints = new Map()
+    if (anim.rig && anim.rig.ordered.length) {
+        var common = parts.length
+        parts.push({name:"Skeleton",group:true,parent:-1,node:{name:"Skeleton"}})
+        for (var b of anim.rig.ordered) {
+            joints.set(b.id,parts.length)
+            byUuid.set(b.uuid,parts.length)
+            targets[parts.length]=b
+            parts.push({name:b.name,group:true,parent:b.parentId ? joints.get(b.parentId) : common,
+                        node:{name:b.name,translation:b.position,rotation:quaternion(b.rotation),
+                              extras:{uuid:b.uuid}}})
+        }
+    }
+    objects.forEach(function(obj,i) {
+        if (!obj.skin || !obj.skin.enabled) return
+        var part=parts[i]
+        var world=anim.editor.objectWorldTransform(anim.editor.objectById[obj.id])
+        part.skin=skinData(obj.skin,world.scale,joints,part.positions.length/3)
+        // Preserve the original transform for any rigid children.
+        parts[i]={name:part.name,group:true,parent:part.parent,node:part.node}
+        part.parent=-1
+        part.node={name:part.name+" · Skin"}
+        parts.push(part)
+    })
+
     var budget = {remaining:1000000}
     parts[0].clips = []
     for (var clip of anim.clips) {
@@ -116,7 +182,7 @@ function parts(anim) {
         }
         var channels = []
         groups.forEach(function(group) {
-            channels.push(bake(clip, group, objects[group.node], budget))
+            channels.push(bake(clip, group, targets[group.node], budget))
         })
         if (channels.length)
             parts[0].clips.push({name:clip.name, extras:{uuid:clip.uuid, loop:clip.loop}, channels:channels})

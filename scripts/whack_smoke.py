@@ -94,6 +94,44 @@ def run(root):
         require(call_tool(url, "get_project")["activeClipId"] == "clip-1", "select clip")
     # A local image must survive a source-independent round trip.
     scene = json.loads(saved.read_text(encoding="utf8"))["scene"]
+    # Exercise the complete QML -> binary GLB path with a two-joint skin.
+    mesh = next(o for o in scene["objects"] if o.get("mesh"))
+    mesh.update(parentId="", position=[0, 0, 0], rotation=[0, 0, 0], scale=[1, 1, 1])
+    joints = [dict(id=f"bone-{i+1}", uuid=str(uuid.uuid4()), name=f"Joint {i}",
+                   head=[0, i, 0], quat=[1, 0, 0, 0], length=1, limit=180,
+                   parentId="bone-1" if i else "") for i in range(2)]
+    count = len(mesh["mesh"]["vertices"]) // 3
+    mesh["skin"] = dict(enabled=True, maxInfluences=2, boneIds=[b["id"] for b in joints],
+                        indices=[0, 1]*count, weights=[0.25, 0.75]*count,
+                        bindPose={b["id"]: dict(head=b["head"], quat=b["quat"]) for b in joints})
+    mesh["materialId"] = scene["materials"][0]["id"]
+    rig = dict(scene, objects=[mesh], annotations=[], bones=joints,
+               materials=[dict(scene["materials"][0], texture="")])
+    source = root / "rig.mimic"
+    source.write_text(json.dumps(rig), encoding="utf8")
+    with instance(root, str(source)) as url:
+        tip = call_tool(url, "get_scene")["bones"][1]["uuid"]
+        call_tool(url, "solve_ik", {"target": tip, "point": [1, 1, 0], "bend": "+X"})
+        require(len(call_tool(url, "get_tracks")["tracks"]) == 2, "IK must only key the changed axes")
+        call_tool(url, "undo")
+        require(not call_tool(url, "get_tracks")["tracks"], "IK undo")
+        call_tool(url, "redo")
+        call_tool(url, "export_glb", {"fileName": "rig.glb"})
+    raw = (root / "rig.glb").read_bytes()
+    size = struct.unpack_from("<I", raw, 12)[0]
+    doc = json.loads(raw[20:20+size])
+    skin = doc["skins"][0]
+    attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+    require(doc["nodes"][skin["joints"][1]]["extras"]["uuid"] == tip, "skin joint UUID")
+    require(len(doc["animations"][0]["channels"]) == 2, "joint rotations")
+    def values(index, fmt):
+        a = doc["accessors"][index]
+        offset = doc["bufferViews"][a["bufferView"]]["byteOffset"] + 28 + size
+        return struct.unpack_from(fmt, raw, offset)
+    require(values(attrs["JOINTS_0"], "<4H") == (0, 1, 0, 0), "joint indices")
+    require(values(attrs["WEIGHTS_0"], "<4f") == (0.25, 0.75, 0, 0), "vertex weights")
+    require(values(skin["inverseBindMatrices"], "<32f")[29] == -1, "inverse bind translation")
+
     scene["objects"] = scene["objects"][:1]
     scene["annotations"] = []
     scene["materials"] = scene["materials"][:1]

@@ -43,7 +43,7 @@ function definitions() {
         tool("render_contact_sheet","Capture up to six frames as a labelled PNG grid.",
              {frames:{type:"array",items:frame,minItems:1,maxItems:6}},["frames"]),
         tool("save_project","Save a project copy in the Whack MCP output folder.",{fileName:id},["fileName"]),
-        tool("export_glb","Export the rigid hierarchy and all nonempty clips to a .glb in the Whack MCP output folder.",{fileName:id},["fileName"]),
+        tool("export_glb","Export rigid nodes, skins, bones and all nonempty clips to a .glb in the Whack MCP output folder.",{fileName:id},["fileName"]),
         tool("undo","Undo a clip or key edit."), tool("redo","Redo a clip or key edit.")
     ]
 }

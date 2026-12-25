@@ -835,6 +835,7 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
     };
 
     QJsonArray sceneNodes;
+    QJsonArray skins;
     int meshCount = 0;
     if (hierarchical) {
         // Preserve node indices even if a group has no mesh or follows its children.
@@ -898,6 +899,60 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
 
         QJsonObject attributes;
         attributes.insert(QStringLiteral("POSITION"), positionAccessor);
+
+        const auto skin = part.value(QStringLiteral("skin")).toMap();
+        if (hierarchical && !skin.isEmpty()) {
+            const auto joints = skin.value(QStringLiteral("joints")).toList();
+            const auto matrices = skin.value(QStringLiteral("matrices")).toList();
+            const auto slotsList = skin.value(QStringLiteral("indices")).toList();
+            const auto weights = skin.value(QStringLiteral("weights")).toList();
+            if (joints.isEmpty() || joints.size() > 65536 || matrices.size() != joints.size() * 16
+                    || slotsList.size() != vertexCount * 4 || weights.size() != slotsList.size()) {
+                error = QStringLiteral("蒙皮数据长度无效");
+                return false;
+            }
+            QJsonArray jointNodes;
+            for (const auto &joint : joints) {
+                const int node = joint.toInt();
+                if (node < 0 || node >= nodesJson.size() || jointNodes.contains(node)) {
+                    error = QStringLiteral("无效或重复的蒙皮关节");
+                    return false;
+                }
+                jointNodes.append(node);
+            }
+            QByteArray bytes(slotsList.size() * 2, Qt::Uninitialized);
+            QVector<float> weightsData, bindData;
+            for (int k = 0; k < slotsList.size(); ++k) {
+                const int index = slotsList[k].toInt();
+                const float weight = weights[k].toFloat();
+                if (index < 0 || index >= joints.size() || weight < 0 || weight > 1) {
+                    error = QStringLiteral("蒙皮关节索引或权重无效");
+                    return false;
+                }
+                qToLittleEndian<quint16>(quint16(index), bytes.data() + 2 * k);
+                weightsData.append(weight);
+            }
+            for (const auto &component : matrices)
+                bindData.append(component.toFloat());
+            const int bind = appendFloatAccessor(bindData, 16, QStringLiteral("MAT4"), false, 0);
+            const int w = appendFloatAccessor(weightsData, 4, QStringLiteral("VEC4"), false);
+            if (bind < 0 || w < 0) {
+                error = QStringLiteral("无效的蒙皮矩阵或权重");
+                return false;
+            }
+            attributes.insert(QStringLiteral("WEIGHTS_0"), w);
+            attributes.insert(QStringLiteral("JOINTS_0"), accessors.size());
+            accessors.append(QJsonObject{
+                {QStringLiteral("bufferView"), appendBufferView(bytes, 34962)},
+                {QStringLiteral("componentType"), 5123},
+                {QStringLiteral("count"), vertexCount},
+                {QStringLiteral("type"), QStringLiteral("VEC4")}});
+            auto node = nodesJson.at(i).toObject();
+            node.insert(QStringLiteral("skin"), skins.size());
+            nodesJson[i] = node;
+            skins.append(QJsonObject{{QStringLiteral("joints"), jointNodes},
+                                     {QStringLiteral("inverseBindMatrices"), bind}});
+        }
 
         QVector<float> normalValues;
         const QVariantList normals = part.value(QStringLiteral("normals")).toList();
@@ -1018,6 +1073,8 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
     }
 
     QJsonObject root;
+    if (!skins.isEmpty())
+        root.insert(QStringLiteral("skins"), skins);
     if (!animations.isEmpty())
         root.insert(QStringLiteral("animations"), animations);
     root.insert(QStringLiteral("asset"), asset);
