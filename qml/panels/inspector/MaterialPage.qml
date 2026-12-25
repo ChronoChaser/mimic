@@ -122,6 +122,15 @@ Column {
             width: 10
         }
 
+        Drag.mimeData: ({ "application/x-mimic-material": dragUuid })
+        Drag.supportedActions: Qt.CopyAction
+        Drag.dragType: Drag.Automatic
+        Drag.onDragFinished: {
+            Drag.active = false
+            if (root.editor) root.editor.endMaterialDrag()
+        }
+        property string dragUuid: ""
+
         delegate: Rectangle {
             required property int index
             readonly property var modelData: root.editor.materials[index]
@@ -172,8 +181,24 @@ Column {
             }
             MouseArea {
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.editor.activeMaterialId = modelData.id
+                cursorShape: Qt.OpenHandCursor
+                preventStealing: true
+                property point start
+                property bool dragged: false
+                onPressed: function(mouse) {
+                    start = Qt.point(mouse.x, mouse.y)
+                    dragged = false
+                }
+                onPositionChanged: function(mouse) {
+                    if (!pressed || dragged || Math.hypot(mouse.x-start.x, mouse.y-start.y)
+                            < Qt.styleHints.startDragDistance)
+                        return
+                    dragged = true
+                    library.dragUuid = modelData.uuid
+                    root.editor.dragMaterialId = modelData.id
+                    library.Drag.active = true
+                }
+                onClicked: if (!dragged) root.editor.activeMaterialId = modelData.id
             }
         }
     }

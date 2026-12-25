@@ -607,6 +607,8 @@ Item {
     property var materials: []
     property var materialById: ({})
     property string activeMaterialId: ""
+    property string dragMaterialId: ""
+    property string materialDropTarget: ""
 
     ListModel { id: objectModel }
     ListModel { id: boneModel }
@@ -3987,6 +3989,36 @@ Item {
         if (entry)
             notify(qsTr("已创建材质「%1」").arg(entry.name), "success")
         return entry
+    }
+
+    function previewMaterialDrop(id) {
+        var obj = objectById[id]
+        materialDropTarget = materialById[dragMaterialId] && obj && obj.mesh && !obj.locked ? id : ""
+        return !!materialDropTarget
+    }
+
+    function endMaterialDrag() {
+        materialDropTarget = ""
+        dragMaterialId = ""
+    }
+
+    function dropMaterial(id) {
+        var entry = materialById[dragMaterialId]
+        var valid = previewMaterialDrop(id)
+        endMaterialDrag()
+        if (!valid)
+            return false
+        var obj = objectById[id]
+        if (obj.materialId === entry.id)
+            return true
+        performEdit(qsTr("指定材质"), function() {
+            obj.materialId = entry.id
+            obj.material = entry
+            activeMaterialId = entry.id
+            _touchObject(obj, "material")
+        })
+        notify(qsTr("已将「%1」指定给「%2」").arg(entry.name).arg(obj.name), "success")
+        return true
     }
 
     function assignMaterialToSelected(materialId) {

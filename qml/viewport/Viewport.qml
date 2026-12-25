@@ -504,6 +504,11 @@ Item {
         return projectedMesh
     }
 
+    MaterialDropArea {
+        editor: viewport.editor
+        targetAt: viewport.hitObjectId
+    }
+
     function hitObjectId(x, y) {
         var hit = view3d.pick(x, y)
         var name = hit.objectHit ? hit.objectHit.objectName : ""

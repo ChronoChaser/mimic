@@ -227,12 +227,15 @@ Item {
                     width: objectView.width
                     height: 34
                     property real indent: depth * 13
+                    property bool dropTarget: root.editor && root.editor.materialDropTarget === objectId
                     property bool selected: root.editor && root.editor.isObjectSelected(objectId)
                     property bool active: root.editor && root.editor.activeObjectId === objectId
 
                     Rectangle {
                         anchors.fill: parent
-                        color: objectRow.active ? Ui.alpha(Ui.accent, 0.09)
+                        border.color: objectRow.dropTarget ? Ui.info : "transparent"
+                        color: objectRow.dropTarget ? Ui.alpha(Ui.info, 0.24)
+                               : objectRow.active ? Ui.alpha(Ui.accent, 0.09)
                                : objectRow.selected ? Ui.alpha(Ui.accent, 0.055)
                                : rowHover.hovered ? Ui.surfaceHover : "transparent"
                     }
@@ -348,6 +351,15 @@ Item {
                                                                        !objectRow.isVisible)
                             }
                         }
+                    }
+                }
+
+                MaterialDropArea {
+                    parent: objectView
+                    editor: root.editor
+                    targetAt: function(x, y) {
+                        var row = objectView.itemAt(x + objectView.contentX, y + objectView.contentY)
+                        return row ? row.objectId : ""
                     }
                 }
 

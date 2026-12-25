@@ -12,8 +12,10 @@ Node {
     property string objectId: ""
     property var objectData: null
     property bool selected: false
-    readonly property bool hovered: !!editor && editor.hoveredObjectId === objectId
-    readonly property bool allEdges: !!editor && (editor.shadingMode === "wireframe"
+    readonly property bool dropTarget: !!editor && editor.materialDropTarget === objectId
+    readonly property bool hovered: !!editor && (editor.dragMaterialId
+        ? dropTarget : editor.hoveredObjectId === objectId)
+    readonly property bool allEdges: !!editor && (dropTarget || editor.shadingMode === "wireframe"
         || editor.wireframeOverlay || (editor.selectionMode === "edge" && editor.activeObjectId === objectId))
     onAllEdgesChanged: syncGeometry()
     onHoveredChanged: syncAppearance()

@@ -133,6 +133,51 @@ Item {
             tryCompare(list, "rows", 5)
         }
 
+        function test_dropTargetsOnlyOneMesh() {
+            editor.selectObjects(["box-1", "sphere-1"])
+            var previous = editor.objectById["sphere-1"].materialId
+            var mat = editor.createMaterial("animeHair", false)
+            var before = editor.undoStack.length
+            editor.dragMaterialId = mat.id
+            verify(editor.previewMaterialDrop("sphere-1"))
+            compare(editor.materialDropTarget, "sphere-1")
+            compare(editor.objectById["sphere-1"].materialId, previous)
+            verify(editor.dropMaterial("sphere-1"))
+            compare(editor.dragMaterialId, "")
+            compare(editor.materialDropTarget, "")
+            compare(editor.selectedObjectIds.length, 2)
+            compare(editor.objectById["sphere-1"].materialId, mat.id)
+            compare(editor.objectById["box-1"].materialId, previous)
+            compare(editor.undoStack.length, before + 1)
+            editor.dragMaterialId = mat.id
+            verify(editor.dropMaterial("sphere-1"))
+            compare(editor.undoStack.length, before + 1)
+            editor.undo()
+            compare(editor.objectById["sphere-1"].materialId, previous)
+            editor.redo()
+            compare(editor.objectById["sphere-1"].materialId, mat.id)
+        }
+
+        function test_cancelAndInvalidDrops() {
+            var mat = editor.createMaterial("brass", false)
+            var group = editor.addGroup("Group")
+            editor.setObjectLocked("box-1", true)
+            var before = editor.undoStack.length
+            for (var target of ["", "missing", "box-1", group.id]) {
+                editor.dragMaterialId = mat.id
+                verify(editor.previewMaterialDrop("sphere-1"))
+                verify(!editor.previewMaterialDrop(target))
+                compare(editor.materialDropTarget, "")
+                verify(!editor.dropMaterial(target))
+            }
+            editor.dragMaterialId = mat.id
+            verify(editor.previewMaterialDrop("sphere-1"))
+            editor.endMaterialDrag()
+            compare(editor.materialDropTarget, "")
+            compare(editor.dragMaterialId, "")
+            compare(editor.undoStack.length, before)
+        }
+
         function test_textureFieldUpdates() {
             var path = String(Qt.resolvedUrl("../assets/demo/wood.png"))
             editor.setObjectMaterial("box-1", { texture: path })

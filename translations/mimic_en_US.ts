@@ -581,14 +581,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+180"/>
-        <location line="+5150"/>
+        <location line="+5182"/>
         <location line="+55"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5130"/>
+        <location line="-5162"/>
         <location line="+118"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -630,16 +630,16 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <location line="+2"/>
         <location line="+20"/>
         <location line="+1647"/>
-        <location line="+2879"/>
+        <location line="+2909"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4526"/>
+        <location line="-4556"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -737,7 +737,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2653"/>
+        <location line="-2655"/>
         <source>用户</source>
         <translation type="unfinished"></translation>
     </message>
@@ -787,7 +787,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+219"/>
         <source>组 / 空节点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -953,12 +953,12 @@
     <message>
         <location line="+25"/>
         <location line="+46"/>
-        <location line="+1850"/>
+        <location line="+1880"/>
         <source>“%1”已锁定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1892"/>
+        <location line="-1922"/>
         <source>“%1”已蒙皮，请先解除绑定再移动对象，或直接编辑骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1192,6 +1192,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+30"/>
+        <source>已将「%1」指定给「%2」</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+7"/>
         <source>材质不存在</source>
         <translation type="unfinished"></translation>
@@ -1202,7 +1207,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-17"/>
+        <location line="+20"/>
         <source>指定材质</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1257,8 +1263,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5203"/>
-        <location line="+3519"/>
+        <location line="-5235"/>
+        <location line="+3521"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1278,8 +1284,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3311"/>
-        <location line="+3320"/>
+        <location line="-3313"/>
+        <location line="+3322"/>
         <source>环切</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1319,13 +1325,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3578"/>
-        <location line="+3582"/>
+        <location line="-3580"/>
+        <location line="+3584"/>
         <source>生成面</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3575"/>
+        <location line="-3577"/>
         <source>拖动面或边挤出</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1345,7 +1351,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3592"/>
+        <location line="+3594"/>
         <source>生成面需要 3 个或 4 个顶点</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1370,7 +1376,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+141"/>
         <location line="+35"/>
         <source>锁定或已蒙皮的对象不能编辑 UV</source>
         <translation type="unfinished"></translation>
@@ -1427,8 +1433,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2315"/>
-        <location line="+2319"/>
+        <location line="-2345"/>
+        <location line="+2349"/>
         <location line="+627"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
@@ -1535,8 +1541,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3001"/>
-        <location line="+3005"/>
+        <location line="-3031"/>
+        <location line="+3035"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2220,17 +2226,17 @@
     <name>MaterialPage</name>
     <message>
         <location filename="../qml/panels/inspector/MaterialPage.qml" line="+42"/>
-        <location line="+339"/>
+        <location line="+364"/>
         <source>无贴图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-320"/>
+        <location line="-345"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+167"/>
+        <location line="+192"/>
         <source>基础色</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2260,7 +2266,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-218"/>
+        <location line="-243"/>
         <source>材质库</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2275,7 +2281,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+136"/>
         <source>材质设置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2745,14 +2751,14 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+474"/>
+        <location line="+486"/>
         <location line="+52"/>
         <location line="+15"/>
         <source>添加对象</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-497"/>
+        <location line="-509"/>
         <source>场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2762,7 +2768,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+218"/>
         <source>场景中还没有对象</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2782,19 +2788,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-561"/>
-        <location line="+397"/>
+        <location line="-573"/>
+        <location line="+409"/>
         <location line="+38"/>
         <source>添加关节</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-516"/>
         <source>空组</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+458"/>
+        <location line="+470"/>
         <source>还没有骨架</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3868,12 +3874,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1153"/>
+        <location line="+1158"/>
         <source>注记</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1152"/>
+        <location line="-1157"/>
         <source>点击放置 · Esc 取消</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3943,7 +3949,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+581"/>
+        <location line="+586"/>
         <source>编辑骨骼控制点</source>
         <translation type="unfinished"></translation>
     </message>
