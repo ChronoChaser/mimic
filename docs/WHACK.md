@@ -87,6 +87,10 @@ Whack 给 Mimic 模型中的刚体部件、组和骨骼制作动画。一个项�
 - 对象的局部变换沿父子层级传递。锁定对象、已蒙皮网格和包含蒙皮网格的祖先不可打键。要移动蒙皮角色，请编辑根骨骼。骨架绑定、权重和网格形状仍在 Mimic 编辑。
 - `.whack` 保留可编辑的关键帧和曲线。导出到其他应用前请保留项目文件。构建与外部工具接入见[构建指南](BUILDING.md)和 [MCP 指南](MCP.md)。
 
+### 管理贴图
+
+从 .mimic 导入时，Whack 根据场景所在目录解析相对路径。遇到无法读取的图片，仍可打开项目，并用材质颜色预览。选择「文件 → 管理贴图…」查看各材质的缩略图或缺失引用。选择、替换和清除都会更新使用该材质的所有部件，可撤销。保存 .whack 时会把可用图片转为 PNG 嵌入，之后移动原图不影响项目。打开缺图的项目后首次保存会要求选择文件名。
+
 ### 文件结构
 
 `.whack` 是 UTF-8 JSON。顶层 `format` 为 `whack-project`，`version` 为 2，仍可打开 v1 项目。`scene` 存放完整的 Mimic v6 场景对象，包括初始层级、变换、材质和网格。`images` 是贴图字典，键如 `image-1`，值为 PNG 数据的 Base64 字符串。材质的 `texture` 使用对应字典键，重复引用同一贴图只需嵌入一次。`activeClipId` 指向 `clips` 数组中的当前动作。
@@ -138,8 +142,9 @@ Whack 给 Mimic 模型中的刚体部件、组和骨骼制作动画。一个项�
 
 | 工具 | 参数与行为 |
 | --- | --- |
-| `start_project` | 仅限欢迎页。传 `{"source":"example"}` 或 `{"source":"file","fileName":"scene.whack"}`。只接受 Whack MCP 输出目录里的 .whack 或无贴图 .mimic，导入后者会新建动画项目 |
+| `start_project` | 仅限欢迎页。传 `{"source":"example"}` 或 `{"source":"file","fileName":"scene.whack"}`。只接受 Whack MCP 输出目录里的 .whack 或 .mimic，贴图需通过相对路径引用目录内的文件，导入后者会新建动画项目 |
 | `get_project`、`get_scene` | 分别读取文档状态、初始层级与可编辑标记 |
+| `set_texture` | 传 `get_scene.materials` 中的 `materialId`（即条目的 `id`）和 Whack MCP 目录下的图片文件名 `fileName`。空字符串清除。可用 `textured` 和 `missingTexture` 检查绑定 |
 | `list_clips`、`get_tracks` | 列出所有动作或当前动作的轨道与键 |
 | `create_clip`、`update_clip` | 可传 `name`、`duration`（末帧）、`fps`、`loop` |
 | `select_clip`、`delete_clip` | 传动作短 `id`，仅允许删除当前动作，至少保留一个 |

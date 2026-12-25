@@ -104,9 +104,10 @@ Item {
         _scene = scene
         preview.setSelectionMode("object")
         preview.setTransformTool("select")
+        preview.shadingMode = "material"
         preview.showSkeleton = false
         preview.wireframeOverlay = false
-        return _restore({clips:entries, active:active, frame:0, serial:1})
+        return _restore({clips:entries, active:active, frame:0, serial:1, materials:preview.materials})
     }
 
     function captureExample(clips) {
@@ -138,7 +139,8 @@ Item {
 
     function serializeProject() {
         if (!loaded) return ""
-        return JSON.stringify({format:"whack-project", version:2, scene:_scene,
+        var copy = Object.assign({}, _scene, {materials:_document.materials})
+        return JSON.stringify({format:"whack-project", version:2, scene:copy,
                                clips:clips, activeClipId:activeClipId})
     }
 
@@ -290,7 +292,23 @@ Item {
         return Object.assign({},_document,{frame:frame})
     }
 
+    function setTexture(id,url) {
+        if (!loaded || poseModified || draggingBone) return _fail(qsTr("请先记录或放弃临时姿势"))
+        var current = preview.materialById[id]
+        if (!current) return _fail(qsTr("找不到材质"))
+        var next = Object.assign({}, current, {texture:url})
+        delete next.missingTexture
+        if (url) preview.shadingMode="material"
+        if (current.texture===url && !current.missingTexture) return true
+        var materials = preview.materials.map(function(m){return m.id===id ? next : m})
+        return _commit(clips,activeClipId,frame,materials)
+    }
+
     function _restore(doc) {
+        if (doc.materials !== preview.materials) {
+            for (var m of doc.materials)
+                if (preview.materialById[m.id] !== m) preview.replaceMaterial(m)
+        }
         _document = doc
         return _render(doc.frame)
     }
@@ -328,11 +346,11 @@ Item {
         return true
     }
 
-    function _commit(entries, active, at) {
+    function _commit(entries, active, at, materials) {
         pause()
         _undo = _undo.slice(-59).concat([_snapshot()])
         _redo = []
-        return _restore({clips:entries, active:active, frame:at, serial:++_serial})
+        return _restore({clips:entries, active:active, frame:at, serial:++_serial, materials:materials || _document.materials})
     }
 
     function _replace(next, at) {

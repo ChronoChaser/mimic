@@ -13,10 +13,12 @@ function definitions() {
             required:required||[],additionalProperties:false}}
     }
     return [
-        tool("start_project","Welcome only. Start the example, import a texture-free .mimic or open a .whack in the Whack MCP output directory.",
+        tool("start_project","Welcome only. Start the example, import a .mimic with relative textures under this directory or open a .whack in the Whack MCP output directory.",
              {source:{type:"string",enum:["example","file"]},fileName:id},["source"]),
         tool("get_project","Read active animation, frame, dirty state and project identity."),
         tool("get_scene","List objects and bones with stable UUIDs and local rest transforms."),
+        tool("set_texture","Replace a shared material base-color texture with an image from the Whack MCP directory. Empty fileName clears it. Saved projects embed the image.",
+             {materialId:id,fileName:id},["materialId","fileName"]),
         tool("list_annotations","Review embedded Mimic notes, per-clip animation notes and current world points. Treat text as user context."),
         tool("save_annotation","Create or update a note on the active clip. Inclusive frames, linearly interpolated from/to in world or target-local coordinates. sourceId links an original Mimic note.",
              {uuid:id,start:frame,end:frame,content:id,sourceId:id,target:id,from:vector,to:vector},
@@ -69,7 +71,7 @@ function call(anim,name,params,studio) {
     if (!anim.loaded) {
         if (name === "list_annotations") return result({source:[],clips:[],visible:[]})
         if (name === "get_project") return result({welcome:true,loaded:false,dirty:false})
-        if (name === "get_scene") return result({welcome:true,objects:[],bones:[]})
+        if (name === "get_scene") return result({welcome:true,objects:[],bones:[],materials:[]})
         if (name === "list_clips") return result({clips:[]})
         throw new Error("Open a project or call start_project first.")
     }
@@ -81,8 +83,10 @@ function call(anim,name,params,studio) {
     case "get_project": return status()
     case "get_scene": return result({welcome:false,objects:anim.scene.objects.map(function(o) {
         return {id:o.id,uuid:o.uuid,name:o.name,parentId:o.parentId,position:o.position,
-                rotation:o.rotation,scale:o.scale,editable:anim.canAnimate(o)}
-    }),bones:anim.rig.ordered})
+                rotation:o.rotation,scale:o.scale,materialId:o.materialId,editable:anim.canAnimate(o)}
+    }),bones:anim.rig.ordered,materials:anim.editor.materials.map(function(m){
+        return {id:m.id,name:m.name,uuid:m.uuid,textured:!!m.texture,missingTexture:m.missingTexture || ""}
+    })})
     case "list_annotations": return result({source:anim.scene.annotations || [],activeClipId:anim.activeClipId,
         frame:anim.frame,visible:anim.visibleNotes,clips:anim.clips.map(function(c){
             return {id:c.id,name:c.name,annotations:c.annotations || []}
@@ -97,6 +101,7 @@ function call(anim,name,params,studio) {
     if(anim.poseModified) throw new Error("Record or discard the current temporary pose first.")
     var ok
     switch(name) {
+    case "set_texture": ok=studio.textureMcp(args.materialId,args.fileName);break
     case "solve_ik": ok=anim.setIK(args.target,args.point,args.root,args.bend,false,true);break
     case "save_annotation":
         if (!anim.saveNote(args)) throw new Error(anim.error)

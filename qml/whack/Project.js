@@ -1,30 +1,39 @@
 .pragma library
 
-// Only explicit UI imports can resolve local images. Project loads and
-// MCP saves never dereference an external URL supplied by project data.
-function open(anim, assets, text, importing) {
+// Only Mimic imports resolve source files. MCP checks those references in
+// startup.js first. Whack projects use only their embedded image table.
+function open(anim, assets, text, importing, sourcePath) {
     var project = JSON.parse(text)
     var scene = importing ? project : project.scene
     if (!scene || scene.format !== "mimic-scene") throw new Error(qsTr("缺少 Mimic 场景"))
     var images = new Map()
+    var missing = new Map()
     function restore(material) {
         var ref = material && material.texture
-        if (!ref) return
+        if (!ref) {
+            if (material && material.missingTexture) missing.set(material.id,String(material.missingTexture))
+            return
+        }
         if (!images.has(ref)) {
             var url
-            if (importing) url = assets.importImage(ref)
+            if (importing) url = assets.importImage(assets.resolve(String(ref),sourcePath || ""))
             else if (/^image-\d+$/.test(ref) && project.images && typeof project.images[ref]==="string")
                 url = assets.decode(project.images[ref])
-            if (!url) throw new Error(qsTr("无法载入贴图：%1").arg(ref))
-            images.set(ref,url)
+            images.set(ref,url || "")
         }
         material.texture = images.get(ref)
+        if (!material.texture) missing.set(material.id,String(ref))
     }
     for (var mat of scene.materials || []) restore(mat)
     for (var obj of scene.objects || []) restore(obj.material)
     delete project.images
     var content = JSON.stringify(project)
     if (!(importing ? anim.importScene(content) : anim.loadProject(content))) throw new Error(anim.error)
+    for (var mat of anim.editor.materials) {
+        if (missing.has(mat.id)) mat.missingTexture = missing.get(mat.id)
+    }
+    if (missing.size) ++anim.revision
+    return missing.size
 }
 
 function serialize(anim, assets) {

@@ -59,12 +59,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
   为“文档/Mimic”），可用 `MIMIC_MCP_OUTPUT_DIR` 覆盖。工具只接受不含路径
   分隔符的文件名，拒绝 `..`、目录和指向目录外的符号链接；同名普通文件
   会被覆盖。`save_scene` 会把当前场景路径更新为该输出文件。
-- 启动时 `get_scene` 返回 `welcome: true` 和空场景。在欢迎页可调用 `start_scene`，如 `{"source":"file","fileName":"room.mimic"}`。只接受当前应用 MCP 输出目录内的纯文件名。支持无贴图的 .mimic 和独立 OBJ 几何体，忽略外部 MTL。其他路径、外部贴图请从界面打开。
+- 启动时 `get_scene` 返回 `welcome: true` 和空场景。在欢迎页可调用 `start_scene`，如 `{"source":"file","fileName":"room.mimic"}`。只接受当前应用 MCP 输出目录内的纯文件名。支持 .mimic 和独立 OBJ 几何体，忽略外部 MTL。场景可使用 MCP 输出目录内的相对贴图路径，如 `textures/wood.psd`。绝对引用、上级目录和链接请通过界面打开。
 - 退出欢迎页后 `welcome` 变为 false，再调用启动工具会被拒绝。启动成功后重新读取场景和注记。
 
 ## 3. 数据约定
 
-Mimic 提供 43 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) 在 `127.0.0.1:6713/mcp` 提供 24 个工具，两者的当前文档独立。
+Mimic 提供 43 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) 在 `127.0.0.1:6713/mcp` 提供 25 个工具，两者的当前文档独立。
 
 场景 v6 的 `get_scene` 返回 `sceneUuid` 和各实体的 `uuid`。删除对象后，同一个短 ID 可能指向新对象。对含显式 `objectId`、`boneId` 或骨骼 `parentId` 的操作，可按 schema 传入 `expectedUuid`。对对象列表 `ids` 或 `objectIds`，使用顺序相同的 `expectedUuids`。身份不匹配会在修改前返回错误，此时重新读取场景。
 
@@ -198,7 +198,7 @@ Mimic 提供 43 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) �
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
 - `loop_cut` 从给定边两侧的四边面出发遍历完整面环；`offset` 是所有受影响 rung 边共用的切分比例（0–1，默认中点）。非四边面环会返回错误。编辑器 UI 的环切工具是同一算法的连续预览版本。
 - 例如 `{"objectId":"sphere-1","shader":"toon","color":"#8974CF","shadowTint":"#8654A3","threshold":0.35,"softness":0.018,"rim":0.48}` 可设置紫藤发色。阴影染色使用 `#RRGGBB`，明暗分界、边界柔和度和轮廓光范围均为 0 到 1。用 `"shader":"pbr"` 切回 PBR。
-- `set_material` 修改对象当前使用的共享材质库条目，因此会影响所有使用该材质的对象。`texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。贴图与场景一起保存。
+- `set_material` 修改对象当前使用的共享材质库条目，因此会影响所有使用该材质的对象。`texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。绑定前会解码验证，失败时保留原材质。成功后切到材质视图，重新绑定同一路径会重新读取像素。保存 .mimic 时只保存源文件路径。用 `get_scene.missingTextures` 查询缺失贴图的材质 ID。
 - `extrude_faces` 是区域挤出：相邻选中面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。侧壁与顶面优先保持四边形。
 - `extrude_edges` 沿相邻面平均法线复制边，生成四边形侧带，返回新边的选择。
 - `create_face` 用现有焊接顶点生成三角面/四边面；顶点顺序即绕向，不能与已有面重叠或重复。

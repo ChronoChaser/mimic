@@ -33,7 +33,7 @@ ApplicationWindow {
     readonly property string target: tab===1 ? anim.boneTarget : tab===0 && scene.activeObjectData ? scene.activeObjectData.uuid : ""
     readonly property bool editable: tab===1 ? !!anim.joint : tab===0 && anim.canAnimate(scene.activeObjectData)
     readonly property var currentKey: anim.keysFor(target,channel).find(function(k){return k.frame===anim.frame}) || null
-    readonly property bool canOpenDialog: !textEntryActive && !preferences.visible && !cueDialog.visible && !anim.draggingBone && !helpDialog.visible && !discard.visible
+    readonly property bool canOpenDialog: !textEntryActive && !preferences.visible && !textures.visible && !cueDialog.visible && !anim.draggingBone && !helpDialog.visible && !discard.visible
                                           && !removeClip.visible && !scene.transactionActive
                                           && !openDialog.visible && !saveDialog.visible && !exportDialog.visible
     readonly property bool keysEnabled: canOpenDialog && anim.loaded
@@ -51,12 +51,27 @@ ApplicationWindow {
         onCloseRequested: close()
     }
     TextureStore { id: assets }
+    TextureDialog { id: textures; anim:studio.animator; store:assets }
+    function textureMcp(id,fileName) {
+        if (typeof id!=="string" || !scene.materialById[id] || typeof fileName!=="string")
+            throw new Error("Provide a valid materialId and fileName.")
+        var url=""
+        if (fileName) {
+            if (!/^[^\\/:]+\.(png|psd|jpe?g|bmp|webp|tiff?|tga)$/i.test(fileName))
+                throw new Error("Expected a plain image filename in the Whack MCP directory.")
+            var path=io.resolveMcpOutputPath(fileName)
+            if (!path) throw new Error(io.lastError)
+            url=assets.importImage(path)
+            if (!url) throw new Error(assets.error())
+        }
+        return anim.setTexture(id,url)
+    }
     ViewportCapture { id: capture }
     McpServer {
         id: mcp
         onToolCallRequested: function(callId, name, args) {
             try {
-                if (studio.scene.transactionActive || anim.draggingBone || cueDialog.visible) throw new Error("Finish the current transform first.")
+                if (studio.scene.transactionActive || anim.draggingBone || cueDialog.visible || textures.visible) throw new Error("Finish the current transform first.")
                 replyToolCall(callId, Tools.call(anim, name, args, studio))
             } catch (err) {
                 replyToolCall(callId, {isError:true,content:[{type:"text",text:String(err)}]})
@@ -121,8 +136,8 @@ ApplicationWindow {
         } else if (args.source==="file") {
             var doc=Startup.read(io,args,["mimic","whack"])
             var importing=doc.extension==="mimic"
-            Project.open(anim,assets,doc.text,importing)
-            savedUrl=importing ? "" : doc.url
+            var missing=Project.open(anim,assets,doc.text,importing,doc.path)
+            savedUrl=importing || missing ? "" : doc.url
         } else throw new Error("Choose example or file with fileName.")
     }
     function saveMcp(name) {
@@ -175,10 +190,11 @@ ApplicationWindow {
             var importing=String(url).toLowerCase().endsWith(".mimic")
             var data=io.readText(url)
             if (!data) throw new Error(io.lastError || qsTr("空文件"))
-            Project.open(anim,assets,data,importing)
-            savedUrl=importing ? "" : url
+            var missing=Project.open(anim,assets,data,importing,io.toLocalPath(url))
+            savedUrl=importing || missing ? "" : url
             io.addRecentFile(io.toLocalPath(url))
-            if (importing) toast.show(qsTr("已导入场景副本，源模型保持不变"),"success")
+            if (missing) toast.show(qsTr("%1 个材质缺少贴图，可在「文件 → 管理贴图」中修复").arg(missing),"warning")
+            else if (importing) toast.show(qsTr("已导入场景副本，源模型保持不变"),"success")
         } catch (err) { toast.show(err.message,"error") }
     }
     function request(action) {
@@ -325,12 +341,14 @@ ApplicationWindow {
                     {id:"save", label:qsTr("保存项目"), icon:"save", shortcut:"Ctrl+S", enabled:anim.loaded},
                     {id:"as", label:qsTr("另存为…"), shortcut:"Ctrl+Shift+S", enabled:anim.loaded},
                     {separator:true},
+                    {id:"textures", label:qsTr("管理贴图…"), icon:"folder", enabled:anim.loaded && !anim.poseModified},
                     {id:"glb", label:qsTr("导出 GLB 动画…"), icon:"export", enabled:anim.loaded}
                 ].filter(function(item){return item.id!=="recent" || io.recentEnabled})
                 onTriggered: function(id) {
                     if (id.startsWith("recent:")) { studio.recentPath=id.slice(7); studio.request("recent") }
                     else if (id==="save") studio.save(studio.savedUrl)
                     else if (id==="as") studio.save("")
+                    else if (id==="textures") { anim.pause(); textures.open() }
                     else if (id==="glb") exportDialog.open()
                     else studio.request(id)
                 }

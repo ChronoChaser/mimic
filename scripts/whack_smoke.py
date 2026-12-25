@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from mcp_smoke import call_tool, free_port, require, rpc, wait_for_health
+from mcp_smoke import rgb_psd, call_tool, free_port, require, rpc, wait_for_health
 
 
 @contextmanager
@@ -42,7 +42,7 @@ def run(root):
         require(call_tool(url, "start_project", {"source":"example"})["loaded"], "example")
         require(rpc(url, "tools/call", {"name":"start_project","arguments":{"source":"example"}})["isError"],
                 "replaced loaded project")
-        require(len(rpc(url, "tools/list")["tools"]) == 24, "Whack tool count")
+        require(len(rpc(url, "tools/list")["tools"]) == 25, "Whack tool count")
         require(len(call_tool(url, "list_clips")["clips"]) == 2, "diorama clips")
         target = call_tool(url, "get_tracks")["tracks"][1]["target"]
         objects = call_tool(url, "get_scene")["objects"]
@@ -140,15 +140,37 @@ def run(root):
     scene["objects"] = scene["objects"][:1]
     scene["annotations"] = []
     scene["materials"] = scene["materials"][:1]
-    scene["materials"][0]["texture"] = (Path(__file__).resolve().parents[1] / "assets/demo/wood.png").as_uri()
+    image = root / "木纹 #1.psd"
+    image.write_bytes(rgb_psd((235, 20, 50)))
+    scene["materials"][0]["texture"] = image.name
+    scene["objects"][0]["materialId"] = scene["materials"][0]["id"]
     source = root / "fixture.mimic"
     source.write_text(json.dumps(scene), encoding="utf8")
     with instance(root, str(source)) as url:
+        mat = call_tool(url, "get_scene")["materials"][0]
+        require(mat["textured"], "relative PSD missing")
         call_tool(url, "save_project", {"fileName": "texture.whack"})
+    image.unlink()
     data = json.loads((root / "texture.whack").read_text(encoding="utf8"))
     require(data["images"]["image-1"].startswith("iVBOR"), "missing PNG")
     with instance(root, str(root / "texture.whack")) as url:
         require(len(call_tool(url, "list_clips")["clips"]) == 1, "image project failed")
+        require(call_tool(url, "get_scene")["materials"][0]["textured"], "embedded image missing")
+    with instance(root, str(source)) as url:
+        mat = call_tool(url, "get_scene")["materials"][0]
+        require(mat["missingTexture"] == image.name, "missing texture should allow relinking")
+        args = {"materialId": mat["id"], "fileName": image.name}
+        image.write_bytes(rgb_psd((10, 180, 200)))
+        call_tool(url, "set_texture", args)
+        require(call_tool(url, "get_scene")["materials"][0]["textured"], "relink failed")
+        call_tool(url, "undo")
+        require(call_tool(url, "get_scene")["materials"][0]["missingTexture"], "lost missing ref")
+        call_tool(url, "redo")
+        call_tool(url, "save_project", {"fileName": "relinked.whack"})
+        other = json.loads((root / "relinked.whack").read_text(encoding="utf8"))
+        require(data["images"] != other["images"] and other["images"], "stale embedded pixels")
+        call_tool(url, "set_texture", dict(args, fileName=""))
+        require(not call_tool(url, "get_scene")["materials"][0]["textured"], "clear failed")
 
 
 if __name__ == "__main__":

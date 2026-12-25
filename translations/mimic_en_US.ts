@@ -4,7 +4,7 @@
 <context>
     <name>Animator</name>
     <message>
-        <location filename="../qml/whack/Animator.qml" line="+227"/>
+        <location filename="../qml/whack/Animator.qml" line="+229"/>
         <source>骨骼或局部通道无效</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12,11 +12,12 @@
         <location line="+1"/>
         <location line="+22"/>
         <location line="+11"/>
+        <location line="+33"/>
         <source>请先记录或放弃临时姿势</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="-16"/>
         <source>请先选择动作并记录临时姿势</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26,7 +27,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+11"/>
+        <source>找不到材质</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+67"/>
         <source>没有可撤销的操作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -791,14 +797,14 @@
     <name>Editor</name>
     <message>
         <location filename="../qml/Editor.qml" line="+181"/>
-        <location line="+5088"/>
+        <location line="+5129"/>
         <location line="+55"/>
         <location line="+15"/>
         <source>未命名场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5068"/>
+        <location line="-5100"/>
         <location line="+118"/>
         <source>挤出</source>
         <translation type="unfinished"></translation>
@@ -844,12 +850,12 @@
         <location line="+2"/>
         <location line="+20"/>
         <location line="+1647"/>
-        <location line="+2815"/>
+        <location line="+2835"/>
         <source>材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4462"/>
+        <location line="-4482"/>
         <source>材质 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -947,7 +953,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2655"/>
+        <location line="-2664"/>
         <source>用户</source>
         <translation type="unfinished"></translation>
     </message>
@@ -972,7 +978,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+230"/>
+        <location line="+239"/>
         <source>点击空白处绘制新面，或点击网格开始编辑</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1163,12 +1169,12 @@
     <message>
         <location line="+25"/>
         <location line="+46"/>
-        <location line="+1785"/>
+        <location line="+1802"/>
         <source>“%1”已锁定</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1827"/>
+        <location line="-1844"/>
         <source>“%1”已蒙皮，请先解除绑定再移动对象，或直接编辑骨骼</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1392,7 +1398,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+168"/>
+        <source>无法读取贴图 %1：%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>路径无效</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+44"/>
         <source>创建材质</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1448,7 +1464,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+623"/>
+        <location line="+638"/>
         <source>Mimi &amp; Mimic · 发现宝箱了！</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1473,7 +1489,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5141"/>
+        <location line="-5173"/>
         <location line="+3521"/>
         <source>添加顶点</source>
         <translation type="unfinished"></translation>
@@ -1581,12 +1597,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+59"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+141"/>
+        <location line="+146"/>
         <location line="+35"/>
         <source>锁定或已蒙皮的对象不能编辑 UV</source>
         <translation type="unfinished"></translation>
@@ -1643,14 +1659,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2250"/>
-        <location line="+2254"/>
-        <location line="+627"/>
+        <location line="-2267"/>
+        <location line="+2271"/>
+        <location line="+630"/>
         <source>骨骼</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-609"/>
+        <location line="-612"/>
         <source>已添加骨骼；拖动 Gizmo 可调整关节</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1721,7 +1737,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+317"/>
+        <location line="+320"/>
         <source>已保存 %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1751,13 +1767,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2937"/>
-        <location line="+2941"/>
+        <location line="-2957"/>
+        <location line="+2961"/>
         <source>网格</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-443"/>
+        <location line="-446"/>
         <source>“%1”绑定失败：%2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1767,12 +1783,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+479"/>
+        <location line="+482"/>
         <source>无法加载场景：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+253"/>
+        <location line="+265"/>
         <source>箱盖铰链</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1844,12 +1860,12 @@
 <context>
     <name>FileIo</name>
     <message>
-        <location filename="../src/fileio.cpp" line="+47"/>
+        <location filename="../src/fileio.cpp" line="+46"/>
         <source>无法读取图像：%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+89"/>
         <source>MCP 输出目录不可用：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2046,14 +2062,14 @@
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="+104"/>
+        <location filename="../qml/Main.qml" line="+106"/>
         <source>打开 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+14"/>
-        <location filename="../qml/whack/Main.qml" line="+227"/>
+        <location filename="../qml/whack/Main.qml" line="+243"/>
         <source>Mimic 场景 (*.mimic)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2079,12 +2095,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+77"/>
         <source>已打开 %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-857"/>
+        <location line="-861"/>
         <source>保存 Mimic 场景</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2197,7 +2213,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+377"/>
+        <location line="+88"/>
+        <source>%1 张贴图无法读取，请在材质面板重新指定。%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+292"/>
         <source>请先选择网格对象再编辑 UV</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2229,25 +2250,25 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/whack/Main.qml" line="-158"/>
-        <location line="+419"/>
+        <location filename="../qml/whack/Main.qml" line="-159"/>
+        <location line="+422"/>
         <source>位置</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-419"/>
-        <location line="+419"/>
+        <location line="-422"/>
+        <location line="+422"/>
         <source>旋转</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-419"/>
-        <location line="+419"/>
+        <location line="-422"/>
+        <location line="+422"/>
         <source>缩放</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-413"/>
+        <location line="-416"/>
         <location line="+12"/>
         <location line="+11"/>
         <source>请先记录或放弃临时姿势</source>
@@ -2280,6 +2301,11 @@
     </message>
     <message>
         <location line="+4"/>
+        <source>%1 个材质缺少贴图，可在「文件 → 管理贴图」中修复</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>已导入场景副本，源模型保持不变</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2349,7 +2375,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+5"/>
+        <source>管理贴图…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>记录姿势</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2379,7 +2410,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-69"/>
+        <location line="-71"/>
         <source>保存项目</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2389,12 +2420,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>导出 GLB 动画…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>撤销</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2404,7 +2435,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>自动关键帧</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2439,7 +2470,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+123"/>
         <source>动作</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2518,12 +2549,12 @@
     <name>MaterialPage</name>
     <message>
         <location filename="../qml/panels/inspector/MaterialPage.qml" line="+42"/>
-        <location line="+364"/>
+        <location line="+365"/>
         <source>无贴图</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-345"/>
+        <location line="-346"/>
         <source>调整材质</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2628,7 +2659,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+70"/>
+        <source>贴图缺失，请重新选择</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>UV 编辑…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3162,12 +3198,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>无法载入贴图：%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location line="+39"/>
         <source>贴图不可用：%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3731,6 +3762,82 @@
     <message>
         <location line="+1"/>
         <source>重做 (Ctrl+Shift+Z)</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>TextureDialog</name>
+    <message>
+        <location filename="../qml/whack/TextureDialog.qml" line="+36"/>
+        <source>选择基础色贴图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>图像文件 (*.bmp *.jpg *.jpeg *.png *.psd *.tga *.tif *.tiff *.webp)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>所有文件 (*)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>管理贴图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>贴图应用于共享此材质的所有部件，保存时嵌入动画项目。</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>缺失 · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>已绑定</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>无贴图</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>替换…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>选择…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>清除</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>完成</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>TextureStore</name>
+    <message>
+        <location filename="../src/texturestore.cpp" line="+37"/>
+        <source>请使用本地图像文件</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>无法缓存贴图</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
