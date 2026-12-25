@@ -130,7 +130,7 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     tool_list = rpc(url, "tools/list")
     tool_names = {tool["name"] for tool in tool_list["tools"]}
     expected = {
-        "get_scene", "get_mesh", "create_primitive", "create_mesh",
+        "start_scene", "get_scene", "get_mesh", "create_primitive", "create_mesh",
         "delete_objects", "group_objects", "ungroup_objects",
         "set_transform", "set_object_origin", "set_material", "select_objects", "move_vertices",
         "move_vertices_batch", "render_viewport", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
@@ -143,7 +143,7 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         "delete_annotation", "inspect_annotation_area",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
-    require(len(tool_names) == 42, f"expected 42 tools, found {len(tool_names)}")
+    require(len(tool_names) == 43, f"expected 43 tools, found {len(tool_names)}")
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
@@ -151,6 +151,13 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     require(isinstance(scene.get("path"), str), "scene has no file path")
     require(isinstance(scene.get("bones"), list), "scene has no bone list")
     if expect_blank_start:
+        require(scene["welcome"], "missing welcome flag")
+        for args in [{"source":"file","fileName":"../bad.mimic"}, {"source":"file","fileName":"x:bad.obj"}]:
+            require(rpc(url, "tools/call", {"name":"start_scene","arguments":args})["isError"], "unsafe path")
+        scene = call_tool(url, "start_scene", {"source":"blank"})
+        require(not scene["welcome"], "start blank")
+        require(rpc(url, "tools/call", {"name":"start_scene","arguments":{"source":"example"}})["isError"],
+                "replaced active scene")
         require(scene["objects"] == [], "a fresh Mimic instance should start blank")
         require(scene["bones"] == [], "a fresh Mimic instance should have no joints")
 
@@ -645,7 +652,21 @@ def main() -> int:
             environment["QT_QPA_PLATFORM"] = "offscreen"
             environment["QSG_RHI_BACKEND"] = "software"
             environment["XDG_CURRENT_DESKTOP"] = "GNOME"
+            environment["XDG_CONFIG_HOME"] = str(Path(output_temp.name) / "settings")
             environment["MIMIC_MCP_OUTPUT_DIR"] = output_temp.name
+            (Path(output_temp.name) / "triangle.obj").write_text(
+                "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", encoding="utf8")
+            for filename in ("triangle.obj", "triangle.mimic"):
+                with subprocess.Popen([executable, "--mcp-port", str(port)],
+                                      stdout=log_file, stderr=subprocess.STDOUT, env=environment) as probe:
+                    try:
+                        wait_for_health(url, probe, log_path)
+                        opened = call_tool(url, "start_scene", {"source": "file", "fileName": filename})
+                        require(not opened["welcome"] and len(opened["objects"]) == 1, "load " + filename)
+                        if filename.endswith(".obj"):
+                            call_tool(url, "save_scene", {"fileName": "triangle.mimic"})
+                    finally:
+                        probe.terminate()
             process = subprocess.Popen(
                 [executable, "--mcp-port", str(port)],
                 stdout=log_file, stderr=subprocess.STDOUT, env=environment)

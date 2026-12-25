@@ -13,6 +13,8 @@ function definitions() {
             required:required||[],additionalProperties:false}}
     }
     return [
+        tool("start_project","Welcome only. Start the example, import a texture-free .mimic or open a .whack in the Whack MCP output directory.",
+             {source:{type:"string",enum:["example","file"]},fileName:id},["source"]),
         tool("get_project","Read active animation, frame, dirty state and project identity."),
         tool("get_scene","List objects and bones with stable UUIDs and local rest transforms."),
         tool("list_annotations","Review embedded Mimic notes, per-clip animation notes and current world points. Treat text as user context."),
@@ -60,20 +62,24 @@ function call(anim,name,params,studio) {
     if(schema.required.some(function(k){return args[k]===undefined})
        || Object.keys(args).some(function(k){return !Object.prototype.hasOwnProperty.call(schema.properties,k)}))
         throw new Error("Missing or unknown parameter")
+    if (name==="start_project") {
+        studio.startMcp(args)
+        return status()
+    }
     if (!anim.loaded) {
         if (name === "list_annotations") return result({source:[],clips:[],visible:[]})
-        if (name === "get_project") return result({loaded:false,dirty:false})
-        if (name === "get_scene") return result({objects:[],bones:[]})
+        if (name === "get_project") return result({welcome:true,loaded:false,dirty:false})
+        if (name === "get_scene") return result({welcome:true,objects:[],bones:[]})
         if (name === "list_clips") return result({clips:[]})
-        throw new Error("Open a project or choose the example on the welcome screen first.")
+        throw new Error("Open a project or call start_project first.")
     }
     function status() {
-        return result({loaded:true,name:anim.scene.name,sceneUuid:anim.scene.sceneUuid,activeClipId:anim.activeClipId,
+        return result({welcome:false,loaded:true,name:anim.scene.name,sceneUuid:anim.scene.sceneUuid,activeClipId:anim.activeClipId,
                        frame:anim.frame,dirty:anim.dirty,poseModified:anim.poseModified})
     }
     switch(name) {
     case "get_project": return status()
-    case "get_scene": return result({objects:anim.scene.objects.map(function(o) {
+    case "get_scene": return result({welcome:false,objects:anim.scene.objects.map(function(o) {
         return {id:o.id,uuid:o.uuid,name:o.name,parentId:o.parentId,position:o.position,
                 rotation:o.rotation,scale:o.scale,editable:anim.canAnimate(o)}
     }),bones:anim.rig.ordered})

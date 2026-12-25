@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 42 |
+| 工具数量 | 43 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -59,11 +59,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
   为“文档/Mimic”），可用 `MIMIC_MCP_OUTPUT_DIR` 覆盖。工具只接受不含路径
   分隔符的文件名，拒绝 `..`、目录和指向目录外的符号链接；同名普通文件
   会被覆盖。`save_scene` 会把当前场景路径更新为该输出文件。
-- 打开任意路径的文件仍只由 UI 文件对话框完成，MCP 不提供 `open` 工具。
+- 启动时 `get_scene` 返回 `welcome: true` 和空场景。在欢迎页可调用 `start_scene`，如 `{"source":"file","fileName":"room.mimic"}`。只接受当前应用 MCP 输出目录内的纯文件名。支持无贴图的 .mimic 和独立 OBJ 几何体，忽略外部 MTL。其他路径、外部贴图请从界面打开。
+- 退出欢迎页后 `welcome` 变为 false，再调用启动工具会被拒绝。启动成功后重新读取场景和注记。
 
 ## 3. 数据约定
 
-Mimic 提供 42 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) 在 `127.0.0.1:6713/mcp` 提供 19 个工具，两者的当前文档独立。
+Mimic 提供 43 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) 在 `127.0.0.1:6713/mcp` 提供 24 个工具，两者的当前文档独立。
 
 场景 v6 的 `get_scene` 返回 `sceneUuid` 和各实体的 `uuid`。删除对象后，同一个短 ID 可能指向新对象。对含显式 `objectId`、`boneId` 或骨骼 `parentId` 的操作，可按 schema 传入 `expectedUuid`。对对象列表 `ids` 或 `objectIds`，使用顺序相同的 `expectedUuids`。身份不匹配会在修改前返回错误，此时重新读取场景。
 
@@ -87,6 +88,7 @@ Mimic 提供 42 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) �
 
 | 工具 | 读/写 | 参数摘要 |
 | --- | --- | --- |
+| `start_scene` | 启动 | `source` 为 `blank`、`example` 或 `file`，仅 file 需要 `fileName` |
 | `get_scene` | 读 | 无 |
 | `list_annotations` | 读 | `objectId?`, `status?` |
 | `get_annotation` | 读 | `annotationId` |

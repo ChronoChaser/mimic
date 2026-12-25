@@ -38,8 +38,11 @@ def run(root):
     with instance(root) as url:
         require(not call_tool(url, "get_project")["loaded"], "startup should show welcome")
         require(not call_tool(url, "list_clips")["clips"], "preloaded demo")
-    with instance(root, "--example") as url:
-        require(len(rpc(url, "tools/list")["tools"]) == 23, "Whack tool count")
+        require(call_tool(url, "get_scene")["welcome"], "welcome not reported")
+        require(call_tool(url, "start_project", {"source":"example"})["loaded"], "example")
+        require(rpc(url, "tools/call", {"name":"start_project","arguments":{"source":"example"}})["isError"],
+                "replaced loaded project")
+        require(len(rpc(url, "tools/list")["tools"]) == 24, "Whack tool count")
         require(len(call_tool(url, "list_clips")["clips"]) == 2, "diorama clips")
         target = call_tool(url, "get_tracks")["tracks"][1]["target"]
         objects = call_tool(url, "get_scene")["objects"]
@@ -82,7 +85,8 @@ def run(root):
         call_tool(url, "save_project", {"fileName": "diorama.whack"})
 
     saved = root / "diorama.whack"
-    with instance(root, str(saved)) as url:
+    with instance(root) as url:
+        call_tool(url, "start_project", {"source":"file","fileName":saved.name})
         require(call_tool(url, "get_tracks")["tracks"][0]["target"] == target, "lost binding")
         require(call_tool(url, "validate_bindings")["valid"], "invalid bindings")
         active = call_tool(url, "get_project")["activeClipId"]
@@ -109,7 +113,8 @@ def run(root):
                materials=[dict(scene["materials"][0], texture="")])
     source = root / "rig.mimic"
     source.write_text(json.dumps(rig), encoding="utf8")
-    with instance(root, str(source)) as url:
+    with instance(root) as url:
+        call_tool(url, "start_project", {"source": "file", "fileName": source.name})
         tip = call_tool(url, "get_scene")["bones"][1]["uuid"]
         call_tool(url, "solve_ik", {"target": tip, "point": [1, 1, 0], "bend": "+X"})
         require(len(call_tool(url, "get_tracks")["tracks"]) == 2, "IK must only key the changed axes")

@@ -9,6 +9,7 @@ import "../js/theme.js" as Ui
 import "../viewport" as Viewport
 import "DioramaClips.js" as Demo
 import "Project.js" as Project
+import "../js/startup.js" as Startup
 import "Tools.js" as Tools
 import "Export.js" as Export
 
@@ -112,6 +113,18 @@ ApplicationWindow {
     function deleteKey() { if (currentKey) check(anim.deleteKeyframes(target,channel,[anim.frame])) }
     function togglePlay() { if(anim.playing) anim.pause(); else check(anim.play()) }
     function addClip() { check(anim.createClip()) }
+    function startMcp(args) {
+        if (anim.loaded || !canOpenDialog) throw new Error("Requires an idle welcome screen.")
+        if (args.source==="example" && args.fileName===undefined) {
+            if (!Demo.load(anim,assets)) throw new Error(anim.error)
+            channel="rotation.x"
+        } else if (args.source==="file") {
+            var doc=Startup.read(io,args,["mimic","whack"])
+            var importing=doc.extension==="mimic"
+            Project.open(anim,assets,doc.text,importing)
+            savedUrl=importing ? "" : doc.url
+        } else throw new Error("Choose example or file with fileName.")
+    }
     function saveMcp(name) {
         if (typeof name!=="string" || !name.trim() || !name.endsWith(".whack"))
             throw new Error("Use a plain .whack filename.")

@@ -1,4 +1,6 @@
 .pragma library
+.import "startup.js" as Startup
+.import "fileformats.js" as FileFormats
 
 .import "annotations.js" as Notes
 .import "mesh.js" as Mesh
@@ -102,6 +104,13 @@ function annotationCall(editor, name, args) {
 
 function definitions() {
     var tools = annotationTools().concat([
+        {
+            name: "start_scene",
+            title: "Start Mimic from welcome",
+            description: "Welcome only. Start blank, load the example, or open a texture-free .mimic or standalone .obj (no MTL) from the Mimic MCP output directory.",
+            inputSchema: {type:"object", properties:{source:{type:"string",enum:["blank","example","file"]},
+                fileName:{type:"string"}},required:["source"],additionalProperties:false}
+        },
         {
             name: "get_scene",
             title: "Inspect Mimic scene",
@@ -661,7 +670,8 @@ function call(editor, name, args, context) {
         checkTargetUuids(editor, name, args)
         if (name.indexOf("annotation") >= 0) return annotationCall(editor, name, args)
         switch (name) {
-        case "get_scene": return getScene(editor)
+        case "start_scene": return startScene(editor,args,context)
+        case "get_scene": return getScene(editor,context)
         case "get_mesh": return getMesh(editor, args)
         case "create_primitive": return createPrimitive(editor, args)
         case "create_mesh": return createMesh(editor, args)
@@ -928,9 +938,30 @@ function requireNumber(value, label, minimum, maximum) {
 // ---------------------------------------------------------------------------
 // Reads
 
-function getScene(editor) {
+function startScene(editor,args,context) {
+    var win=context && context.window
+    if (!win || !win.welcomeActive || !win.shortcutsEnabled || editor.transactionActive ||
+            editor.dirty || editor.objects.length || editor.bones.length || editor.annotations.length)
+        throw new Error("Requires an idle welcome screen.")
+    if (Object.keys(args).some(function(k){return k!=="source" && k!=="fileName"}))
+        throw new Error("Unknown parameter.")
+    if (args.source==="file") {
+        var doc=Startup.read(context.fileIo,args,["mimic","obj"])
+        if (doc.extension==="obj") {
+            var parts=FileFormats.parseOBJ(doc.text,editor.sceneNameForPath(doc.path),"")
+            if (!editor.importMeshParts(parts,"OBJ",{})) throw new Error("No OBJ geometry.")
+        } else if (!editor.loadScene(doc.text,doc.path)) throw new Error("Invalid Mimic scene.")
+        win.welcomeActive=false
+    } else if ((args.source==="blank" || args.source==="example") && args.fileName===undefined) {
+        win.executeAction(args.source==="blank" ? "new" : "example")
+    } else throw new Error("Choose blank, example, or file with fileName.")
+    return getScene(editor,context)
+}
+
+function getScene(editor,context) {
     var summary = editor.sceneSummary()
     var data = {
+        welcome: !!(context && context.window && context.window.welcomeActive),
         scene: summary.scene,
         sceneUuid: summary.sceneUuid,
         path: summary.path,
