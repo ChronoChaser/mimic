@@ -1,4 +1,6 @@
 .pragma library
+.import "Skeleton.js" as Skeleton
+.import "Cues.js" as Cues
 .import "../js/identity.js" as Identity
 
 var channels = ["position.x", "position.y", "position.z",
@@ -164,7 +166,7 @@ function blockedTargets(objects) {
 
 function parseProject(text) {
     var project = JSON.parse(text)
-    if (!project || project.format !== "whack-project" || project.version !== 1
+    if (!project || project.format !== "whack-project" || ![1,2].includes(project.version)
             || !project.scene || project.scene.format !== "mimic-scene" || project.scene.version !== 6
             || !Array.isArray(project.scene.objects) || !Array.isArray(project.clips) || !project.clips.length)
         throw new Error(qsTr("无效的 Whack 项目"))
@@ -177,6 +179,7 @@ function parseProject(text) {
                 throw new Error(qsTr("对象的初始变换无效"))
         }
     }
+    var rig = Skeleton.build(project.scene)
     var blocked = blockedTargets(project.scene.objects)
     var seen = new Set(), found = false
     var clips = []
@@ -191,9 +194,17 @@ function parseProject(text) {
         var clean = {id:clip.id, uuid:clip.uuid, name:clip.name, duration:clip.duration,
                      fps:clip.fps, loop:clip.loop, tracks:[]}
         checkClip(clean)
+        if (clip.annotations !== undefined) {
+            if (project.version === 1) throw new Error(qsTr("动作注记需要项目格式 v2"))
+            Cues.validate(clip.annotations,project.scene,clip.duration)
+            clean.annotations = clip.annotations
+        }
         for (var tr of clip.tracks) {
             var obj = project.scene.objects.find(function(o) { return o.uuid === tr.target })
-            if (!obj || blocked.has(obj.uuid) || trackFor(clean,tr.target,tr.channel))
+            var joint = rig.rest[tr.target]
+            var valid = joint ? project.version === 2 && Skeleton.supports(joint,tr.channel)
+                              : obj && !blocked.has(obj.uuid)
+            if (!valid || trackFor(clean,tr.target,tr.channel))
                 throw new Error(qsTr("轨道重复或目标无效"))
             var keys = keyList(tr.channel, clip.duration, tr.keys)
             clean.tracks.push({target:tr.target, channel:tr.channel, keys:keys})
@@ -231,6 +242,7 @@ function evaluate(clip, objects, frame) {
     for (var pose of result) poses[pose.uuid] = pose
     for (var track of clip.tracks) {
         var current = poses[track.target]
+        if (!current) continue // Other targets share this clip.
         var base = channelValue(current, track.channel)
         var value = sample(track.keys,frame)
         // Overshooting curves must never invert or collapse a scale axis.

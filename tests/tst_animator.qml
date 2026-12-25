@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../qml/whack"
+import "../qml/whack/Tools.js" as Tools
 import "../qml/whack/DioramaClips.js" as Demo
 
 Item {
@@ -171,6 +172,127 @@ Item {
             compare(lid.rotation[0],-21)
             compare(anim.getPose(0),anim.getPose(90))
             verify(!anim.dirty && !anim.canUndo)
+        }
+
+        function test_manualIK() {
+            var base = editor.addBone({head:[0,0,0], length:1, limit:180})
+            var tip = editor.addBone({head:[0,1,0], length:1, limit:180})
+            verify(anim.captureScene())
+            anim.selectJoint(tip.uuid)
+            var saved = anim.serializeProject()
+            verify(anim.setIK(tip.uuid,[1,1,0],base.uuid,"+X"))
+            verify(anim.poseModified && !anim.canUndo)
+            compare(anim.serializeProject(),saved)
+            fuzzyCompare(editor.boneTailWorld(tip.id)[0],1,0.001)
+            verify(anim.seek(20))
+            verify(!anim.poseModified)
+            compare(editor.boneTailWorld(tip.id),[0,2,0])
+            verify(anim.setIK(tip.uuid,[1,1,0],base.uuid,"+X"))
+            verify(anim.keySelection())
+            compare(anim.clip.tracks.map(function(t){return t.channel}),["rotation.z","rotation.z"])
+            compare(anim._undo.length,1)
+            verify(anim.undo())
+            compare(anim.serializeProject(),saved)
+            verify(anim.setIK(tip.uuid,[0,2,0],base.uuid,"+X"))
+            verify(!anim.poseModified && !anim.canUndo)
+            verify(anim.setFK(base.uuid,"rotation.z",90))
+            verify(anim.setFK(tip.uuid,"rotation.x",15))
+            verify(anim.keySelection())
+            compare(anim.clip.tracks.length,2)
+            compare(anim._undo.length,1)
+        }
+
+        function test_mixedRigHistory() {
+            anim.autoKey = true
+            var base = editor.addBone({head:[0,0,0], length:1, limit:180})
+            var tip = editor.addBone({head:[0,1,0], length:1, limit:180})
+            verify(anim.captureScene())
+            var obj = target.uuid
+            verify(anim.setKeyframes(obj,"position.x",[{frame:0,value:0},{frame:20,value:4}]))
+            verify(anim.seek(20))
+            verify(anim.setFK(base.uuid,"rotation.z",20))
+            compare(anim.clip.tracks.length,2)
+            var fk = anim.serializeProject(), count = anim._undo.length
+            verify(anim.setIK(tip.uuid,[1,1,0],base.uuid,"+X",true))
+            compare(anim._undo.length,count)
+            compare(anim.serializeProject(),fk)
+            Tools.call(anim,"solve_ik",{target:tip.uuid,point:[1,1,0],root:base.uuid,bend:"+X"})
+            compare(anim._undo.length,count+1)
+            compare(anim.clip.tracks.length,3)
+            var end = editor.boneTailWorld(tip.id)
+            fuzzyCompare(end[0],1,0.005)
+            fuzzyCompare(end[1],1,0.005)
+            var solved = anim.serializeProject()
+            verify(anim.undo())
+            compare(anim.serializeProject(),fk)
+            verify(anim.redo())
+            compare(anim.serializeProject(),solved)
+            verify(anim.setFK(tip.uuid,"rotation.z",15))
+            fuzzyCompare(editor.boneLocalEuler(tip.id)[2],15,0.001)
+            verify(anim.undo())
+            compare(anim.serializeProject(),solved)
+            verify(!anim.setIK(base.uuid,[1,1,0],tip.uuid))
+            verify(!anim.setKeyframes(tip.uuid,"position.x",[{frame:0,value:1}]))
+            verify(!anim.setKeyframes(base.uuid,"scale.y",[{frame:0,value:1}]))
+            compare(anim.serializeProject(),solved)
+            verify(anim.loadProject(solved),anim.error)
+            verify(anim.seek(20))
+            compare(editor.objectById[target.id].position[0],7)
+            compare(editor.boneTailWorld(tip.id),end)
+            var malformed=JSON.parse(solved)
+            malformed.scene.bones[0].parentId=tip.id
+            verify(!anim.loadProject(JSON.stringify(malformed)))
+            compare(anim.serializeProject(),solved)
+        }
+
+        function test_ringAndAttachedNote() {
+            anim.autoKey = true
+            var base = editor.addBone({head:[0,0,0],length:1})
+            var tip = editor.addBone({head:[0,1,0],length:1})
+            verify(anim.captureScene())
+            verify(anim.selectJoint(base.uuid))
+            verify(anim.saveNote({target:tip.uuid,start:0,end:30,content:"follow the hand"}))
+            var initial = anim.serializeProject()
+            var draft = anim.turnBone([0,0,1],45,null,true)
+            compare(anim.serializeProject(),initial)
+            verify(anim.seek(0))
+            compare(anim.visibleNotes[0].point,[0,1,0])
+            anim.turnBone([0,0,1],90,draft,false)
+            compare(anim.clip.tracks.length,1)
+            verify(anim.clip.tracks.every(function(t){return t.target===base.uuid}))
+            fuzzyCompare(anim.visibleNotes[0].point[0],-1,0.0001)
+            verify(anim.undo())
+            compare(anim.serializeProject(),initial)
+            var invalid = JSON.parse(initial).scene
+            invalid.bones[0].parentId = tip.id
+            verify(!anim.importScene(JSON.stringify(invalid)))
+            compare(anim.serializeProject(),initial)
+            compare(editor.bones[0].parentId,"")
+        }
+
+        function test_clipNotesAndLegacy() {
+            var legacy=JSON.parse(anim.serializeProject())
+            legacy.version=1
+            verify(anim.loadProject(JSON.stringify(legacy)),anim.error)
+            var n=Tools.call(anim,"save_annotation",{target:target.uuid,content:"turn",
+                    start:5,end:15,from:[0,0,0],to:[0,2,0]}).structuredContent.annotation
+            compare(anim.visibleNotes.length,0)
+            verify(anim.seek(10))
+            fuzzyCompare(anim.visibleNotes[0].point[1],1,0.0001)
+            verify(!anim.updateClip({duration:12}))
+            verify(!anim.saveNote({target:"missing",content:"broken",start:0,end:1}))
+            var saved=anim.serializeProject()
+            verify(anim.createClip())
+            compare(anim.annotations.length,0)
+            verify(anim.undo())
+            compare(anim.visibleNotes[0].uuid,n.uuid)
+            verify(anim.removeNote(n.uuid))
+            compare(anim.annotations.length,0)
+            verify(anim.undo())
+            verify(anim.loadProject(saved),anim.error)
+            compare(anim.annotations[0].content,"turn")
+            verify(anim.seek(16))
+            compare(anim.visibleNotes.length,0)
         }
 
         function test_playOnce() {

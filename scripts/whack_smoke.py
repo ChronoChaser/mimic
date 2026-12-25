@@ -4,6 +4,7 @@ import os
 import struct
 import subprocess
 import sys
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,7 +16,7 @@ from mcp_smoke import call_tool, free_port, require, rpc, wait_for_health
 def instance(root, *args):
     port = free_port()
     url = f"http://127.0.0.1:{port}/mcp"
-    env = dict(os.environ, WHACK_MCP_OUTPUT_DIR=str(root), QT_QPA_PLATFORM="offscreen",
+    env = dict(os.environ, XDG_CONFIG_HOME=str(root / "config"), WHACK_MCP_OUTPUT_DIR=str(root), QT_QPA_PLATFORM="offscreen",
                QT_ASSUME_STDERR_HAS_CONSOLE="1")
     log = root / "whack.log"
     with log.open("w") as output:
@@ -38,12 +39,17 @@ def run(root):
         require(not call_tool(url, "get_project")["loaded"], "startup should show welcome")
         require(not call_tool(url, "list_clips")["clips"], "preloaded demo")
     with instance(root, "--example") as url:
-        require(len(rpc(url, "tools/list")["tools"]) == 19, "Whack tool count")
+        require(len(rpc(url, "tools/list")["tools"]) == 23, "Whack tool count")
         require(len(call_tool(url, "list_clips")["clips"]) == 2, "diorama clips")
         target = call_tool(url, "get_tracks")["tracks"][0]["target"]
         objects = call_tool(url, "get_scene")["objects"]
         require(any(o["uuid"] == target and o["editable"] for o in objects), "diorama target")
         call_tool(url, "create_clip", {"name": "Turn", "duration": 30})
+        note = call_tool(url, "save_annotation", {"content": "Wind up", "start": 5, "end": 15,
+                                                  "target": target})["annotation"]
+        call_tool(url, "set_time", {"frame": 10})
+        require(call_tool(url, "list_annotations")["visible"][0]["uuid"] == note["uuid"], "note")
+        call_tool(url, "delete_annotation", {"uuid": note["uuid"]})
         args = {"target": target, "channel": "rotation.z",
                 "keys": [{"frame": 0, "value": 0, "interpolation": "linear"},
                          {"frame": 30, "value": 720}]}

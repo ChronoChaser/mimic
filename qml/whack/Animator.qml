@@ -1,5 +1,8 @@
 import QtQuick
 import ".."
+import "../js/math3d.js" as M
+import "Skeleton.js" as Skeleton
+import "Cues.js" as Cues
 import "animation.js" as Animation
 
 // The Editor is a viewport adapter, not the source of serialized transforms.
@@ -44,12 +47,29 @@ Item {
     property var controlPoints: Animation.defaultCurve.slice()
     property bool autoKey: false
     property bool poseModified: false
+    property var boneDraft: null
+    readonly property bool rigidDraft: poseModified && !boneDraft
     property int revision: 0
     property string error: ""
 
     property var _scene: null
     readonly property var scene: _scene
     property var _rest: ({})
+    property var rig: ({ordered:[],rest:Object.create(null)})
+    property string boneTarget: ""
+    property bool draggingBone: false
+    property string chainRoot: ""
+    property string bend: ""
+    onBoneTargetChanged: { chainRoot = ""; bend = "" }
+    readonly property var joint: rig.rest[boneTarget] || null
+    readonly property var annotations: clip && clip.annotations || []
+    property bool showNotes: true
+    readonly property var visibleNotes: {
+        revision
+        preview.dataRevision
+        return annotations.filter(function(n){ return n.start <= frame && frame <= n.end })
+                          .map(function(n){return Object.assign({},n,{point:Cues.point(n,frame,preview)})})
+    }
     property var _blocked: new Set()
     property var _document: ({clips:[], active:"", frame:0, serial:0})
     property var _undo: []
@@ -71,6 +91,10 @@ Item {
         pause()
         var rest = Object.create(null)
         for (var obj of scene.objects) rest[obj.uuid] = obj
+        boneTarget = ""
+        showNotes = true
+        rig = Skeleton.build(scene)
+        for (var joint of rig.ordered) rest[joint.uuid] = joint
         _rest = rest
         _blocked = Animation.blockedTargets(scene.objects)
         _undo = []
@@ -95,7 +119,7 @@ Item {
     }
 
     function importScene(text) {
-        if (!preview.loadScene(text, "")) return _fail(preview.lastError)
+        if (!preview.loadScene(text, "", Skeleton.build)) return _fail(preview.lastError)
         return captureScene()
     }
 
@@ -114,7 +138,7 @@ Item {
 
     function serializeProject() {
         if (!loaded) return ""
-        return JSON.stringify({format:"whack-project", version:1, scene:_scene,
+        return JSON.stringify({format:"whack-project", version:2, scene:_scene,
                                clips:clips, activeClipId:activeClipId})
     }
 
@@ -133,6 +157,135 @@ Item {
         return Animation.evaluate(clip, _scene.objects, at)
     }
 
+    function getBones(at) {
+        if (!clip) return []
+        Animation.checkFrame(at,clip.duration)
+        return Skeleton.world(rig,Animation.evaluate(clip,rig.ordered,at))
+    }
+
+    function applyBones(pose) {
+        var changed = new Set()
+        for (var b of pose) {
+            var live = preview.boneById[b.id]
+            if (live.head.every(function(v,i){return v === b.head[i]})
+                    && live.quat.every(function(v,i){return v === b.quat[i]})) continue
+            live.head = b.head.slice()
+            live.quat = b.quat.slice()
+            changed.add(b.id)
+        }
+        if (changed.size) preview._afterBoneTransform(changed)
+    }
+
+    function selectJoint(uuid) {
+        if (uuid && !rig.rest[uuid]) return false
+        if (!uuid && boneDraft) seek(frame)
+        boneTarget = uuid
+        preview._setActiveBone(joint ? joint.id : "")
+        if (joint) preview.showSkeleton = true
+        return true
+    }
+
+    // A draft stores local values only. It never owns a document snapshot,
+    // and subsequent FK/IK gestures start from the last unrecorded pose.
+    function localBones() {
+        return boneDraft ? boneDraft.map(Animation.localPose)
+                         : Animation.evaluate(clip,rig.ordered,frame)
+    }
+
+    function bonePose() {
+        revision
+        return joint ? Skeleton.world(rig,localBones()).find(function(b){return b.uuid===boneTarget}) : null
+    }
+
+    function finishBones(locals, forceRecord) {
+        var sampled = Animation.evaluate(clip,rig.ordered,frame)
+        var next = clip
+        var changed = false
+        for (var i=0; i<locals.length; ++i) {
+            var b = locals[i]
+            for (var c of channels) {
+                if (!Skeleton.supports(rig.rest[b.uuid],c)) continue
+                var value = Animation.channelValue(b,c)
+                if (Math.abs(value-Animation.channelValue(sampled[i],c)) < 1e-6) continue
+                changed = true
+                if (autoKey || forceRecord) next = _record(next,b,c,value)
+            }
+        }
+        if (!changed || autoKey || forceRecord) return _replace(next)
+        pause()
+        boneDraft = locals
+        poseModified = true
+        applyBones(Skeleton.world(rig,locals))
+        error = ""
+        ++revision
+        return true
+    }
+
+    function setFK(target,channel,value) {
+        var b = rig.rest[target]
+        if (!b || !Skeleton.supports(b,channel) || channels.indexOf(channel)<0 || !Number.isFinite(value))
+            return _fail(qsTr("骨骼或局部通道无效"))
+        if (rigidDraft) return _fail(qsTr("请先记录或放弃临时姿势"))
+        var locals = localBones()
+        Animation.writeChannel(locals.find(function(o){return o.uuid===target}),channel,value)
+        return finishBones(locals,false)
+    }
+
+    function turnBone(axis,degrees,previous,previewOnly) {
+        var pose = bonePose()
+        if (!pose || rigidDraft) return null
+        var local = M.quatFromEuler(pose.rotation)
+        var toLocal = M.quatMul(local,M.quatConjugate(pose.quat))
+        var delta = M.quatFromAxisAngle(M.quatRotate(toLocal,axis),degrees)
+        var angles = Animation.unwrapRotation(previous || pose.rotation,
+                         M.eulerFromQuat(M.quatMul(delta,local)))
+        var locals = localBones()
+        locals.find(function(b){return b.uuid===boneTarget}).rotation = angles
+        if (previewOnly) applyBones(Skeleton.world(rig,locals))
+        else finishBones(locals,false)
+        return angles
+    }
+
+    function recordBone() {
+        if (rigidDraft) return _fail(qsTr("请先记录或放弃临时姿势"))
+        var pose = bonePose(), next = clip
+        try {
+            for (var c of channels)
+                if (Skeleton.supports(joint,c))
+                    next = _record(next,joint,c,Animation.channelValue(pose,c))
+            return _replace(next)
+        } catch (e) { return _fail(e.message) }
+    }
+
+    function setIK(target,point,chainRoot,bend,previewOnly,forceRecord) {
+        if (rigidDraft) return _fail(qsTr("请先记录或放弃临时姿势"))
+        try {
+            var locals = localBones()
+            var pose = Skeleton.world(rig,locals)
+            var solved = Skeleton.solve(rig,pose,target,point,chainRoot,bend)
+            if (previewOnly) {
+                applyBones(pose)
+                return true
+            }
+            var byId = new Map(locals.map(function(b){return [b.id,b]}))
+            for (var item of solved)
+                byId.get(item.joint.id).rotation = Animation.unwrapRotation(item.joint.rotation,item.rotation)
+            return finishBones(locals,forceRecord)
+        } catch (e) { return _fail(e.message) }
+    }
+
+    function saveNote(patch) {
+        if (!clip || poseModified) return _fail(qsTr("请先选择动作并记录临时姿势"))
+        try { return _replace(Cues.update(clip,scene,patch)) }
+        catch (e) { return _fail(e.message) }
+    }
+
+    function removeNote(uuid) {
+        var keep = annotations.filter(function(n){return n.uuid!==uuid})
+        if (keep.length === annotations.length || poseModified) return _fail(qsTr("无法删除动作注记"))
+        return _replace(Object.assign({},clip,{annotations:keep}))
+    }
+
     function _snapshot() {
         return Object.assign({},_document,{frame:frame})
     }
@@ -144,6 +297,8 @@ Item {
 
     // Scrubbing must not replace clip/track models during timeline drags.
     function _render(at) {
+        draggingBone = false
+        boneDraft = null
         _frame = at
         poseModified = false
         error = ""
@@ -168,6 +323,7 @@ Item {
             preview.dataRevision++
             preview._refreshInteraction()
         }
+        if (rig.ordered.length) applyBones(getBones(frame))
         ++revision
         return true
     }
@@ -222,6 +378,7 @@ Item {
             for (var k of ["name","duration","fps","loop"])
                 if (patch[k] !== undefined) next[k] = patch[k]
             Animation.checkClip(next)
+            Cues.validate(annotations,scene,next.duration)
             return _replace(next)
         } catch (e) {
             return _fail(e.message)
@@ -293,6 +450,8 @@ Item {
     }
 
     function setKeyframes(target, channel, keys) {
+        if (rig.rest[target] && !Skeleton.supports(rig.rest[target],channel))
+            return _fail(qsTr("仅根骨骼可平移，骨骼不可缩放"))
         if (!canAnimate(_rest[target])) return _fail(qsTr("目标不存在、已锁定或已蒙皮"))
         try {
             return _replace(Animation.mergeTrack(clip,target,channel,keys,interpolation,controlPoints))
@@ -345,6 +504,7 @@ Item {
 
     function setPose(target, channel, value) {
         var rest = _rest[target]
+        if (rig.rest[target]) return setFK(target,channel,value)
         if (!canAnimate(rest) || channels.indexOf(channel) < 0 || !Number.isFinite(value)
                 || (channel.startsWith("scale.") && !(value*Animation.channelValue(rest,channel) > 0)))
             return _fail(qsTr("目标或变换值无效"))
@@ -381,6 +541,8 @@ Item {
     }
 
     function keySelection() {
+        if (boneDraft) return finishBones(boneDraft,true)
+        if (joint) return recordBone()
         var selected = preview.selectedObjects()
         if (!selected.length) return _fail(qsTr("请先选择对象"))
         var next = clip
@@ -398,7 +560,7 @@ Item {
 
     function deleteSelectionKeys() {
         if (!clip) return _fail(qsTr("请先载入场景"))
-        var selected = new Set(preview.selectedObjects().map(function(o) { return o.uuid }))
+        var selected = new Set(joint ? [boneTarget] : preview.selectedObjects().map(function(o) { return o.uuid }))
         var next = clip
         for (var track of clip.tracks) {
             if (!selected.has(track.target)) continue

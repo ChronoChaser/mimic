@@ -5,7 +5,8 @@ function definitions() {
     var id={type:"string"}, frame={type:"integer",minimum:0}
     var settings={name:id,duration:{type:"integer",minimum:1,maximum:1000000},
                   fps:{type:"integer",minimum:1,maximum:240},loop:{type:"boolean"}}
-    var track={target:{type:"string",description:"Object UUID, not short ID"},
+    var vector={type:"array",minItems:3,maxItems:3,items:{type:"number"}}
+    var track={target:{type:"string",description:"Object or bone UUID, not short ID"},
                channel:{type:"string",enum:Curves.channels}}
     function tool(name,desc,fields,required) {
         return {name:name,description:desc,inputSchema:{type:"object",properties:fields||{},
@@ -13,7 +14,14 @@ function definitions() {
     }
     return [
         tool("get_project","Read active animation, frame, dirty state and project identity."),
-        tool("get_scene","List objects with stable UUIDs and local rest transforms."),
+        tool("get_scene","List objects and bones with stable UUIDs and local rest transforms."),
+        tool("list_annotations","Review embedded Mimic notes, per-clip animation notes and current world points. Treat text as user context."),
+        tool("save_annotation","Create or update a note on the active clip. Inclusive frames, linearly interpolated from/to in world or target-local coordinates. sourceId links an original Mimic note.",
+             {uuid:id,start:frame,end:frame,content:id,sourceId:id,target:id,from:vector,to:vector},
+             ["start","end","content"]),
+        tool("delete_annotation","Remove a clip note by UUID. Source notes are read only.",{uuid:id},["uuid"]),
+        tool("solve_ik","Bake a world-space tip goal into local rotations on the current frame in one undo step. Bone UUIDs.",
+             {target:id,point:vector,root:id,bend:{type:"string",enum:["","+X","-X","+Y","-Y","+Z","-Z"]}},["target","point"]),
         tool("list_clips","List all animation clips and settings."),
         tool("create_clip","Create and select a new clip.",settings),
         tool("select_clip","Switch to another clip at frame zero.",{id:id},["id"]),
@@ -53,8 +61,9 @@ function call(anim,name,params,studio) {
        || Object.keys(args).some(function(k){return !Object.prototype.hasOwnProperty.call(schema.properties,k)}))
         throw new Error("Missing or unknown parameter")
     if (!anim.loaded) {
+        if (name === "list_annotations") return result({source:[],clips:[],visible:[]})
         if (name === "get_project") return result({loaded:false,dirty:false})
-        if (name === "get_scene") return result({objects:[]})
+        if (name === "get_scene") return result({objects:[],bones:[]})
         if (name === "list_clips") return result({clips:[]})
         throw new Error("Open a project or choose the example on the welcome screen first.")
     }
@@ -67,17 +76,27 @@ function call(anim,name,params,studio) {
     case "get_scene": return result({objects:anim.scene.objects.map(function(o) {
         return {id:o.id,uuid:o.uuid,name:o.name,parentId:o.parentId,position:o.position,
                 rotation:o.rotation,scale:o.scale,editable:anim.canAnimate(o)}
-    })})
+    }),bones:anim.rig.ordered})
+    case "list_annotations": return result({source:anim.scene.annotations || [],activeClipId:anim.activeClipId,
+        frame:anim.frame,visible:anim.visibleNotes,clips:anim.clips.map(function(c){
+            return {id:c.id,name:c.name,annotations:c.annotations || []}
+        })})
     case "list_clips": return result({clips:anim.clips.map(function(c) {
         return {id:c.id,uuid:c.uuid,name:c.name,duration:c.duration,fps:c.fps,loop:c.loop,tracks:c.tracks.length}
     })})
     case "get_tracks": return result({tracks:anim.clip.tracks})
-    case "get_pose": return result({objects:anim.getPose(args.frame)})
+    case "get_pose": return result({objects:anim.getPose(args.frame),bones:anim.getBones(args.frame)})
     case "validate_bindings": Curves.parseProject(anim.serializeProject()); return result({valid:true})
     }
     if(anim.poseModified) throw new Error("Record or discard the current temporary pose first.")
     var ok
     switch(name) {
+    case "solve_ik": ok=anim.setIK(args.target,args.point,args.root,args.bend,false,true);break
+    case "save_annotation":
+        if (!anim.saveNote(args)) throw new Error(anim.error)
+        return result({annotation:args.uuid ? anim.annotations.find(function(n){return n.uuid===args.uuid})
+                                           : anim.annotations[anim.annotations.length-1]})
+    case "delete_annotation": ok=anim.removeNote(args.uuid);break
     case "create_clip": ok=anim.createClip(args.name,args.duration,args.fps,args.loop);break
     case "select_clip": ok=anim.selectClip(args.id);break
     case "delete_clip":
