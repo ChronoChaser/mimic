@@ -1,10 +1,16 @@
 .pragma library
 
-// Material presets are deliberately simple, direct PBR values. They are
-// templates for the scene-level shared material library; objects reference a
-// library entry by materialId. Image textures are supported on library entries.
+// Presets retain PBR fallback values for interchange.
+function toon(id, name, color, shadow, threshold, softness, rim) {
+    return { id: id, name: name, shader: "toon", color: color, shadowTint: shadow,
+             threshold: threshold, softness: softness, rim: rim, roughness: 0.8 }
+}
 
 var PRESETS = [
+    toon("animeSkin", qsTr("日系 · 桃色肌肤"), "#FFDBC7", "#F69B99", 0.18, 0.045, 0.08),
+    toon("animeHair", qsTr("日系 · 紫藤发色"), "#8974CF", "#8654A3", 0.35, 0.018, 0.48),
+    toon("celBlue", qsTr("赛璐璐 · 绀蓝制服"), "#4565A3", "#565183", 0.28, 0.008, 0.24),
+    toon("pastelMint", qsTr("柔彩 · 薄荷绿"), "#8EE3C6", "#84B7CF", 0.22, 0.25, 0.16),
     { id: "walnut", name: qsTr("胡桃木"), color: "#7A4A32", roughness: 0.56,
       metalness: 0.0, opacity: 1.0, emissive: 0.0, emissiveColor: "#000000" },
     { id: "darkWood", name: qsTr("深色木"), color: "#4D2E23", roughness: 0.62,
@@ -35,8 +41,18 @@ function byId(id) {
     return null
 }
 
+function unit(value, fallback) {
+    return typeof value === "number" && isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback
+}
+
 function clone(material) {
     return {
+        shader: material.shader === "toon" ? "toon" : "pbr",
+        shadowTint: typeof material.shadowTint === "string" && /^#[0-9a-fA-F]{6}$/.test(material.shadowTint)
+                    ? material.shadowTint : "#987EAF",
+        threshold: unit(material.threshold, 0.25),
+        softness: unit(material.softness, 0.03),
+        rim: unit(material.rim, 0.15),
         color: material.color || "#C48D68",
         roughness: material.roughness === undefined ? 0.55 : material.roughness,
         metalness: material.metalness === undefined ? 0.0 : material.metalness,
@@ -52,16 +68,9 @@ function fromPreset(id) {
     var preset = byId(id)
     if (!preset)
         return defaultMaterial()
-    return {
-        color: preset.color,
-        roughness: preset.roughness,
-        metalness: preset.metalness,
-        opacity: preset.opacity,
-        emissive: preset.emissive,
-        emissiveColor: preset.emissiveColor,
-        texture: "",
-        preset: preset.id
-    }
+    var result = clone(preset)
+    result.preset = preset.id
+    return result
 }
 
 function defaultMaterial() {

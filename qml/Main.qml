@@ -1,4 +1,3 @@
-import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
@@ -9,6 +8,7 @@ import "ui"
 import "panels"
 import "viewport"
 import "theme"
+import "js/startup.js" as Startup
 import "js/mcptools.js" as McpTools
 import "js/fileformats.js" as FileFormats
 
@@ -25,10 +25,11 @@ ApplicationWindow {
 
     property bool textEntryActive: false
     property bool forceClose: false
+    readonly property alias projectFiles: fileIo
     property bool welcomeActive: true
     property string pendingAction: ""
     property string pendingOpenPath: ""
-    property var recentFiles: []
+
     property string viewportLayout: "single"
     property string layoutBeforeUV: "single"
     property int startupMcpPort: MIMIC_MCP_PORT
@@ -39,7 +40,7 @@ ApplicationWindow {
                                   || importMeshDialog.visible
                                   || exportObjDialog.visible || exportFbxDialog.visible
                                   || exportGlbDialog.visible
-    property bool shortcutsEnabled: !textEntryActive && !annotationDialog.visible && !reopenDialog.visible
+    property bool shortcutsEnabled: !loader.busy && !textEntryActive && !annotationDialog.visible && !reopenDialog.visible
                                       && !helpDialog.opened
                                       && !settingsDialog.opened && !unsavedDialog.opened
                                       && !fileDialogOpen
@@ -81,17 +82,12 @@ ApplicationWindow {
     readonly property real rightDockWidth: rightDockKey === "outliner" ? outlinerPanelWidth
                                           : rightDockKey === "inspector" ? inspectorPanelWidth : 0
 
+    TextureStore { id: textures }
     Editor {
         id: editor
+        textureStore: textures
         viewportAspect: mainViewport.height > 0 ? mainViewport.width / mainViewport.height : 1.7
     }
-
-    Settings {
-        id: appearance
-        category: "appearance"
-        property string theme: "mimic"
-    }
-    Binding { target: Ui; property: "name"; value: appearance.theme }
 
     McpServer {
         id: mcp
@@ -194,11 +190,16 @@ ApplicationWindow {
 
         TopBar {
             Layout.fillWidth: true
-            Layout.preferredHeight: 50
+            Layout.preferredHeight: Ui.topBarHeight
             editor: editor
             mcp: mcp
             mcpPort: window.startupMcpPort > 0 ? window.startupMcpPort : 6712
-            recentFiles: window.recentFiles
+            recentFiles: fileIo.recentProjects
+            recentEnabled: fileIo.recentEnabled
+            onDuplicateRequested: window.duplicateSelection()
+            onDeleteRequested: window.deleteSelection()
+            onSelectAllRequested: window.selectAllAction()
+            onDeselectRequested: window.escapeAction()
             onNewSceneRequested: window.requestAction("new")
             onOpenRequested: window.requestAction("open")
             onImportRequested: importMeshDialog.open()
@@ -313,7 +314,9 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         editor: editor
                         layoutMode: window.viewportLayout
-                        welcomeActive: window.welcomeActive
+                        welcomeActive: window.welcomeActive && !loader.busy
+                        recentFiles: fileIo.recentProjects
+                        onWelcomeRecentRequested: function(path) { window.openRecentFile(path) }
                         onDeleteRequested: window.deleteSelection()
                         onLayoutRequested: function(mode) { window.setViewportLayout(mode) }
                         onWelcomeDismissed: window.welcomeActive = false
@@ -410,6 +413,7 @@ ApplicationWindow {
 
     Window {
         id: outlinerWindow
+        contentItem.enabled: !loader.busy
         property bool textEntryActive: false
         visible: window.panelLayoutReady && !window.panelWindowsSuspended
                  && window.outlinerDock === "float"
@@ -457,6 +461,7 @@ ApplicationWindow {
 
     Window {
         id: inspectorWindow
+        contentItem.enabled: !loader.busy
         property bool textEntryActive: false
         visible: window.panelLayoutReady && !window.panelWindowsSuspended
                  && window.inspectorDock === "float"
@@ -514,7 +519,7 @@ ApplicationWindow {
         visible: !window.captureHidingOverlays && opacity > 0.01
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 96
+        anchors.topMargin: Ui.cards ? 148 : 96
     }
 
     ConfirmDialog {
@@ -546,10 +551,11 @@ ApplicationWindow {
 
     SettingsDialog {
         id: settingsDialog
+        fileIo: window.projectFiles
         editor: editor
         mcp: mcp
         onCloseRequested: close()
-        onThemeRequested: function(name) { window.setTheme(name) }
+        onThemeRequested: function(name) { Ui.choose(name) }
         onResetPanelLayoutRequested: {
             settingsDialog.close()
             window.resetPanelLayout()
@@ -585,8 +591,10 @@ ApplicationWindow {
         function onToolCallRequested(callId, toolName, args) {
             var result
             try {
+                if (loader.busy) throw new Error("Project is loading.")
                 result = McpTools.call(editor, toolName, args, {
                     window: window,
+                    callId: callId,
                     viewport: mainViewport,
                     capture: viewportCapture,
                     fileIo: fileIo
@@ -598,7 +606,7 @@ ApplicationWindow {
                     isError: true
                 }
             }
-            mcp.replyToolCall(callId, result)
+            if (result !== null) mcp.replyToolCall(callId, result)
         }
     }
 
@@ -833,7 +841,6 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        recentFiles = fileIo.recentFiles()
         mcp.toolDefinitions = McpTools.definitions()
         if (startupMcpPort > 0) {
             if (!mcp.start(startupMcpPort))
@@ -843,6 +850,7 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
+        if (loader.busy) loader.cancel()
         if (forceClose) {
             savePanelLayout()
             panelLayoutReady = false
@@ -942,7 +950,7 @@ ApplicationWindow {
     }
 
     function saveToPath(path) {
-        var text = editor.serializeScene(editor.sceneNameForPath(path))
+        var text = editor.serializeScene(editor.sceneNameForPath(path), path)
         if (!fileIo.writeText(fileIo.fromLocalPath(path), text)) {
             editor.notify(fileIo.lastError, "error")
             return false
@@ -954,7 +962,6 @@ ApplicationWindow {
 
     function addRecentFile(path) {
         fileIo.addRecentFile(path)
-        recentFiles = fileIo.recentFiles()
     }
 
     function openRecentFile(path) {
@@ -962,21 +969,32 @@ ApplicationWindow {
         requestAction("openRecent")
     }
 
-    function openScenePath(path) {
-        var text = fileIo.readText(fileIo.fromLocalPath(path))
-        if (fileIo.lastError !== "") {
-            editor.notify(fileIo.lastError, "error")
-            return false
+    ProjectLoader {
+        id: loader
+        onFinished: function(error,callId) {
+            if (callId) mcp.replyToolCall(callId,error ? McpTools.errorResult(error)
+                                          : McpTools.call(editor,"get_scene",{},{window:window}))
+            else if (error) editor.notify(error,"warning")
         }
-        if (!editor.loadScene(text, path)) {
-            editor.notify(editor.lastError, "error")
-            return false
-        }
+    }
+
+    function openScenePath(path,callId) {
+        loader.begin(path,false,function(data,meshes) {
+            if (callId) Startup.checkTextures(fileIo,data)
+            if (!editor.loadScene(data,path,null,meshes)) throw new Error(editor.lastError)
+            if (!callId) window.sceneOpened(path)
+        },callId)
+    }
+
+    function sceneOpened(path) {
         outliner.tab = 0
         inspector.tab = 0
         addRecentFile(path)
-        editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(fileIo.fromLocalPath(path))),
-                      "success")
+        var missing = editor.missingTextures()
+        if (missing.length)
+            editor.notify(qsTr("%1 张贴图无法读取，请在材质面板重新指定。%2").arg(missing.length).arg(missing[0].name), "warning")
+        else
+            editor.notify(qsTr("已打开 %1").arg(fileIo.fileName(fileIo.fromLocalPath(path))), "success")
         return true
     }
 
@@ -1186,10 +1204,6 @@ ApplicationWindow {
             "inspectorFloatWidth": inspectorFloatWidth,
             "inspectorFloatHeight": inspectorFloatHeight
         }
-    }
-
-    function setTheme(name) {
-        appearance.theme = name
     }
 
     function savePanelLayout() {

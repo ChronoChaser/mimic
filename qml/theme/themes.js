@@ -1,7 +1,7 @@
 .pragma library
 
-// Every look Mimic can wear, one table per theme. All tables define the same
-// keys (tests/tst_theme.qml checks this); Ui.qml turns them into bindings.
+// Every look Mimic and Whack can wear, one table per theme. All tables define the
+// same keys (tests/tst_theme.qml checks this); Ui.qml turns them into bindings.
 // Colours are "#RRGGBB" or "#AARRGGBB" strings so Ui.alpha() can work on them.
 
 var table = {
@@ -20,8 +20,8 @@ var table = {
         borderSoft: "#20262E",
         text: "#EDEAE3",
         textSecondary: "#9BA3AE",
-        textMuted: "#68717D",
-        textFaint: "#4B535E",
+        textMuted: "#86909D",
+        textFaint: "#727E8D",
         inverseText: "#191307",
 
         // What is chosen or being worked on.
@@ -102,7 +102,7 @@ var table = {
         surface: "#4E645A",
         surfaceRaised: "#465B51",
         surfaceHigh: "#6A7E74",
-        surfaceHover: "#29F6F0E8",
+        surfaceHover: "#24F6F0E8",
         border: "#74877E",
         borderStrong: "#8C9B94",
         borderSoft: "#6D8077",
@@ -115,19 +115,19 @@ var table = {
         accent: "#F6F1EB",
         accentBright: "#F6F0E8",
         accentDeep: "#F6F1EB",
-        accentSoft: "#687B71",
+        accentSoft: "#64786E",
         primary: "#ECAA94",
         primaryBright: "#F6C7B4",
         picked: "#E6B35C",
         pickedBright: "#F4C978",
-        textInactive: "#AEBCB4",
+        textInactive: "#C8D3CD",
 
         danger: "#F4BFBB",
         success: "#BCD4C4",
         info: "#A0CEDE",
-        axisX: "#F5B9A9",
-        axisY: "#D2E0AC",
-        axisZ: "#BBDFEB",
+        axisX: "#FFB3C1",
+        axisY: "#CDE58C",
+        axisZ: "#A6DCF5",
 
         barFill: "#556C62",
         barLine: "transparent",
@@ -138,9 +138,9 @@ var table = {
         headerInk: "#485C53",
         buttonFill: "#17F6F0E8",
         trackFill: "#465B51",
-        chosenBorder: 0,
-        rowActive: "#42F6F0E8",
-        rowSelected: "#26F6F0E8",
+        chosenBorder: 1,
+        rowActive: "#64786E",
+        rowSelected: "#14F6F0E8",
         toolFill: "#F6F1EB",
         toolInk: "#485C53",
         toolRing: 1.5,
@@ -171,4 +171,29 @@ var table = {
         roundControls: true,
         corners: [[4, 6], [7, 8], [10, 14], [99, 20]]
     }
+}
+
+// What Whack changes in the table of the same name: its own purple instead of
+// the gold.
+var whack = {
+    mimic: {
+        accent: "#B598FF",
+        accentBright: "#D7C4FF",
+        accentDeep: "#916ADF",
+        accentSoft: "#372C54",
+        primary: "#B598FF",
+        primaryBright: "#D7C4FF",
+        picked: "#B598FF",
+        pickedBright: "#D7C4FF",
+        rowActive: "#17B598FF",
+        rowSelected: "#0EB598FF",
+        toolFill: "#372C54",
+        toolInk: "#D7C4FF"
+    }
+}
+
+// An unknown name falls back to the default theme.
+function tableFor(name, forWhack) {
+    var known = table[name] ? name : "mimic"
+    return forWhack ? Object.assign({}, table[known], whack[known]) : table[known]
 }

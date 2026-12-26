@@ -225,7 +225,7 @@ Item {
             text: root.viewTitle + " · " + root.projectionTitle
             color: Ui.textSecondary
             font.family: Ui.fontFamily
-            font.pixelSize: 9
+            font.pixelSize: Ui.captionSize
         }
         MouseArea {
             anchors.fill: parent

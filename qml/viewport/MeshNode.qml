@@ -12,8 +12,10 @@ Node {
     property string objectId: ""
     property var objectData: null
     property bool selected: false
-    readonly property bool hovered: !!editor && editor.hoveredObjectId === objectId
-    readonly property bool allEdges: !!editor && (editor.shadingMode === "wireframe"
+    readonly property bool dropTarget: !!editor && editor.materialDropTarget === objectId
+    readonly property bool hovered: !!editor && (editor.dragMaterialId
+        ? dropTarget : editor.hoveredObjectId === objectId)
+    readonly property bool allEdges: !!editor && (dropTarget || editor.shadingMode === "wireframe"
         || editor.wireframeOverlay || (editor.selectionMode === "edge" && editor.activeObjectId === objectId))
     onAllEdgesChanged: syncGeometry()
     onHoveredChanged: syncAppearance()
@@ -29,7 +31,8 @@ Node {
                 syncGeometry()
             syncAppearance()
         } else if (aspect === "material") {
-            syncGeometry()
+            if (hasUVBuffer !== !!objectData.material.texture)
+                syncGeometry()
             syncAppearance()
         } else if (aspect === "mesh") {
             syncGeometry()
@@ -71,6 +74,9 @@ Node {
         syncAppearance()
     }
 
+    property bool hasUVBuffer: false
+    property CustomMaterial toonMaterial: null
+
     function syncGeometry() {
         if (!objectData || !objectData.mesh)
             return
@@ -91,7 +97,8 @@ Node {
 
         var bounds = Mesh.positionsBounds(positions)
         var textureUrl = objectData.material ? (objectData.material.texture || "") : ""
-        if (textureUrl !== "") {
+        hasUVBuffer = textureUrl !== ""
+        if (hasUVBuffer) {
             var texturedData = Mesh.texturedTriangleVertexData(mesh, positions, normals,
                                                               mesh.vertices, mesh.normals)
             shapeGeometry.setTexturedTriangleData(
@@ -138,7 +145,7 @@ Node {
             shapeMaterial.alphaMode = PrincipledMaterial.Blend
             shapeMaterial.emissiveFactor = Qt.vector3d(0, 0, 0)
         } else {
-            var textureUrl = material.texture || ""
+            var textureUrl = editor.textureSource(material.texture)
             baseColorTexture.source = textureUrl
             shapeMaterial.baseColorMap = textureUrl !== "" ? baseColorTexture : null
             shapeMaterial.baseColor = textureUrl !== "" ? "#FFFFFF" : material.color
@@ -152,6 +159,23 @@ Node {
             var ec = Qt.color(material.emissiveColor || "#000000")
             shapeMaterial.emissiveFactor = Qt.vector3d(ec.r * e, ec.g * e, ec.b * e)
         }
+
+        var useToon = mode !== "solid" && mode !== "wireframe" && material.shader === "toon"
+        if (useToon) {
+            if (!toonMaterial)
+                toonMaterial = toonComponent.createObject(root)
+            toonMaterial.baseTint = material.color
+            toonMaterial.shadeTint = material.shadowTint
+            toonMaterial.bandThreshold = material.threshold
+            toonMaterial.bandSoftness = material.softness
+            toonMaterial.rimStrength = material.rim
+            toonMaterial.alphaValue = material.opacity
+            toonMaterial.glow = shapeMaterial.emissiveFactor
+            toonMaterial.hasMap = !!textureUrl
+        }
+        var active = useToon ? toonMaterial : shapeMaterial
+        if (shapeModel.materials[0] !== active)
+            shapeModel.materials = [active]
 
         shapeModel.visible = objectData.visible !== false
         shapeModel.castsShadows = editor.shadows && mode !== "wireframe"
@@ -192,9 +216,17 @@ Node {
         function onSelectionChanged() {
             root.syncSelection()
         }
+        function onBonePoseChanged(changedBones) {
+            var skin = root.objectData && root.objectData.skin
+            if (skin && skin.enabled && skin.boneIds.some(function(id){return changedBones.has(id)}))
+                root.syncGeometry()
+        }
         function onSkeletonChanged() {
             if (root.objectData && Skin.validForBones(root.objectData.skin, root.editor.bones))
                 root.syncGeometry()
+        }
+        function onTextureRefreshed(ref) {
+            if (root.objectData && root.objectData.material.texture === ref) root.syncAppearance()
         }
         function onShadingModeChanged() { root.syncAppearance() }
         function onSelectionModeChanged() { root.syncAppearance() }
@@ -215,6 +247,26 @@ Node {
         source: ""
         generateMipmaps: true
         mipFilter: Texture.Linear
+    }
+
+    Component {
+        id: toonComponent
+        CustomMaterial {
+            shadingMode: CustomMaterial.Shaded
+            fragmentShader: "toon.frag"
+            cullMode: Material.NoCulling
+            property color baseTint
+            property color shadeTint
+            property real bandThreshold
+            property real bandSoftness
+            property real rimStrength
+            property real alphaValue: 1
+            property vector3d glow
+            property bool hasMap
+            property TextureInput colorMap: TextureInput { texture: baseColorTexture }
+            sourceBlend: alphaValue < 0.999 ? CustomMaterial.SrcAlpha : CustomMaterial.NoBlend
+            destinationBlend: alphaValue < 0.999 ? CustomMaterial.OneMinusSrcAlpha : CustomMaterial.NoBlend
+        }
     }
 
     Model {

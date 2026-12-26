@@ -141,7 +141,7 @@ jobs:
           $stage = "dist\mimic-windows-x64"
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "build-msvc\mimic.exe" $stage
+          Copy-Item -Path "build-msvc\mimic.exe", "build-msvc\whack.exe" -Destination $stage
           Copy-Item -Path "LICENSE", "THIRD_PARTY_NOTICES.txt" -Destination $stage
           Copy-Item -Path "LICENSES" -Destination $stage -Recurse
           # windeployqt collects Qt libraries, QML imports, plugins and the
@@ -170,7 +170,7 @@ jobs:
           if ($copiedDlls.Count -gt 0) {
             Write-Host "Copied runtime DLLs: $((($copiedDlls | Sort-Object -Unique) -join ', '))"
           }
-          foreach ($required in @("mimic.exe", "Qt6Core.dll", "platforms\qwindows.dll")) {
+          foreach ($required in @("mimic.exe", "whack.exe", "Qt6Core.dll", "platforms\qwindows.dll")) {
             if (-not (Test-Path (Join-Path $stage $required))) {
               throw "Expected deployment file is missing: $required"
             }
@@ -192,17 +192,19 @@ jobs:
           Remove-Item Env:QT_PLUGIN_PATH,Env:QT_QPA_PLATFORM_PLUGIN_PATH,Env:QT_QPA_PLATFORM,Env:QT_QPA_PLATFORMTHEME,Env:QML_IMPORT_PATH,Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
           $env:QT_QPA_PLATFORM = "windows"
           $env:QT_FORCE_STDERR_LOGGING = "1"
-          $exe = (Resolve-Path "dist\mimic-windows-x64\mimic.exe").Path
-          $screenshot = Join-Path (Get-Location) "dist\mimic-windows-x64-smoke.png"
-          Remove-Item $screenshot -ErrorAction SilentlyContinue
-          & $exe --mcp-port 0 --screenshot $screenshot --screenshot-delay 2200
-          if ($LASTEXITCODE -ne 0) {
-            throw "Packaged Mimic failed to start (exit code $LASTEXITCODE)."
+          foreach ($app in @("mimic", "whack")) {
+            $exe = (Resolve-Path "dist\mimic-windows-x64\$app.exe").Path
+            $screenshot = Join-Path (Get-Location) "dist\$app-windows-x64-smoke.png"
+            Remove-Item $screenshot -ErrorAction SilentlyContinue
+            & $exe --mcp-port 0 --screenshot $screenshot --screenshot-delay 2200
+            if ($LASTEXITCODE -ne 0) {
+              throw "Packaged $app failed to start (exit code $LASTEXITCODE)."
+            }
+            if (-not (Test-Path $screenshot) -or (Get-Item $screenshot).Length -eq 0) {
+              throw "Packaged $app did not produce a screenshot."
+            }
+            Write-Host "Packaged $app started and rendered successfully."
           }
-          if (-not (Test-Path $screenshot) -or (Get-Item $screenshot).Length -eq 0) {
-            throw "Packaged Mimic did not produce a screenshot."
-          }
-          Write-Host "Packaged Mimic started and rendered successfully."
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

@@ -19,7 +19,8 @@ Item {
         y: 0
         width: parent.width * 0.28
         height: parent.height
-        color: root.target === "left" ? Ui.alpha(Ui.accent, 0.24)
+        radius: Ui.cardRadius
+        color: root.target === "left" ? Ui.alpha(Ui.accent, Ui.cards ? 0.12 : 0.24)
                                       : Ui.alpha(Ui.surfaceRaised, 0.72)
         border.width: 1
         border.color: root.target === "left" ? Ui.accent : Ui.borderSoft
@@ -28,7 +29,7 @@ Item {
             text: qsTr("停靠到左侧")
             color: root.target === "left" ? Ui.accentBright : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Ui.headingSize
         }
     }
 
@@ -37,7 +38,7 @@ Item {
         width: parent.width * 0.4
         height: 86
         radius: Ui.corner(10)
-        color: root.target === "float" ? Ui.alpha(Ui.accent, 0.22)
+        color: root.target === "float" ? Ui.alpha(Ui.accent, Ui.cards ? 0.12 : 0.22)
                                        : Ui.alpha(Ui.surfaceRaised, 0.72)
         border.width: 1
         border.color: root.target === "float" ? Ui.accent : Ui.borderSoft
@@ -46,7 +47,7 @@ Item {
             text: qsTr("浮动窗口")
             color: root.target === "float" ? Ui.accentBright : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Ui.headingSize
         }
     }
 
@@ -55,7 +56,8 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: parent.width * 0.28
-        color: root.target === "right" ? Ui.alpha(Ui.accent, 0.24)
+        radius: Ui.cardRadius
+        color: root.target === "right" ? Ui.alpha(Ui.accent, Ui.cards ? 0.12 : 0.24)
                                        : Ui.alpha(Ui.surfaceRaised, 0.72)
         border.width: 1
         border.color: root.target === "right" ? Ui.accent : Ui.borderSoft
@@ -64,7 +66,7 @@ Item {
             text: qsTr("停靠到右侧")
             color: root.target === "right" ? Ui.accentBright : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Ui.headingSize
         }
     }
 }

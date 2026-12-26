@@ -1,5 +1,8 @@
-Mimic — Third-Party Notices
-===========================
+Mimic & Whack — Third-Party Notices
+==================================
+
+Whack is the animation editor in the Mimic project. Both applications use
+the shared runtime and third-party components described below.
 
 Mimic
 Copyright (C) 2026 Suzuco Kitsuneko

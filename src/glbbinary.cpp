@@ -8,7 +8,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QImage>
-#include <QImageReader>
+#include "textureimage.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -658,7 +658,8 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
     QJsonArray imagesJson, texturesJson, samplersJson;
     QJsonObject asset;
     asset.insert(QStringLiteral("version"), QStringLiteral("2.0"));
-    asset.insert(QStringLiteral("generator"), QStringLiteral("Mimic"));
+    const bool hierarchical = parts.first().toMap().contains(QStringLiteral("node"));
+    asset.insert(QStringLiteral("generator"), hierarchical ? QStringLiteral("Whack") : QStringLiteral("Mimic"));
 
     auto align4 = [&bin]() {
         while (bin.size() % 4 != 0)
@@ -683,7 +684,7 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
     };
 
     auto appendFloatAccessor = [&](const QVector<float> &values, int components,
-                                   const QString &type, bool withBounds) {
+                                   const QString &type, bool withBounds, int target = 34962) {
         QByteArray bytes;
         bytes.resize(values.size() * 4);
         for (int i = 0; i < values.size(); ++i) {
@@ -696,7 +697,7 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
             if (!std::isfinite(value))
                 return -1;
         }
-        const int viewIndex = appendBufferView(bytes, 34962);
+        const int viewIndex = appendBufferView(bytes, target);
         QJsonObject accessor;
         accessor.insert(QStringLiteral("bufferView"), viewIndex);
         accessor.insert(QStringLiteral("componentType"), 5126);
@@ -752,15 +753,7 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
             return -1;
         if (textureCache.contains(source))
             return textureCache[source];
-        QString local = source;
-        const QUrl url(source);
-        if (url.isLocalFile())
-            local = url.toLocalFile();
-        else if (url.scheme().isEmpty())
-            local = QUrl::fromPercentEncoding(source.toUtf8());
-        QImageReader reader(local);
-        reader.setDecideFormatFromContent(true);
-        QImage image = reader.read();
+        const QImage image = TextureImage::read(source);
         if (image.isNull())
             return -1;
         QByteArray bytes;
@@ -833,8 +826,46 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
         return index;
     };
 
-    for (const QVariant &value : parts) {
-        const QVariantMap part = value.toMap();
+    QJsonArray sceneNodes;
+    QJsonArray skins;
+    int meshCount = 0;
+    if (hierarchical) {
+        // Preserve node indices even if a group has no mesh or follows its children.
+        QVector<QJsonArray> children(parts.size());
+        for (int i = 0; i < parts.size(); ++i) {
+            const QVariantMap part = parts.at(i).toMap();
+            const int parent = part.value(QStringLiteral("parent"), -1).toInt();
+            if (parent < -1 || parent >= parts.size() || parent == i) {
+                error = QStringLiteral("无效的父节点");
+                return false;
+            }
+            if (parent < 0)
+                sceneNodes.append(i);
+            else
+                children[parent].append(i);
+        }
+        QJsonArray reachable = sceneNodes;
+        for (int i = 0; i < reachable.size(); ++i) {
+            for (const auto &child : children.at(reachable.at(i).toInt()))
+                reachable.append(child);
+        }
+        if (reachable.size() != parts.size()) {
+            error = QStringLiteral("节点层级存在循环");
+            return false;
+        }
+        for (int i = 0; i < parts.size(); ++i) {
+            QJsonObject node = QJsonObject::fromVariantMap(parts.at(i).toMap().value(QStringLiteral("node")).toMap());
+            if (!children.at(i).isEmpty())
+                node.insert(QStringLiteral("children"), children.at(i));
+            nodesJson.append(node);
+        }
+    }
+
+    for (int i = 0; i < parts.size(); ++i) {
+        const QVariantMap part = parts.at(i).toMap();
+        if (hierarchical && part.value(QStringLiteral("group")).toBool())
+            continue;
+        ++meshCount;
         const QVariantList positions = part.value(QStringLiteral("positions")).toList();
         if (positions.isEmpty() || positions.size() % 3 != 0)
             continue;
@@ -860,6 +891,60 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
 
         QJsonObject attributes;
         attributes.insert(QStringLiteral("POSITION"), positionAccessor);
+
+        const auto skin = part.value(QStringLiteral("skin")).toMap();
+        if (hierarchical && !skin.isEmpty()) {
+            const auto joints = skin.value(QStringLiteral("joints")).toList();
+            const auto matrices = skin.value(QStringLiteral("matrices")).toList();
+            const auto slotsList = skin.value(QStringLiteral("indices")).toList();
+            const auto weights = skin.value(QStringLiteral("weights")).toList();
+            if (joints.isEmpty() || joints.size() > 65536 || matrices.size() != joints.size() * 16
+                    || slotsList.size() != vertexCount * 4 || weights.size() != slotsList.size()) {
+                error = QStringLiteral("蒙皮数据长度无效");
+                return false;
+            }
+            QJsonArray jointNodes;
+            for (const auto &joint : joints) {
+                const int node = joint.toInt();
+                if (node < 0 || node >= nodesJson.size() || jointNodes.contains(node)) {
+                    error = QStringLiteral("无效或重复的蒙皮关节");
+                    return false;
+                }
+                jointNodes.append(node);
+            }
+            QByteArray bytes(slotsList.size() * 2, Qt::Uninitialized);
+            QVector<float> weightsData, bindData;
+            for (int k = 0; k < slotsList.size(); ++k) {
+                const int index = slotsList[k].toInt();
+                const float weight = weights[k].toFloat();
+                if (index < 0 || index >= joints.size() || weight < 0 || weight > 1) {
+                    error = QStringLiteral("蒙皮关节索引或权重无效");
+                    return false;
+                }
+                qToLittleEndian<quint16>(quint16(index), bytes.data() + 2 * k);
+                weightsData.append(weight);
+            }
+            for (const auto &component : matrices)
+                bindData.append(component.toFloat());
+            const int bind = appendFloatAccessor(bindData, 16, QStringLiteral("MAT4"), false, 0);
+            const int w = appendFloatAccessor(weightsData, 4, QStringLiteral("VEC4"), false);
+            if (bind < 0 || w < 0) {
+                error = QStringLiteral("无效的蒙皮矩阵或权重");
+                return false;
+            }
+            attributes.insert(QStringLiteral("WEIGHTS_0"), w);
+            attributes.insert(QStringLiteral("JOINTS_0"), accessors.size());
+            accessors.append(QJsonObject{
+                {QStringLiteral("bufferView"), appendBufferView(bytes, 34962)},
+                {QStringLiteral("componentType"), 5123},
+                {QStringLiteral("count"), vertexCount},
+                {QStringLiteral("type"), QStringLiteral("VEC4")}});
+            auto node = nodesJson.at(i).toObject();
+            node.insert(QStringLiteral("skin"), skins.size());
+            nodesJson[i] = node;
+            skins.append(QJsonObject{{QStringLiteral("joints"), jointNodes},
+                                     {QStringLiteral("inverseBindMatrices"), bind}});
+        }
 
         QVector<float> normalValues;
         const QVariantList normals = part.value(QStringLiteral("normals")).toList();
@@ -904,25 +989,90 @@ bool writeFile(const QString &path, const QVariantList &parts, QString &error)
         mesh.insert(QStringLiteral("primitives"), QJsonArray{primitive});
         meshesJson.append(mesh);
 
-        QJsonObject node;
-        node.insert(QStringLiteral("name"), partName);
+        QJsonObject node = hierarchical ? nodesJson.at(i).toObject() : QJsonObject();
+        if (!hierarchical)
+            node.insert(QStringLiteral("name"), partName);
         node.insert(QStringLiteral("mesh"), meshesJson.size() - 1);
-        nodesJson.append(node);
+        if (hierarchical)
+            nodesJson[i] = node;
+        else {
+            sceneNodes.append(nodesJson.size());
+            nodesJson.append(node);
+        }
     }
 
-    if (nodesJson.isEmpty()) {
-        error = QStringLiteral("没有可导出的三角网格");
+    if (meshesJson.isEmpty() || (hierarchical && meshesJson.size() != meshCount)) {
+        error = QStringLiteral("三角网格缺失或无效");
         return false;
     }
 
+    QJsonArray animations;
+    const QVariantList clips = parts.first().toMap().value(QStringLiteral("clips")).toList();
+    for (const auto &entry : clips) {
+        const QVariantMap clip = entry.toMap();
+        const QVariantList tracks = clip.value(QStringLiteral("channels")).toList();
+        QJsonArray channels, samplers;
+        for (const auto &track : tracks) {
+            const QVariantMap channel = track.toMap();
+            const int node = channel.value(QStringLiteral("node"), -1).toInt();
+            const QString path = channel.value(QStringLiteral("path")).toString();
+            const QString interpolation = channel.value(QStringLiteral("interpolation")).toString();
+            const bool rotation = path == QStringLiteral("rotation");
+            const int width = rotation ? 4 : 3;
+            const QVariantList timeList = channel.value(QStringLiteral("times")).toList();
+            const QVariantList valueList = channel.value(QStringLiteral("values")).toList();
+            if (node < 0 || node >= nodesJson.size() || timeList.isEmpty()
+                || valueList.size() != timeList.size() * width
+                || (!rotation && path != QStringLiteral("translation") && path != QStringLiteral("scale"))
+                || (interpolation != QStringLiteral("LINEAR") && interpolation != QStringLiteral("STEP"))) {
+                error = QStringLiteral("动画通道无效");
+                return false;
+            }
+            QVector<float> times, values;
+            times.reserve(timeList.size());
+            values.reserve(valueList.size());
+            for (const auto &time : timeList) {
+                const float t = time.toFloat();
+                if (t < 0 || (!times.isEmpty() && t <= times.last())) {
+                    error = QStringLiteral("动画采样时间必须严格递增");
+                    return false;
+                }
+                times.append(t);
+            }
+            for (const auto &value : valueList)
+                values.append(value.toFloat());
+            // Animation data uses generic buffer views without a GL vertex target.
+            const int input = appendFloatAccessor(times, 1, QStringLiteral("SCALAR"), true, 0);
+            const int output = appendFloatAccessor(values, width,
+                rotation ? QStringLiteral("VEC4") : QStringLiteral("VEC3"), false, 0);
+            if (input < 0 || output < 0) {
+                error = QStringLiteral("动画采样值无效");
+                return false;
+            }
+            const QJsonObject target{{QStringLiteral("node"), node}, {QStringLiteral("path"), path}};
+            channels.append(QJsonObject{{QStringLiteral("sampler"), samplers.size()},
+                                        {QStringLiteral("target"), target}});
+            samplers.append(QJsonObject{{QStringLiteral("input"), input},
+                                        {QStringLiteral("output"), output},
+                                        {QStringLiteral("interpolation"), interpolation}});
+        }
+        if (!channels.isEmpty()) {
+            animations.append(QJsonObject{
+                {QStringLiteral("name"), clip.value(QStringLiteral("name")).toString()},
+                {QStringLiteral("extras"), QJsonObject::fromVariantMap(clip.value(QStringLiteral("extras")).toMap())},
+                {QStringLiteral("channels"), channels}, {QStringLiteral("samplers"), samplers}});
+        }
+    }
+
     QJsonObject root;
+    if (!skins.isEmpty())
+        root.insert(QStringLiteral("skins"), skins);
+    if (!animations.isEmpty())
+        root.insert(QStringLiteral("animations"), animations);
     root.insert(QStringLiteral("asset"), asset);
     QJsonArray scenes;
     QJsonObject scene;
     scene.insert(QStringLiteral("name"), QStringLiteral("Mimic Scene"));
-    QJsonArray sceneNodes;
-    for (int i = 0; i < nodesJson.size(); ++i)
-        sceneNodes.append(i);
     scene.insert(QStringLiteral("nodes"), sceneNodes);
     scenes.append(scene);
     root.insert(QStringLiteral("scene"), 0);

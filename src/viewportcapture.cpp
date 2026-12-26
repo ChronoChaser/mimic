@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QImage>
+#include <QPainter>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRectF>
@@ -66,4 +67,33 @@ QVariantMap ViewportCapture::grabPng(QObject *windowObject, QObject *itemObject)
     result.insert(QStringLiteral("width"), crop.width());
     result.insert(QStringLiteral("height"), crop.height());
     return result;
+}
+
+QString ViewportCapture::contactSheet(const QStringList &images, const QVariantList &frames) const
+{
+    if (images.isEmpty() || images.size() != frames.size() || images.size() > 6)
+        return {};
+    const int columns = qMin(3, int(images.size()));
+    const int rows = (int(images.size()) + columns - 1) / columns;
+    constexpr int w = 480, h = 300;
+    QImage sheet(columns * w, rows * h, QImage::Format_RGB32);
+    sheet.fill(QColor("#101217"));
+    QPainter painter(&sheet);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setPen(QColor("#d7c4ff"));
+    for (int i = 0; i < images.size(); ++i) {
+        const auto frame = QImage::fromData(QByteArray::fromBase64(images.at(i).toLatin1()), "PNG");
+        if (frame.isNull())
+            return {};
+        const int x = (i % columns) * w, y = (i / columns) * h;
+        const QSize size = frame.size().scaled(w-4, h-26, Qt::KeepAspectRatio);
+        painter.drawImage(QRect(QPoint(x+(w-size.width())/2,y),size), frame);
+        painter.drawText(x+12, y+h-7, QStringLiteral("Frame %1").arg(frames.at(i).toInt()));
+    }
+    painter.end();
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    if (!buffer.open(QIODevice::WriteOnly) || !sheet.save(&buffer, "PNG"))
+        return {};
+    return QString::fromLatin1(bytes.toBase64());
 }

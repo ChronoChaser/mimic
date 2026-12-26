@@ -40,7 +40,7 @@ Item {
             }
             color: Ui.textSecondary
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
         }
     }
 
@@ -53,13 +53,13 @@ Item {
             text: root.editor ? qsTr("%1 对象").arg(root.editor.objectCount) : ""
             color: Ui.textFaint
             font.family: Ui.monoFamily
-            font.pixelSize: 9
+            font.pixelSize: Ui.captionSize
         }
         Text {
             text: root.editor ? qsTr("%1 关节").arg(root.editor.boneCount) : ""
             color: Ui.textFaint
             font.family: Ui.monoFamily
-            font.pixelSize: 9
+            font.pixelSize: Ui.captionSize
         }
         Rectangle { width: 1; height: 11; color: Ui.borderSoft }
         Text {
@@ -68,14 +68,14 @@ Item {
                   : qsTr("自由变换")
             color: Ui.textFaint
             font.family: Ui.fontFamily
-            font.pixelSize: 9
+            font.pixelSize: Ui.captionSize
         }
         Rectangle { width: 1; height: 11; color: Ui.borderSoft }
         Text {
             text: "v" + Qt.application.version
             color: Ui.textFaint
             font.family: Ui.monoFamily
-            font.pixelSize: 9
+            font.pixelSize: Ui.captionSize
         }
     }
 }

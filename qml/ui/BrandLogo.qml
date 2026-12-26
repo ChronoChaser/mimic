@@ -1,6 +1,6 @@
 import QtQuick
+import "../theme"
 
-// Horizontal Mimic wordmark for the dark application chrome.
 Item {
     id: logo
     implicitWidth: 158
@@ -8,7 +8,8 @@ Item {
 
     Image {
         anchors.fill: parent
-        source: Qt.resolvedUrl("../../assets/branding/logo-on-dark.png")
+        source: Qt.resolvedUrl(Ui.whack ? "../../assets/branding/whack/logo-on-dark.png"
+                                        : "../../assets/branding/logo-on-dark.png")
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true

@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(Mimic VERSION 0.13.0 LANGUAGES CXX)
+project(Mimic VERSION 0.16.0 LANGUAGES CXX)
+set(WHACK_VERSION "0.3.0")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,6 +9,7 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
+    Concurrent
     Gui
     Quick
     QuickControls2
@@ -22,13 +24,18 @@ find_package(ZLIB REQUIRED)
 
 if(APPLE)
     set(MACOSX_BUNDLE_ICON_FILE "app-icon.icns")
+    set(WHACK_APP_ICON_MACOS "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/whack/app-icon.icns")
     set(MIMIC_APP_ICON_MACOS "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/app-icon.icns")
 endif()
 
 qt_standard_project_setup(REQUIRES 6.12)
 
-qt_add_executable(mimic
-    src/main.cpp
+add_library(studio_core STATIC
+    src/projectreader.cpp
+    src/projectreader.h
+    src/texturestore.cpp
+    src/texturestore.h
+    src/textureimage.cpp
     src/meshgeometry.cpp
     src/meshgeometry.h
     src/fileio.cpp
@@ -43,8 +50,9 @@ qt_add_executable(mimic
     src/viewportcapture.h
 )
 
-target_link_libraries(mimic PRIVATE
+target_link_libraries(studio_core PUBLIC
     Qt6::Core
+    Qt6::Concurrent
     Qt6::Gui
     Qt6::Quick
     Qt6::QuickControls2
@@ -55,7 +63,12 @@ target_link_libraries(mimic PRIVATE
     ZLIB::ZLIB
 )
 
-target_compile_definitions(mimic PRIVATE
+qt_add_executable(mimic src/main.cpp)
+qt_add_executable(whack src/main.cpp)
+target_link_libraries(mimic PRIVATE studio_core)
+target_link_libraries(whack PRIVATE studio_core)
+target_compile_definitions(whack PRIVATE WHACK_APP WHACK_VERSION="${WHACK_VERSION}")
+target_compile_definitions(studio_core PUBLIC
     MIMIC_VERSION="${PROJECT_VERSION}"
     MIMIC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
@@ -66,14 +79,18 @@ file(GLOB_RECURSE MIMIC_QML_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/qmldir"
 )
 
-qt_add_resources(mimic "mimic_assets"
+qt_add_resources(studio_core "mimic_assets"
     PREFIX "/"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}"
     FILES
         ${MIMIC_QML_FILES}
+        qml/viewport/toon.frag
         assets/branding/app-icon-256.png
         assets/branding/chest-mark.png
         assets/branding/logo-on-dark.png
+        assets/branding/whack/app-icon-256.png
+        assets/branding/whack/spellbook-mark.png
+        assets/branding/whack/logo-on-dark.png
         assets/demo/paving.png
         assets/demo/wall.png
         assets/demo/wood.png
@@ -82,6 +99,13 @@ qt_add_resources(mimic "mimic_assets"
 )
 
 if(APPLE)
+    set_target_properties(whack PROPERTIES
+        MACOSX_BUNDLE TRUE OUTPUT_NAME "Whack"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "moe.suzuco.whack"
+        MACOSX_BUNDLE_BUNDLE_NAME "Whack"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${WHACK_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${WHACK_VERSION}"
+        MACOSX_BUNDLE_ICON_FILE "app-icon.icns")
     set_target_properties(mimic PROPERTIES
         MACOSX_BUNDLE TRUE
         OUTPUT_NAME "Mimic"
@@ -92,25 +116,26 @@ if(APPLE)
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2026 Suzuco Kitsuneko. GPL-3.0-or-later."
     )
-    set_source_files_properties("${MIMIC_APP_ICON_MACOS}" PROPERTIES
+    set_source_files_properties("${MIMIC_APP_ICON_MACOS}" "${WHACK_APP_ICON_MACOS}" PROPERTIES
         MACOSX_PACKAGE_LOCATION Resources
     )
     target_sources(mimic PRIVATE "${MIMIC_APP_ICON_MACOS}")
+    target_sources(whack PRIVATE "${WHACK_APP_ICON_MACOS}")
 endif()
 
 if(WIN32)
     # Keep forward slashes in the quoted RC path: rc.exe treats the filename as
     # a string literal, where native backslashes would be read as escapes.
-    set(MIMIC_APP_ICON_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/app-icon.ico")
-    configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mimic.rc.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/mimic.rc"
-        @ONLY
-    )
-    target_sources(mimic PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mimic.rc")
+    function(studio_windows_icon target icon)
+        set(APP_ICON_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/${icon}")
+        configure_file(cmake/mimic.rc.in "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" @ONLY)
+        target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+    endfunction()
+    studio_windows_icon(mimic app-icon.ico)
+    studio_windows_icon(whack whack/app-icon.ico)
 endif()
 
-install(TARGETS mimic
+install(TARGETS mimic whack
     BUNDLE DESTINATION .
     RUNTIME DESTINATION bin
 )
@@ -119,12 +144,14 @@ install(TARGETS mimic
 # translation scaffold for future languages; the app always falls back to the
 # Chinese source until translations are filled in. Update it with:
 #   cmake --build build --target update_translations
-qt_add_translations(mimic
+qt_add_translations(studio_core
     TS_FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/translations/mimic_en_US.ts"
     SOURCES
         ${MIMIC_QML_FILES}
         src/fileio.cpp
+        src/projectreader.cpp
+        src/texturestore.cpp
         src/mcpserver.cpp
     LUPDATE_OPTIONS
         -locations relative
@@ -139,6 +166,13 @@ if(BUILD_TESTING)
             HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
     endif()
     if(QMLTESTRUNNER_EXECUTABLE)
+        foreach(suite IN ITEMS origin animator whack_export whack_ui studio_ui)
+            add_test(NAME ${suite}_qml COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
+            set_tests_properties(${suite}_qml PROPERTIES
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1")
+        endforeach()
         add_test(NAME mimic_editor_qml
             COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
                     -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_editor.qml")
@@ -199,6 +233,7 @@ if(BUILD_TESTING)
             src/fbxbinary.cpp
             src/fileio.cpp
             src/glbbinary.cpp
+            src/textureimage.cpp
         )
         target_include_directories(mimic_fbx_binary_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -216,11 +251,12 @@ if(BUILD_TESTING)
         add_executable(mimic_glb_binary_test
             tests/tst_glb.cpp
             src/glbbinary.cpp
+            src/textureimage.cpp
         )
         target_include_directories(mimic_glb_binary_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(mimic_glb_binary_test PRIVATE
-            Qt6::Core Qt6::Gui Qt6::Test)
+            Qt6::Core Qt6::Gui Qt6::Test ZLIB::ZLIB)
         target_compile_definitions(mimic_glb_binary_test PRIVATE
             MIMIC_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
         add_test(NAME mimic_glb_binary COMMAND mimic_glb_binary_test)
@@ -231,6 +267,9 @@ if(BUILD_TESTING)
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME whack_mcp_smoke COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/whack_smoke.py" "$<TARGET_FILE:whack>")
+        set_tests_properties(whack_mcp_smoke PROPERTIES TIMEOUT 90)
         add_test(NAME mimic_mcp_smoke
             COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/scripts/mcp_smoke.py"

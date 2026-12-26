@@ -11,6 +11,41 @@ class BinaryFbxTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recentProjects()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, dir.path());
+        const auto app = QCoreApplication::applicationName();
+        QCoreApplication::setApplicationName(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const auto cleanup = qScopeGuard([app] {
+            QSettings(QStringLiteral("Mimic"), QCoreApplication::applicationName()).clear();
+            QCoreApplication::setApplicationName(app);
+        });
+        FileIo io;
+        const auto a = dir.filePath(QStringLiteral("a.mimic"));
+        const auto b = dir.filePath(QStringLiteral("b.mimic"));
+        QVERIFY(QFile(a).open(QIODevice::WriteOnly));
+        QVERIFY(QFile(b).open(QIODevice::WriteOnly));
+        io.addRecentFile(a);
+        io.addRecentFile(b);
+        io.addRecentFile(a);
+        QCOMPARE(io.recentFiles(), QStringList({a,b}));
+        io.setRecentEnabled(false);
+        io.addRecentFile(b);
+        QVERIFY(io.recentFiles().isEmpty());
+        io.setRecentEnabled(true);
+        io.setRecentLimit(1);
+        QCOMPARE(FileIo().recentFiles(), QStringList{a});
+        io.setRecentLimit(10);
+        QCOMPARE(io.recentFiles(), QStringList{a});
+        QVERIFY(QFile::remove(a));
+        QVERIFY(io.recentFiles().isEmpty());
+        io.addRecentFile(b);
+        io.clearRecentFiles();
+        QVERIFY(io.recentFiles().isEmpty());
+    }
+
     void parse32BitVersion6100()
     {
         checkFixture(QStringLiteral("maya_blend_shape_cube_6100_binary.fbx"), 6100);

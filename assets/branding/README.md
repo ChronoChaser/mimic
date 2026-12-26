@@ -22,3 +22,19 @@ mark from the kit are intentionally not bundled.
 and includes `icp4`–`icp6`, `ic07`–`ic10`, and the Retina `ic11`–`ic14` slots.
 Regenerate it from an iconset with macOS `iconutil` or from the kit's PNGs if
 the icon artwork changes.
+
+## Whack
+
+[Whack's companion kit](whack/) uses a purple spellbook with a gold clasp, a
+mint keyframe motif and a geometric W. The shared top bar and welcome card
+select the horizontal wordmark and the standalone mark by application name.
+
+![Whack icon](whack/app-icon-256.png)
+
+The editable master is [spellbook-mark.svg](whack/spellbook-mark.svg). The
+wordmark paths and the rounded application tile are in
+[whack_brand.py](../../scripts/whack_brand.py). Run
+`python3 scripts/whack_brand.py` with ImageMagick 7 and its RSVG delegate to
+rebuild the SVG lockups, transparent PNGs, 16–256 px Windows ICO and 16–1024 px
+macOS ICNS. The exported files are checked in. No artwork tools are needed
+for a normal build.

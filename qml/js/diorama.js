@@ -524,7 +524,7 @@ function build() {
     makeChest(chest,lid)
     makeRuins(ruins,garden)
     return {groups:[mimi,face,tail,chest,lid,ruins,garden],mimi:mimi,chest:chest,
-            lid:lid,tail:tail,tailPath:path}
+            lid:lid,tail:tail,face:face,tailPath:path}
 }
 
 // Give every editable part a pivot at its own bounds centre.

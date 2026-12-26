@@ -60,7 +60,7 @@ Popup {
         text: popup.text
         color: Ui.text
         font.family: Ui.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Ui.bodySize
         font.letterSpacing: 0.1
         wrapMode: Text.NoWrap
     }

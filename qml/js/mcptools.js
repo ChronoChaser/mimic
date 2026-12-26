@@ -1,4 +1,6 @@
 .pragma library
+.import "startup.js" as Startup
+.import "fileformats.js" as FileFormats
 
 .import "annotations.js" as Notes
 .import "mesh.js" as Mesh
@@ -101,11 +103,18 @@ function annotationCall(editor, name, args) {
 }
 
 function definitions() {
-    return annotationTools().concat([
+    var tools = annotationTools().concat([
+        {
+            name: "start_scene",
+            title: "Start Mimic from welcome",
+            description: "Welcome only. Start blank, load the example, or open a .mimic with relative textures under this directory or standalone .obj (no MTL) from the Mimic MCP output directory.",
+            inputSchema: {type:"object", properties:{source:{type:"string",enum:["blank","example","file"]},
+                fileName:{type:"string"}},required:["source"],additionalProperties:false}
+        },
         {
             name: "get_scene",
             title: "Inspect Mimic scene",
-            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this and list_annotations before editing. Coordinates are metres; rotations are XYZ Euler degrees.",
+            description: "Return the current scene: object transforms, materials, mesh statistics, skin bindings, bones, selection and camera. Use this and list_annotations before editing. Short IDs can be reused. Supply expectedUuid or expectedUuids from this response to guard subsequent edits. Coordinates are metres; rotations are XYZ Euler degrees.",
             inputSchema: { type: "object", properties: {}, additionalProperties: false },
             annotations: { readOnlyHint: true, idempotentHint: true }
         },
@@ -251,9 +260,25 @@ function definitions() {
             }
         },
         {
+            name: "set_object_origin",
+            title: "Move object origin",
+            description: "Set the local pivot without moving the geometry, children or attached notes. Use a world position, the bounds centre, or the centroid of currently selected components on the active mesh.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    objectId: { type: "string" },
+                    mode: { type: "string", enum: ["position", "bounds", "selection"], default: "position" },
+                    position: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3,
+                                description: "World XYZ metres. Required only for position mode." }
+                },
+                required: ["objectId"],
+                additionalProperties: false
+            }
+        },
+        {
             name: "set_material",
             title: "Edit shared material",
-            description: "Edit a simple PBR material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Materials are shared: changes apply to every object using the same material.",
+            description: "Edit a PBR or toon material: base colour (hex), roughness, metalness, opacity, emission and an optional image texture (BMP/JPG/PNG/PSD/TGA/TIFF/WebP via Qt). Materials are shared: changes apply to every object using the same material.",
             inputSchema: {
                 type: "object",
                 properties: {
@@ -264,6 +289,11 @@ function definitions() {
                     opacity: { type: "number", minimum: 0, maximum: 1 },
                     emissive: { type: "number", minimum: 0, maximum: 10 },
                     emissiveColor: { type: "string" },
+                    shader: { type: "string", enum: ["pbr", "toon"] },
+                    shadowTint: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
+                    threshold: { type: "number", minimum: 0, maximum: 1 },
+                    softness: { type: "number", minimum: 0, maximum: 1 },
+                    rim: { type: "number", minimum: 0, maximum: 1 },
                     texture: { type: "string",
                                description: "Local path or file URL to a base-colour image; empty clears it." }
                 },
@@ -596,19 +626,52 @@ function definitions() {
             inputSchema: { type: "object", properties: {}, additionalProperties: false }
         }
     ])
+    for (var tool of tools) {
+        var props = tool.inputSchema.properties
+        if (props.objectId || props.boneId || props.parentId)
+            props.expectedUuid = { type: "string", description:
+                "Optional UUID of the explicit objectId, boneId or joint parentId from get_scene. Reject stale short IDs." }
+        if (props.ids || props.objectIds)
+            props.expectedUuids = { type: "array", items: { type: "string" }, minItems: 1,
+                description: "Optional UUIDs in the same order as the explicit object IDs. All must match." }
+    }
+    return tools
 }
 
 // ---------------------------------------------------------------------------
 // Tool dispatch
+
+function checkTargetUuids(editor, name, args) {
+    function check(entity, expected) {
+        if (!entity || typeof expected !== "string" || entity.uuid !== expected)
+            throw new Error("Target UUID mismatch. Refresh get_scene before editing.")
+    }
+    if (args.expectedUuid !== undefined) {
+        if (name === "create_bone") check(editor.boneById[args.parentId], args.expectedUuid)
+        else if (name === "set_bone_transform" || name === "delete_bone")
+            check(editor.boneById[args.boneId], args.expectedUuid)
+        else check(editor.objectById[args.objectId], args.expectedUuid)
+    }
+    if (args.expectedUuids !== undefined) {
+        var ids = name === "bind_skin" || name === "unbind_skin" ? args.objectIds : args.ids
+        var expected = args.expectedUuids
+        if (!ids || !ids.length || !expected || ids.length !== expected.length)
+            throw new Error("expectedUuids must match the list of explicit object IDs.")
+        for (var i = 0; i < ids.length; ++i)
+            check(editor.objectById[ids[i]], expected[i])
+    }
+}
 
 function call(editor, name, args, context) {
     if (!editor)
         return errorResult("Mimic editor is not ready.")
     args = args || {}
     try {
+        checkTargetUuids(editor, name, args)
         if (name.indexOf("annotation") >= 0) return annotationCall(editor, name, args)
         switch (name) {
-        case "get_scene": return getScene(editor)
+        case "start_scene": return startScene(editor,args,context)
+        case "get_scene": return getScene(editor,context)
         case "get_mesh": return getMesh(editor, args)
         case "create_primitive": return createPrimitive(editor, args)
         case "create_mesh": return createMesh(editor, args)
@@ -616,6 +679,7 @@ function call(editor, name, args, context) {
         case "group_objects": return groupObjects(editor, args)
         case "ungroup_objects": return ungroupObjects(editor, args)
         case "set_transform": return setTransform(editor, args)
+        case "set_object_origin": return setObjectOrigin(editor, args)
         case "set_material": return setMaterial(editor, args)
         case "select_objects": return selectObjects(editor, args)
         case "move_vertices": return moveVertices(editor, args)
@@ -769,7 +833,7 @@ function saveScene(editor, args, context) {
         if (!context.window.saveToPath(path))
             throw new Error(fileIo.lastError || "Could not save the scene.")
     } else {
-        var text = editor.serializeScene(editor.sceneNameForPath(path))
+        var text = editor.serializeScene(editor.sceneNameForPath(path), path)
         if (!fileIo.writeText(fileIo.fromLocalPath(path), text))
             throw new Error(fileIo.lastError || "Could not save the scene.")
         editor.markSaved(path)
@@ -874,15 +938,43 @@ function requireNumber(value, label, minimum, maximum) {
 // ---------------------------------------------------------------------------
 // Reads
 
-function getScene(editor) {
+function startScene(editor,args,context) {
+    var win=context && context.window
+    if (!win || !win.welcomeActive || !win.shortcutsEnabled || editor.transactionActive ||
+            editor.dirty || editor.objects.length || editor.bones.length || editor.annotations.length)
+        throw new Error("Requires an idle welcome screen.")
+    if (Object.keys(args).some(function(k){return k!=="source" && k!=="fileName"}))
+        throw new Error("Unknown parameter.")
+    if (args.source==="file") {
+        var doc=Startup.resolve(context.fileIo,args,["mimic","obj"])
+        if (doc.extension==="obj") {
+            var text=context.fileIo.readText(doc.url)
+            if (!text) throw new Error(context.fileIo.lastError || "Empty file.")
+            var parts=FileFormats.parseOBJ(text,editor.sceneNameForPath(doc.path),"")
+            if (!editor.importMeshParts(parts,"OBJ",{})) throw new Error("No OBJ geometry.")
+        } else {
+            win.openScenePath(doc.path,context.callId)
+            return null // ProjectLoader replies after the scene has been installed.
+        }
+        win.welcomeActive=false
+    } else if ((args.source==="blank" || args.source==="example") && args.fileName===undefined) {
+        win.executeAction(args.source==="blank" ? "new" : "example")
+    } else throw new Error("Choose blank, example, or file with fileName.")
+    return getScene(editor,context)
+}
+
+function getScene(editor,context) {
     var summary = editor.sceneSummary()
     var data = {
+        welcome: !!(context && context.window && context.window.welcomeActive),
         scene: summary.scene,
+        sceneUuid: summary.sceneUuid,
         path: summary.path,
         dirty: summary.dirty,
         annotations: summary.annotations,
         objects: summary.objects,
         materials: summary.materials,
+        missingTextures: editor.missingTextures().map(function(m){return m.id}),
         bones: summary.bones,
         selection: summary.selection,
         camera: summary.camera,
@@ -982,6 +1074,7 @@ function getMesh(editor, args) {
                     : _tuples(mesh.indices, 3)
     var data = {
         objectId: object.id,
+        uuid: object.uuid,
         name: object.name,
         transform: {
             position: object.position.slice(),
@@ -1088,6 +1181,7 @@ function _topologyObject(editor, id, mode) {
 function _topologySummary(editor, object, extras) {
     var data = {
         objectId: object.id,
+        uuid: object.uuid,
         name: object.name,
         vertexCount: object.mesh.uniqueToVertices.length,
         edgeCount: object.mesh.edges.length / 2,
@@ -1404,11 +1498,52 @@ function setTransform(editor, args) {
                    "Updated transform of " + object.name + " (" + object.id + ").")
 }
 
+function setObjectOrigin(editor, args) {
+    var object = requireObject(editor, args.objectId)
+    var mode = args.mode === undefined ? "position" : args.mode
+    var ok
+    if (mode === "position") {
+        // HTTP arguments can arrive as a Qt sequence instead of a JS Array.
+        var p = args.position
+        if (!p || p.length !== 3 || typeof p[0] !== "number"
+                || typeof p[1] !== "number" || typeof p[2] !== "number")
+            throw new Error("Provide a world position [x, y, z].")
+        ok = editor.setObjectOrigin(object.id, requireVec3(args.position, "position"))
+    } else {
+        if (args.position !== undefined)
+            throw new Error("position is only valid in position mode.")
+        if (mode === "bounds")
+            ok = editor.centerObjectOrigin(object.id)
+        else if (mode === "selection") {
+            if (object.id !== editor.activeObjectId || !editor.selectedComponentVertices().length)
+                throw new Error("Select vertices, edges or faces on this object first.")
+            ok = editor.originToComponents()
+        } else throw new Error("Unknown origin mode.")
+    }
+    if (!ok) throw new Error("Cannot edit this origin. Check locks, skinning, scale and preview mode.")
+    var result = editor.objectSummary(object.id, false)
+    result.originWorld = editor.objectWorldTransform(object).position
+    return success(result, "Set origin of " + object.name + " (" + object.id + ").")
+}
+
 function setMaterial(editor, args) {
     var object = requireObject(editor, args.objectId)
     if (object.locked)
         throw new Error("Object is locked")
     var patch = {}
+    if (args.shader !== undefined) {
+        if (args.shader !== "toon" && args.shader !== "pbr")
+            throw new Error("shader must be pbr or toon")
+        patch.shader = args.shader
+    }
+    if (args.shadowTint !== undefined) {
+        validateColor(args.shadowTint)
+        if (args.shadowTint.length !== 7) throw new Error("shadowTint must be #RRGGBB")
+        patch.shadowTint = args.shadowTint
+    }
+    for (var key of ["threshold", "softness", "rim"]) {
+        if (args[key] !== undefined) patch[key] = requireNumber(args[key], key, 0, 1)
+    }
     if (args.color !== undefined) {
         validateColor(args.color)
         patch.color = String(args.color)
@@ -1427,12 +1562,13 @@ function setMaterial(editor, args) {
         patch.emissiveColor = String(args.emissiveColor)
     }
     if (args.texture !== undefined) {
-        patch.texture = String(args.texture)
+        if (typeof args.texture !== "string") throw new Error("Expected texture path or empty string.")
+        patch.texture = args.texture
         patch.preset = ""
     }
     if (Object.keys(patch).length === 0)
         throw new Error("Provide at least one material property")
-    editor.setObjectMaterial(object.id, patch)
+    if (!editor.setObjectMaterial(object.id, patch)) throw new Error(editor.lastError || "Cannot update material")
     return success(editor.objectSummary(object.id, false),
                    "Updated material for " + object.name + " (" + object.id + ").")
 }
@@ -1488,6 +1624,7 @@ function moveVertices(editor, args) {
         throw new Error(editor.lastError || "Could not move vertices")
     return success({
         objectId: object.id,
+        uuid: object.uuid,
         movedVertices: indices.length,
         delta: delta,
         stats: {
@@ -1531,6 +1668,7 @@ function moveVerticesBatch(editor, args) {
         throw new Error(editor.lastError || "Could not move vertices")
     return success({
         objectId: object.id,
+        uuid: object.uuid,
         movedVertices: moves.length,
         uniqueVerticesMoved: uniqueCount,
         moves: moves,
@@ -1561,6 +1699,7 @@ function createFaceTool(editor, args) {
                        : "Could not create a face from those vertices")
     return success({
         objectId: object.id,
+        uuid: object.uuid,
         faceIndex: result.faceIndex,
         vertices: result.vertices.slice(),
         faceCount: object.mesh.faces.length,
@@ -1592,6 +1731,7 @@ function createBone(editor, args) {
         throw new Error("Failed to create joint")
     return success({
         id: bone.id,
+        uuid: bone.uuid,
         name: bone.name,
         parentId: bone.parentId,
         head: bone.head.slice(),
@@ -1617,6 +1757,7 @@ function setBoneTransform(editor, args) {
     }
     return success({
         id: bone.id,
+        uuid: bone.uuid,
         head: bone.head.slice(),
         rotation: editor.boneEuler(bone.id),
         children: editor._allDescendants(bone.id).map(function(b) { return b.id })

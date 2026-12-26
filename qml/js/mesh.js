@@ -45,8 +45,8 @@ function defaultName(kind) {
 // ---------------------------------------------------------------------------
 // Construction
 
-function makeMesh(positions, indices, quadCount) {
-    var mesh = {
+function meshBuffers(positions, indices) {
+    return {
         vertices: new Float32Array(positions),
         normals: new Float32Array(positions.length),
         indices: new Uint32Array(indices),
@@ -63,12 +63,20 @@ function makeMesh(positions, indices, quadCount) {
         faceUVs: [],
         bounds: { min: [0, 0, 0], max: [0, 0, 0] }
     }
-    computeWelds(mesh)
-    buildFacesWithQuads(mesh, quadCount || 0)
-    computeEdges(mesh)
+}
+
+function makeMesh(positions, indices, quadCount) {
+    var mesh = meshBuffers(positions, indices)
+    deriveTopology(mesh, quadCount)
     recomputeNormals(mesh)
     computeBounds(mesh)
     return mesh
+}
+
+function deriveTopology(mesh, quadCount) {
+    computeWelds(mesh)
+    buildFacesWithQuads(mesh, quadCount || 0)
+    computeEdges(mesh)
 }
 
 // Build a mesh from logical polygon topology (used by OBJ/FBX import). The
@@ -133,78 +141,122 @@ function clone(mesh) {
     return copy
 }
 
+// Editing and undo need an immediate result. ProjectLoader can pause the
+// same reconstruction at checkpoints even for a single dense object.
+function finishSteps(steps) {
+    var step
+    do { step = steps.next() } while (!step.done)
+    return step.value
+}
+
 function fromSerialized(data) {
-    if (!data || !data.vertices || !data.indices)
-        return null
-    try {
-        var mesh = makeMesh(data.vertices, data.indices, 0)
+    return finishSteps(restoreSteps(data))
+}
+
+// Use ordinary functions with explicit cursors. Resuming a QV4 generator
+// during large mesh restores can crash Qt 6.12.0 on Windows.
+function restoreSteps(data) {
+    var mesh, positions, lookup, map, groups, faces, edges
+    var cursor = 0
+    var advance = initialize
+
+    function initialize() {
+        if (!data || !data.vertices || !data.indices)
+            return null
+        mesh = meshBuffers(data.vertices, data.indices)
         if (data.normals && data.normals.length === mesh.vertices.length) {
             mesh.normals = new Float32Array(data.normals)
             normalizeAll(mesh.normals)
+        } else {
+            recomputeNormals(mesh)
         }
-
-        // Files that store the logical polygon topology explicitly. Rebuild
-        // the mapping from render vertices to logical vertices by position so
-        // the render buffers and skin weights keep their original order.
-        if (data.logicalPositions && data.faces
-                && data.logicalPositions.length >= 3 && data.faces.length > 0) {
-            var savedPositions = new Float32Array(data.logicalPositions)
-            var savedCount = savedPositions.length / 3
-            var lookup = Object.create(null)
-            for (var lv = 0; lv < savedCount; ++lv) {
-                var lx = Math.round(savedPositions[lv * 3] * WELD_SCALE)
-                var ly = Math.round(savedPositions[lv * 3 + 1] * WELD_SCALE)
-                var lz = Math.round(savedPositions[lv * 3 + 2] * WELD_SCALE)
-                lookup[lx + "," + ly + "," + lz] = lv
-            }
-            var map = new Uint32Array(mesh.vertexCount)
-            var groups = []
-            for (var g0 = 0; g0 < savedCount; ++g0)
-                groups.push([])
-            var mappingOk = true
-            for (var rv = 0; rv < mesh.vertexCount; ++rv) {
-                var rx = Math.round(mesh.vertices[rv * 3] * WELD_SCALE)
-                var ry = Math.round(mesh.vertices[rv * 3 + 1] * WELD_SCALE)
-                var rz = Math.round(mesh.vertices[rv * 3 + 2] * WELD_SCALE)
-                var logical = lookup[rx + "," + ry + "," + rz]
-                if (logical === undefined) {
-                    mappingOk = false
-                    break
-                }
-                map[rv] = logical
-                groups[logical].push(rv)
-            }
-            if (mappingOk) {
-                var savedFaces = _filterFaces(Array.prototype.slice.call(savedPositions),
-                                              data.faces)
-                if (savedFaces.length > 0) {
-                    mesh.uniquePositions = savedPositions
-                    mesh.vertexToUnique = map
-                    mesh.uniqueToVertices = groups
-                    mesh.faces = savedFaces
-                    mesh.faceCount = savedFaces.length
-                    mesh.uvs = new Float32Array(data.uvs || [])
-                    mesh.faceUVs = data.faceUVs ? data.faceUVs.map(function(face) {
-                        return face.map(function(uv) { return [Number(uv[0]), Number(uv[1])] })
-                    }) : []
-                    if (mesh.uvs.length !== mesh.vertexCount * 2)
-                        mesh.uvs = new Float32Array(0)
-                    if (mesh.faceUVs.length !== mesh.faces.length)
-                        mesh.faceUVs = []
-                    computeEdges(mesh)
-                    computeBounds(mesh)
-                    return mesh
-                }
-            }
-        }
-
-        // Legacy files (and any saved mesh without explicit topology) are
-        // loaded as triangle faces derived from the render mesh.
-        return mesh
-    } catch (error) {
-        console.warn("Invalid mesh data:", error)
-        return null
+        if (!data.logicalPositions || data.logicalPositions.length < 3 || !data.faces || !data.faces.length)
+            return legacy()
+        positions = new Float32Array(data.logicalPositions)
+        lookup = Object.create(null)
+        groups = []
+        map = new Uint32Array(mesh.vertexCount)
+        advance = indexPositions
     }
+
+    function legacy() {
+        deriveTopology(mesh, 0)
+        computeBounds(mesh)
+        return mesh
+    }
+
+    function indexPositions() {
+        var end = Math.min(cursor + 4096, positions.length / 3)
+        for (; cursor < end; ++cursor) {
+            lookup[weldKey(positions, cursor)] = cursor
+            groups.push([])
+        }
+        if (cursor >= positions.length / 3) {
+            cursor = 0
+            advance = mapVertices
+        }
+    }
+
+    // Match by position to keep render buffers and skin weights in order.
+    function mapVertices() {
+        var end = Math.min(cursor + 4096, mesh.vertexCount)
+        for (; cursor < end; ++cursor) {
+            var logical = lookup[weldKey(mesh.vertices, cursor)]
+            if (logical === undefined)
+                return legacy()
+            map[cursor] = logical
+            groups[logical].push(cursor)
+        }
+        if (cursor === mesh.vertexCount) {
+            lookup = null
+            cursor = 0
+            faces = []
+            advance = restoreFaces
+        }
+    }
+
+    function restoreFaces() {
+        var end = Math.min(cursor + 2048, data.faces.length)
+        appendValidFaces(positions, data.faces, faces, cursor, end)
+        cursor = end
+        if (cursor < data.faces.length)
+            return
+        if (!faces.length)
+            return legacy()
+        mesh.uniquePositions = positions
+        mesh.vertexToUnique = map
+        mesh.uniqueToVertices = groups
+        mesh.faces = faces
+        mesh.faceCount = faces.length
+        mesh.uvs = new Float32Array(data.uvs || [])
+        mesh.faceUVs = data.faceUVs ? data.faceUVs.map(function(face) {
+            return face.map(function(uv) { return [Number(uv[0]), Number(uv[1])] })
+        }) : []
+        if (mesh.uvs.length !== mesh.vertexCount * 2)
+            mesh.uvs = new Float32Array(0)
+        if (mesh.faceUVs.length !== mesh.faces.length)
+            mesh.faceUVs = []
+        edges = edgeSteps(mesh)
+        advance = restoreEdges
+    }
+
+    function restoreEdges() {
+        if (!edges.next().done)
+            return
+        computeBounds(mesh)
+        return mesh
+    }
+
+    return { next: function() {
+        try {
+            // A batch returns undefined to continue, a mesh or null to finish.
+            var value = advance()
+            return { done: value !== undefined, value: value }
+        } catch (error) {
+            console.warn("Invalid mesh data:", error)
+            return { done: true, value: null }
+        }
+    }}
 }
 
 function toSerialized(mesh) {
@@ -312,6 +364,13 @@ function buildFacesWithQuads(mesh, quadCount) {
     mesh.faceCount = faces.length
 }
 
+function weldKey(vertices, i) {
+    var x = Math.round(vertices[i * 3] * WELD_SCALE)
+    var y = Math.round(vertices[i * 3 + 1] * WELD_SCALE)
+    var z = Math.round(vertices[i * 3 + 2] * WELD_SCALE)
+    return x + "," + y + "," + z
+}
+
 function computeWelds(mesh) {
     var vertices = mesh.vertices
     var count = mesh.vertexCount
@@ -321,10 +380,7 @@ function computeWelds(mesh) {
     var vertexToUnique = new Uint32Array(count)
 
     for (var i = 0; i < count; ++i) {
-        var x = Math.round(vertices[i * 3] * WELD_SCALE)
-        var y = Math.round(vertices[i * 3 + 1] * WELD_SCALE)
-        var z = Math.round(vertices[i * 3 + 2] * WELD_SCALE)
-        var key = x + "," + y + "," + z
+        var key = weldKey(vertices, i)
         var id = lookup[key]
         if (id === undefined) {
             id = uniqueToVertices.length
@@ -342,20 +398,20 @@ function computeWelds(mesh) {
 }
 
 function computeEdges(mesh) {
-    var faces = mesh.faces || []
-    var p = mesh.uniquePositions
-    if (faces.length === 0) {
-        mesh.edges = new Uint32Array(0)
-        mesh.featureEdges = new Uint32Array(0)
-        return
-    }
-    var normals = []
-    for (var f = 0; f < faces.length; ++f)
-        normals.push(faceNormal(mesh, f))
+    finishSteps(edgeSteps(mesh))
+}
 
+function edgeSteps(mesh) {
+    var faces = mesh.faces || []
     var edgeMap = Object.create(null)
     var edgeOrder = []
-    for (var fi = 0; fi < faces.length; ++fi) {
+    var edges = []
+    var feature = []
+    var fi = 0
+    var n = 0
+
+    function collectFace(fi) {
+        var normal = faceNormal(mesh, fi)
         var face = faces[fi]
         for (var e = 0; e < face.length; ++e) {
             var a = face[e]
@@ -371,13 +427,11 @@ function computeEdges(mesh) {
                 edgeMap[key] = entry
                 edgeOrder.push(entry)
             }
-            entry.normals.push(normals[fi])
+            entry.normals.push(normal)
         }
     }
 
-    var edges = []
-    var feature = []
-    for (var n = 0; n < edgeOrder.length; ++n) {
+    function emitEdge(n) {
         var item = edgeOrder[n]
         edges.push(item.a, item.b)
         var keep = item.normals.length !== 2
@@ -390,8 +444,25 @@ function computeEdges(mesh) {
         if (keep)
             feature.push(item.a, item.b)
     }
-    mesh.edges = new Uint32Array(edges)
-    mesh.featureEdges = new Uint32Array(feature)
+
+    return { next: function() {
+        if (fi < faces.length) {
+            var faceEnd = Math.min(fi + 1024, faces.length)
+            for (; fi < faceEnd; ++fi)
+                collectFace(fi)
+            if (fi < faces.length)
+                return { done: false }
+            edgeMap = null
+        }
+        var end = Math.min(n + 4096, edgeOrder.length)
+        for (; n < end; ++n)
+            emitEdge(n)
+        if (n < edgeOrder.length)
+            return { done: false }
+        mesh.edges = new Uint32Array(edges)
+        mesh.featureEdges = new Uint32Array(feature)
+        return { done: true }
+    }}
 }
 
 function addVertex(mesh, position) {
@@ -741,18 +812,27 @@ function coplanarFaceGroup(mesh, faceIndex, amount) {
 }
 
 function _filterFaces(positions, faces) {
-    var count = positions.length / 3
     var result = []
-    for (var f = 0; f < faces.length; ++f) {
+    appendValidFaces(positions, faces, result, 0, faces.length)
+    return result
+}
+
+function appendValidFaces(positions, faces, result, start, end) {
+    var count = positions.length / 3
+    for (var f = start; f < end; ++f) {
         var face = faces[f]
         if (!face || face.length < 3)
             continue
+        // QJsonDocument supplies doubles. Keep indices as integers so array
+        // lookups in the face and edge loops use the engine's indexed path.
+        var indices = []
         var valid = true
         for (var i = 0; i < face.length; ++i) {
-            if (face[i] < 0 || face[i] >= count) {
+            if (!Number.isInteger(face[i]) || face[i] < 0 || face[i] >= count) {
                 valid = false
                 break
             }
+            indices.push(face[i] >>> 0)
             for (var j = 0; j < i; ++j) {
                 if (face[j] === face[i]) {
                     valid = false
@@ -764,11 +844,10 @@ function _filterFaces(positions, faces) {
         }
         if (!valid)
             continue
-        if (faceAreaForPositions(positions, face) < 1e-12)
+        if (faceAreaForPositions(positions, indices) < 1e-12)
             continue
-        result.push(face.slice())
+        result.push(indices)
     }
-    return result
 }
 
 function _compactTopology(positions, faces) {

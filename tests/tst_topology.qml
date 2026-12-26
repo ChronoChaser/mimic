@@ -15,6 +15,37 @@ Item {
             return Mesh.create("box", { width: 1, height: 1, depth: 1 })
         }
 
+        function test_incrementalRestore() {
+            var source = Mesh.buildTorus(1, 0.25, 100, 50)
+            var steps = Mesh.restoreSteps(Mesh.toSerialized(source))
+            var checkpoints = 0
+            var step = steps.next()
+            while (!step.done) {
+                ++checkpoints
+                // The loader can return to the event loop and run GC between batches.
+                wait(0)
+                gc()
+                step = steps.next()
+            }
+            verify(checkpoints >= 3)
+            verify(step.value !== null)
+            compare(step.value.faces.length, source.faces.length)
+            compare(step.value.vertexToUnique.join(), source.vertexToUnique.join())
+            compare(step.value.edges.join(), source.edges.join())
+            compare(step.value.featureEdges.join(), source.featureEdges.join())
+        }
+
+        function test_restoreLegacyTriangles() {
+            var data = Mesh.toSerialized(makeBox())
+            delete data.faces
+            delete data.logicalPositions
+            delete data.normals
+            var mesh = Mesh.fromSerialized(data)
+            checkMeshValid(mesh, "legacy box")
+            compare(mesh.faces.length, mesh.triangleCount)
+            verify(mesh.edges.length > 0)
+        }
+
         function checkMeshValid(mesh, label) {
             verify(mesh.faces.length > 0, label + " loses every face")
             verify(mesh.vertexCount > 0, label + " loses every render vertex")

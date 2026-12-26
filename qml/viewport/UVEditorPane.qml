@@ -149,8 +149,8 @@ Rectangle {
                 text: qsTr("UV 编辑")
                 color: Ui.text
                 font.family: Ui.fontDisplay
-                font.pixelSize: 16
-                font.weight: 500
+                font.pixelSize: Ui.titleSize
+                font.weight: Ui.actionWeight
             }
             Text {
                 anchors.left: parent.left
@@ -161,7 +161,7 @@ Rectangle {
                 text: objectData ? objectData.name : qsTr("未选择对象")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
                 elide: Text.ElideRight
             }
             IconButton {
@@ -185,7 +185,7 @@ Rectangle {
                         : qsTr("拖动角点")))
             color: editable ? Ui.textSecondary : Ui.danger
             font.family: Ui.fontFamily
-            font.pixelSize: 9
+            font.pixelSize: Ui.captionSize
             wrapMode: Text.WordWrap
         }
 
@@ -229,7 +229,7 @@ Rectangle {
                 }
                 color: Ui.textFaint
                 font.family: Ui.monoFamily
-                font.pixelSize: 8
+                font.pixelSize: Ui.captionSize
             }
         }
 
@@ -276,7 +276,7 @@ Rectangle {
 
                 Image {
                     anchors.fill: parent
-                    source: root.textureUrl
+                    source: root.editor ? root.editor.textureSource(root.textureUrl) : ""
                     fillMode: Image.Stretch
                     opacity: source !== "" ? 0.92 : 0
                     cache: false

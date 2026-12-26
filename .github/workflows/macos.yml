@@ -78,24 +78,30 @@ jobs:
       - name: Package unsigned application
         run: |
           set -euo pipefail
-          app="build-macos/Mimic.app"
-          resources="$app/Contents/Resources"
-          test -x "$app/Contents/MacOS/Mimic"
-          test -f "$resources/app-icon.icns"
-          test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = "app-icon.icns"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "moe.suzuco.mimic"
-          cp LICENSE THIRD_PARTY_NOTICES.txt "$resources/"
-          cp -R LICENSES "$resources/"
-          "$QT_ROOT_DIR/bin/macdeployqt" "$app" -qmldir="$PWD/qml" -verbose=2
-          test "$(lipo -archs "$app/Contents/MacOS/Mimic")" = "arm64"
-          if otool -L "$app/Contents/MacOS/Mimic" | grep -F "$QT_ROOT_DIR"; then
-            echo "The app still references the build-machine Qt installation." >&2
-            exit 1
-          fi
-          test -f "$resources/LICENSE"
-          test -f "$resources/THIRD_PARTY_NOTICES.txt"
-          test -d "$resources/LICENSES"
-          codesign --verify --deep --strict --verbose=2 "$app"
+          for name in Mimic Whack; do
+            app="build-macos/$name.app"
+            resources="$app/Contents/Resources"
+            test -x "$app/Contents/MacOS/$name"
+            test -f "$resources/app-icon.icns"
+            test "$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")" = "app-icon.icns"
+            if [ "$name" = Mimic ]; then
+              test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "moe.suzuco.mimic"
+            else
+              test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "moe.suzuco.whack"
+            fi
+            cp LICENSE THIRD_PARTY_NOTICES.txt "$resources/"
+            cp -R LICENSES "$resources/"
+            "$QT_ROOT_DIR/bin/macdeployqt" "$app" -qmldir="$PWD/qml" -verbose=2
+            test "$(lipo -archs "$app/Contents/MacOS/$name")" = "arm64"
+            if otool -L "$app/Contents/MacOS/$name" | grep -F "$QT_ROOT_DIR"; then
+              echo "The app still references the build-machine Qt installation." >&2
+              exit 1
+            fi
+            test -f "$resources/LICENSE"
+            test -f "$resources/THIRD_PARTY_NOTICES.txt"
+            test -d "$resources/LICENSES"
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
           echo "Unsigned app bundle packaged and ad-hoc verified."
 
       - name: Launch packaged app
@@ -106,11 +112,6 @@ jobs:
           import pathlib
           import subprocess
           import sys
-
-          executable = pathlib.Path("build-macos/Mimic.app/Contents/MacOS/Mimic")
-          screenshot = pathlib.Path("dist/macos-smoke.png").resolve()
-          screenshot.parent.mkdir(parents=True, exist_ok=True)
-          screenshot.unlink(missing_ok=True)
 
           environment = os.environ.copy()
           for variable in (
@@ -127,25 +128,31 @@ jobs:
           environment["QT_QPA_PLATFORM"] = "cocoa"
           environment["QT_FORCE_STDERR_LOGGING"] = "1"
 
-          result = subprocess.run(
-              [
-                  str(executable),
-                  "--mcp-port", "0",
-                  "--screenshot", str(screenshot),
-                  "--screenshot-delay", "2500",
-              ],
-              env=environment,
-              timeout=60,
-              capture_output=True,
-              text=True,
-          )
-          sys.stdout.write(result.stdout)
-          sys.stderr.write(result.stderr)
-          if result.returncode != 0:
-              raise SystemExit(f"Packaged Mimic exited with code {result.returncode}")
-          if not screenshot.exists() or screenshot.stat().st_size == 0:
-              raise SystemExit("Packaged Mimic did not produce a screenshot")
-          print(f"Native launch produced {screenshot} ({screenshot.stat().st_size} bytes)")
+          for name in ("Mimic", "Whack"):
+              executable = pathlib.Path(f"build-macos/{name}.app/Contents/MacOS/{name}")
+              screenshot = pathlib.Path(f"dist/macos-{name}-smoke.png").resolve()
+              screenshot.parent.mkdir(parents=True, exist_ok=True)
+              screenshot.unlink(missing_ok=True)
+
+              result = subprocess.run(
+                  [
+                      str(executable),
+                      "--mcp-port", "0",
+                      "--screenshot", str(screenshot),
+                      "--screenshot-delay", "2500",
+                  ],
+                  env=environment,
+                  timeout=60,
+                  capture_output=True,
+                  text=True,
+              )
+              sys.stdout.write(result.stdout)
+              sys.stderr.write(result.stderr)
+              if result.returncode != 0:
+                  raise SystemExit(f"Packaged {name} exited with code {result.returncode}")
+              if not screenshot.exists() or screenshot.stat().st_size == 0:
+                  raise SystemExit(f"Packaged {name} did not produce a screenshot")
+              print(f"Native launch produced {screenshot} ({screenshot.stat().st_size} bytes)")
           PY
 
       - name: Create unsigned DMG
@@ -157,6 +164,7 @@ jobs:
           rm -rf "$stage"
           mkdir -p "$stage"
           cp -R build-macos/Mimic.app "$stage/Mimic.app"
+          cp -R build-macos/Whack.app "$stage/Whack.app"
           ln -s /Applications "$stage/Applications"
           cp LICENSE THIRD_PARTY_NOTICES.txt "$stage/"
           cp -R LICENSES "$stage/"

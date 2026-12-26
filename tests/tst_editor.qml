@@ -5,6 +5,8 @@ import "../qml/ui"
 import "../qml/js/annotations.js" as Notes
 import "../qml/js/math3d.js" as M
 import "../qml/js/mesh.js" as Mesh
+import "../qml/js/identity.js" as Identity
+import "../qml/js/mcptools.js" as Mcp
 import "../qml/js/fileformats.js" as FileFormats
 import "../qml/js/skin.js" as Skin
 
@@ -47,6 +49,106 @@ Item {
 
         function init() {
             setupMeshes()
+        }
+
+        function test_shortIdsAndMcpGuard() {
+            editor.newScene()
+            var a = editor.addPrimitive("box"), b = editor.addPrimitive("box")
+            var c = editor.addPrimitive("box")
+            compare([a.id,b.id,c.id], ["box-1","box-2","box-3"])
+            compare(editor.addPrimitive("sphere").id, "sphere-1")
+            editor.deleteObjects([a.id,b.id])
+            var replacement = editor.addPrimitive("box")
+            compare(replacement.id, a.id)
+            verify(Identity.isUuid(replacement.uuid) && replacement.uuid !== a.uuid)
+            editor.undo()
+            editor.undo()
+            compare(editor.objectById[a.id].uuid, a.uuid)
+            editor.redo()
+            editor.redo()
+            compare(editor.objectById[a.id].uuid, replacement.uuid)
+            compare(editor.addPrimitive("box").id, b.id)
+            compare(editor.addPrimitive("box").id, "box-4")
+            var before = editor.undoStack.length
+            verify(Mcp.call(editor, "set_transform", {objectId:a.id, expectedUuid:a.uuid,
+                                                      position:[1,2,3]}).isError)
+            verify(Mcp.call(editor, "delete_objects", {
+                ids:[c.id,a.id], expectedUuids:[c.uuid,a.uuid]
+            }).isError)
+            compare(editor.undoStack.length, before)
+            verify(!!editor.objectById[c.id])
+            var result = Mcp.call(editor, "set_transform", {
+                objectId:a.id, expectedUuid:replacement.uuid, position:[1,2,3]
+            })
+            compare(result.structuredContent.uuid, replacement.uuid)
+            compare(editor.objectById[a.id].position, [1,2,3])
+            var summary = Mcp.call(editor, "get_scene", {}).structuredContent
+            compare(summary.sceneUuid, editor.sceneUuid)
+            verify(Mcp.definitions().find(function(t) {
+                return t.name === "delete_objects"
+            }).inputSchema.properties.expectedUuids !== undefined)
+        }
+
+        function test_persistentUuids() {
+            editor.newScene()
+            var scene = editor.sceneUuid
+            var a = editor.addPrimitive("box")
+            var mat = a.material
+            editor.setMaterial(mat.id,{color:"#aabbcc"})
+            editor.renameMaterial(mat.id,"Paint")
+            editor.renameObject(a.id,"Gear")
+            editor.duplicateSelectedObjects()
+            var copy = editor.activeObjectData
+            compare(copy.id, "box-2")
+            verify(copy.uuid !== a.uuid)
+            var group = editor.groupSelectedObjects([a.id,copy.id],"Rig")
+            compare(group.id, "group-1")
+            var bone = editor.addBone({head:[0,0,0]})
+            var note = editor.annotationDraft([0,0,0])
+            note.content = "One"
+            editor.deleteAnnotations([editor.saveAnnotation(note,false).id])
+            var saved = editor.serializeScene()
+            editor.newScene()
+            verify(scene !== editor.sceneUuid)
+            verify(editor.loadScene(saved,""),editor.lastError)
+            compare(editor.sceneUuid,scene)
+            for (var obj of [a,copy,group]) {
+                verify(Identity.isUuid(obj.uuid))
+                compare(editor.objectById[obj.id].uuid,obj.uuid)
+            }
+            verify(Identity.isUuid(mat.uuid) && Identity.isUuid(bone.uuid))
+            compare(editor.materialById[mat.id].uuid,mat.uuid)
+            compare(editor.boneById[bone.id].uuid,bone.uuid)
+            compare(editor.saveAnnotation(note,false).id,"ann-2")
+            editor.deleteBone(bone.id)
+            var newBone = editor.addBone({head:[1,0,0]})
+            compare(newBone.id,bone.id)
+            verify(newBone.uuid !== bone.uuid)
+            verify(Mcp.call(editor,"delete_bone",{boneId:bone.id,expectedUuid:bone.uuid}).isError)
+        }
+
+        function test_legacyIdentityMigration() {
+            editor.newScene()
+            editor.addPrimitive("box")
+            var data = JSON.parse(editor.serializeScene())
+            data.version = 5
+            delete data.sceneUuid
+            delete data.objects[0].uuid
+            delete data.materials[0].uuid
+            data.objects[0].id = "obj-1"
+            verify(editor.loadScene(JSON.stringify(data),""),editor.lastError)
+            verify(Identity.isUuid(editor.objectById["obj-1"].uuid))
+            compare(editor.addPrimitive("box").id,"box-1")
+            var saved = editor.serializeScene()
+            data = JSON.parse(saved)
+            compare(data.version,6)
+            compare(data.objects[0].id,"obj-1")
+            data.objects[1].uuid = data.objects[0].uuid
+            verify(!editor.loadScene(JSON.stringify(data),""))
+            data.objects[1].uuid = Identity.uuid()
+            data.objects[1].id = "obj-1"
+            verify(!editor.loadScene(JSON.stringify(data),""))
+            compare(editor.serializeScene(),saved)
         }
 
         function test_componentModesBeforeSelection() {
@@ -266,7 +368,7 @@ Item {
             compare(editor.annotation(note.id).reply, "保留回复")
             verify(!editor.hiddenAnnotations[note.id])
             var data = JSON.parse(saved)
-            compare(data.version, 5)
+            compare(data.version, 6)
             data.annotations[0].position = [1,2]
             verify(!editor.loadScene(JSON.stringify(data), ""))
             compare(editor.annotations.length, 1)
@@ -385,45 +487,45 @@ Item {
         }
 
         function test_visibilityRoundTrip() {
-            editor.setObjectVisible("obj-2", false)
-            verify(editor.objectById["obj-2"].visible === false)
+            editor.setObjectVisible("box-1", false)
+            verify(editor.objectById["box-1"].visible === false)
             var text = editor.serializeScene()
             verify(editor.loadScene(text, "/tmp/mimic-test.mimic"))
-            verify(editor.objectById["obj-2"].visible === false)
+            verify(editor.objectById["box-1"].visible === false)
             verify(editor.objectCount === 4)
         }
 
         function test_transformAndLockedSkin() {
-            var ok = editor.setObjectTransform("obj-1", { position: [1.5, 0.56, 0] })
+            var ok = editor.setObjectTransform("roundedBox-1", { position: [1.5, 0.56, 0] })
             verify(ok)
-            fuzzyCompare(editor.objectById["obj-1"].position[0], 1.5, 0.0001)
+            fuzzyCompare(editor.objectById["roundedBox-1"].position[0], 1.5, 0.0001)
             editor.undo()
-            fuzzyCompare(editor.objectById["obj-1"].position[0], 0, 0.0001)
-            verify(!editor.setObjectTransform("obj-2", { position: [9, 9, 9] }))
+            fuzzyCompare(editor.objectById["roundedBox-1"].position[0], 0, 0.0001)
+            verify(!editor.setObjectTransform("box-1", { position: [9, 9, 9] }))
         }
 
         function test_material() {
-            editor.setObjectMaterial("obj-1", {
+            editor.setObjectMaterial("roundedBox-1", {
                 color: "#112233", roughness: 0.21, metalness: 0.42, opacity: 0.8
             })
-            compare(editor.objectById["obj-1"].material.color, "#112233")
-            fuzzyCompare(editor.objectById["obj-1"].material.roughness, 0.21, 0.0001)
-            fuzzyCompare(editor.objectById["obj-1"].material.metalness, 0.42, 0.0001)
+            compare(editor.objectById["roundedBox-1"].material.color, "#112233")
+            fuzzyCompare(editor.objectById["roundedBox-1"].material.roughness, 0.21, 0.0001)
+            fuzzyCompare(editor.objectById["roundedBox-1"].material.metalness, 0.42, 0.0001)
         }
 
         function test_moveVerticesAndUndo() {
-            var object = editor.objectById["obj-1"]
+            var object = editor.objectById["roundedBox-1"]
             var before = Mesh.uniqueVertexPosition(object.mesh, 0)
-            verify(editor.moveObjectVertices("obj-1", [0], [0.1, 0, 0]))
-            var after = Mesh.uniqueVertexPosition(editor.objectById["obj-1"].mesh, 0)
+            verify(editor.moveObjectVertices("roundedBox-1", [0], [0.1, 0, 0]))
+            var after = Mesh.uniqueVertexPosition(editor.objectById["roundedBox-1"].mesh, 0)
             fuzzyCompare(after[0] - before[0], 0.1, 0.0001)
             editor.undo()
-            var restored = Mesh.uniqueVertexPosition(editor.objectById["obj-1"].mesh, 0)
+            var restored = Mesh.uniqueVertexPosition(editor.objectById["roundedBox-1"].mesh, 0)
             fuzzyCompare(restored[0], before[0], 0.0001)
         }
 
         function test_skinDeformation() {
-            var lid = editor.objectById["obj-2"]
+            var lid = editor.objectById["box-1"]
             var before = Skin.deform(lid.mesh, lid.skin, editor.bones, lid)
             verify(before !== null)
             var hinge = editor.bones[0]
@@ -456,7 +558,7 @@ Item {
         }
 
         function test_saveSelectionAndBones() {
-            editor.selectObjects(["obj-1", "obj-4"])
+            editor.selectObjects(["roundedBox-1", "cylinder-1"])
             editor.setCamera({ target: [1, 2, 3], yaw: 12, pitch: 20, distance: 9 })
             var text = editor.serializeScene()
             verify(editor.loadScene(text, "/tmp/mimic-roundtrip.mimic"))
@@ -474,10 +576,10 @@ Item {
         }
 
         function test_topologyFaceExtrudeUndo() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("face")
             compare(editor.selectionMode, "face")
-            var mesh = editor.objectById["obj-1"].mesh
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var group = []
             for (var gi = 0; gi < mesh.faces.length; ++gi) {
                 var candidate = Mesh.coplanarFaceGroup(mesh, gi)
@@ -489,20 +591,20 @@ Item {
             compare(editor.selectedFaces.length, group.length)
             var beforeFaces = mesh.faces.length
             verify(editor.extrudeSelectedFaces())
-            verify(editor.objectById["obj-1"].mesh.faces.length > beforeFaces)
+            verify(editor.objectById["roundedBox-1"].mesh.faces.length > beforeFaces)
             verify(editor.selectedFaces.length > 0)
-            var extrudedFaces = editor.objectById["obj-1"].mesh.faces.length
+            var extrudedFaces = editor.objectById["roundedBox-1"].mesh.faces.length
             editor.undo()
-            compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces)
+            compare(editor.objectById["roundedBox-1"].mesh.faces.length, beforeFaces)
             compare(editor.selectionMode, "face")
             editor.redo()
-            compare(editor.objectById["obj-1"].mesh.faces.length, extrudedFaces)
+            compare(editor.objectById["roundedBox-1"].mesh.faces.length, extrudedFaces)
         }
 
         function test_topologySerializationRoundTrip() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("face")
-            var mesh = editor.objectById["obj-1"].mesh
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var group = []
             for (var gi = 0; gi < mesh.faces.length; ++gi) {
                 var candidate = Mesh.coplanarFaceGroup(mesh, gi)
@@ -512,28 +614,28 @@ Item {
             verify(group.length > 0)
             editor.selectFaces(group, false, false)
             verify(editor.extrudeSelectedFaces())
-            var expectedFaces = editor.objectById["obj-1"].mesh.faces.length
-            var expectedVerts = editor.objectById["obj-1"].mesh.uniquePositions.length / 3
+            var expectedFaces = editor.objectById["roundedBox-1"].mesh.faces.length
+            var expectedVerts = editor.objectById["roundedBox-1"].mesh.uniquePositions.length / 3
             var text = editor.serializeScene()
             verify(editor.loadScene(text, "/tmp/mimic-topology.mimic"))
-            compare(editor.objectById["obj-1"].mesh.faces.length, expectedFaces)
-            compare(editor.objectById["obj-1"].mesh.uniquePositions.length / 3, expectedVerts)
-            editor.selectObject("obj-1", false, false)
+            compare(editor.objectById["roundedBox-1"].mesh.faces.length, expectedFaces)
+            compare(editor.objectById["roundedBox-1"].mesh.uniquePositions.length / 3, expectedVerts)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("face")
             editor.selectFaces([0], false, false)
             verify(editor.extrudeSelectedFaces())
         }
 
         function test_topologySplitEdgeAndMerge() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("edge")
-            var mesh = editor.objectById["obj-1"].mesh
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var beforeVerts = mesh.uniquePositions.length / 3
             editor.selectEdge(0, false, false)
             verify(editor.splitSelectedEdges())
             compare(editor.selectionMode, "vertex")
             compare(editor.selectedVertices.length, 1)
-            verify(editor.objectById["obj-1"].mesh.uniquePositions.length / 3
+            verify(editor.objectById["roundedBox-1"].mesh.uniquePositions.length / 3
                    > beforeVerts)
             // Merge two vertices that survive the split.
             editor.setSelectionMode("vertex")
@@ -543,9 +645,9 @@ Item {
         }
 
         function test_componentGizmoTransform() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("face")
-            var mesh = editor.objectById["obj-1"].mesh
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var group = []
             for (var gi = 0; gi < mesh.faces.length; ++gi) {
                 var candidate = Mesh.coplanarFaceGroup(mesh, gi)
@@ -559,23 +661,23 @@ Item {
             verify(editor.gizmoPivot.y > beforeY + 0.2)
             editor.undo()
             editor.setSelectionMode("edge")
-            var beforeVerts = editor.objectById["obj-1"].mesh.uniquePositions.length / 3
+            var beforeVerts = editor.objectById["roundedBox-1"].mesh.uniquePositions.length / 3
             editor.selectEdge(2, false, false)
             verify(editor.canTransformSelection())
             editor.translateSelection([0.1, 0, 0])
-            compare(editor.objectById["obj-1"].mesh.uniquePositions.length / 3, beforeVerts)
+            compare(editor.objectById["roundedBox-1"].mesh.uniquePositions.length / 3, beforeVerts)
             editor.undo()
         }
 
         function test_bulkSelection() {
-            editor.selectObject("obj-1", false, false)
-            editor.selectObjectsBulk(["obj-1", "obj-2"], false, false)
+            editor.selectObject("roundedBox-1", false, false)
+            editor.selectObjectsBulk(["roundedBox-1", "box-1"], false, false)
             compare(editor.selectedObjectIds.length, 2)
-            editor.selectObjectsBulk(["obj-1"], false, true)
+            editor.selectObjectsBulk(["roundedBox-1"], false, true)
             compare(editor.selectedObjectIds.length, 1)
-            editor.selectObjectsBulk(["obj-3"], true, false)
+            editor.selectObjectsBulk(["plane-1"], true, false)
             compare(editor.selectedObjectIds.length, 2)
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("vertex")
             editor.selectVerticesBulk([0, 1, 2], false, false)
             compare(editor.selectedVertices.length, 3)
@@ -590,14 +692,14 @@ Item {
         }
 
         function test_faceCreationState() {
-            editor.selectObject("obj-1", false, false)
-            var mesh = editor.objectById["obj-1"].mesh
+            editor.selectObject("roundedBox-1", false, false)
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var beforeFaces = mesh.faces.length
             var removedFace = mesh.faces[0].slice()
             editor.setSelectionMode("face")
             editor.selectFaces([0], false, false)
             verify(editor.deleteSelectedFaces())
-            compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces - 1)
+            compare(editor.objectById["roundedBox-1"].mesh.faces.length, beforeFaces - 1)
             editor.setSelectionMode("vertex")
             verify(editor.beginFaceCreation())
             verify(editor.faceCreateActive)
@@ -615,7 +717,7 @@ Item {
             verify(!editor.faceCreateActive)
             compare(editor.selectionMode, "face")
             compare(editor.selectedFaces.length, 1)
-            compare(editor.objectById["obj-1"].mesh.faces.length, beforeFaces)
+            compare(editor.objectById["roundedBox-1"].mesh.faces.length, beforeFaces)
         }
 
         function test_autoQuadFromBlankVertices() {
@@ -780,9 +882,9 @@ Item {
         }
 
         function test_blankFaceVertex() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             verify(editor.beginFaceCreation())
-            var mesh = editor.objectById["obj-1"].mesh
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var before = mesh.uniquePositions.length / 3
             var index = editor.addFaceVertex([1.25, 1.3, 0.2])
             verify(index >= 0)
@@ -792,15 +894,15 @@ Item {
             var p = Mesh.uniqueVertexPosition(mesh, index)
             fuzzyCompare(p[0], 1.25, 0.0001)
             editor.undo()
-            compare(editor.objectById["obj-1"].mesh.uniquePositions.length / 3, before)
+            compare(editor.objectById["roundedBox-1"].mesh.uniquePositions.length / 3, before)
             verify(editor.faceCreateActive)
             editor.cancelFaceCreation()
         }
 
         function test_topologyLoopCut() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("edge")
-            var mesh = editor.objectById["obj-1"].mesh
+            var mesh = editor.objectById["roundedBox-1"].mesh
             var cutEdge = -1
             for (var i = 0; i < mesh.edges.length; i += 2) {
                 var a = mesh.edges[i], b = mesh.edges[i + 1]
@@ -816,7 +918,7 @@ Item {
             var beforeFaces = mesh.faces.length
             editor.selectEdge(cutEdge, false, false)
             verify(editor.loopCutSelectedEdge())
-            verify(editor.objectById["obj-1"].mesh.faces.length > beforeFaces)
+            verify(editor.objectById["roundedBox-1"].mesh.faces.length > beforeFaces)
             verify(editor.selectedEdges.length > 0)
         }
 
@@ -860,7 +962,7 @@ Item {
         }
 
         function test_vertexModeSelection() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             editor.setSelectionMode("vertex")
             editor.setTransformTool("move")
             compare(editor.selectionMode, "vertex")
@@ -872,8 +974,8 @@ Item {
         }
 
         function test_materialLibraryPersistence() {
-            editor.selectObject("obj-1", false, false)
-            editor.selectObject("obj-2", true, false)
+            editor.selectObject("roundedBox-1", false, false)
+            editor.selectObject("box-1", true, false)
             var entry = editor.createMaterial("jade", true)
             verify(entry !== null)
             editor.setMaterial(entry.id, { roughness: 0.31,
@@ -881,10 +983,10 @@ Item {
             var serialized = editor.serializeScene()
             verify(serialized.indexOf("\"materials\"") > 0)
             verify(editor.loadScene(serialized, ""))
-            compare(editor.objectById["obj-1"].materialId,
-                    editor.objectById["obj-2"].materialId)
-            compare(editor.objectById["obj-1"].material.roughness, 0.31)
-            compare(editor.objectById["obj-1"].material.texture,
+            compare(editor.objectById["roundedBox-1"].materialId,
+                    editor.objectById["box-1"].materialId)
+            compare(editor.objectById["roundedBox-1"].material.roughness, 0.31)
+            compare(editor.objectById["roundedBox-1"].material.texture,
                     "file:///tmp/wood.png")
             verify(editor.materials.length > 0)
         }
@@ -960,7 +1062,7 @@ Item {
             verify(Math.abs(editor.objects[0].mesh.faceUVs[0][0][0] - 0.1) > 0.001)
 
             setupMeshes()
-            verify(!editor.ensureObjectFaceUVs("obj-2"))
+            verify(!editor.ensureObjectFaceUVs("box-1"))
         }
 
 
@@ -1020,7 +1122,7 @@ Item {
 
 
         function test_glbExportParts() {
-            editor.selectObject("obj-1", false, false)
+            editor.selectObject("roundedBox-1", false, false)
             var parts = editor.exportBinaryParts()
             compare(parts.length, 1)
             verify(parts[0].positions.length > 0)
@@ -1186,7 +1288,11 @@ Item {
             var mesh = editor.objects[1]
             compare(group.kind, "group")
             compare(mesh.parentId, group.id)
-            verify(editor.bones[1].parentId !== "")
+            compare(mesh.id,"import-1")
+            compare(editor.bones[1].parentId,editor.bones[0].id)
+            verify(editor.bones[1].id !== editor.bones[0].id)
+            verify(editor.bones[1].uuid !== editor.bones[0].uuid)
+            verify(editor.loadScene(editor.serializeScene(),""), editor.lastError)
             verify(editor.objectWorldTransform(mesh) !== null)
         }
 

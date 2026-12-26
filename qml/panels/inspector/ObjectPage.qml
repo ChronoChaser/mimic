@@ -9,6 +9,12 @@ Column {
     readonly property var obj: editor ? editor.activeObjectData : null
     readonly property bool skinned: obj && obj.skin && obj.skin.enabled
     readonly property bool editable: obj && !obj.locked && !skinned
+    readonly property bool originEditable: editable && !editor.bonePreviewActive
+                                            && !editor.faceCreateActive && !editor.transactionActive
+    readonly property var originWorld: {
+        rev
+        return obj ? editor.objectWorldTransform(obj).position : [0, 0, 0]
+    }
     readonly property var position: { rev; return obj ? obj.position.slice() : [0, 0, 0] }
     readonly property var eulerRotation: { rev; return obj ? obj.rotation.slice() : [0, 0, 0] }
     readonly property var objectScale: { rev; return obj ? obj.scale.slice() : [1, 1, 1] }
@@ -77,7 +83,7 @@ Column {
                 text: qsTr("没有选中的对象")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Ui.bodySize
                 horizontalAlignment: Text.AlignHCenter
             }
             FlatButton {
@@ -133,7 +139,7 @@ Column {
                 width: parent.width
                 text: root.obj ? root.obj.name : ""
                 enabled: !!root.obj && !root.obj.locked
-                textPixelSize: 12
+                textPixelSize: Ui.bodySize
                 onEdited: function(text) {
                     if (root.obj)
                         root.editor.renameObject(root.obj.id, text)
@@ -146,7 +152,7 @@ Column {
                       : ""
                 color: Ui.textFaint
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
                 elide: Text.ElideRight
             }
         }
@@ -207,7 +213,7 @@ Column {
             text: qsTr("父级")
             color: Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: Ui.bodySize
         }
         FlatButton {
             id: parentButton
@@ -247,7 +253,7 @@ Column {
             text: qsTr("已蒙皮 · 变换已锁定")
             color: Ui.accent
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
             wrapMode: Text.WordWrap
             lineHeight: 1.35
         }
@@ -274,6 +280,48 @@ Column {
                 if (root.obj)
                     root.editor.setObjectLocked(root.obj.id, value)
             }
+        }
+    }
+
+    SectionHeader {
+        visible: !!root.obj
+        width: parent.width
+        title: qsTr("对象轴心")
+        hint: qsTr("世界坐标 · 保持几何位置")
+        line: true
+    }
+
+    TransformRow {
+        visible: !!root.obj
+        width: parent.width
+        label: qsTr("轴心")
+        values: root.originWorld
+        enabled: root.originEditable
+        onEdited: function(axis, value) {
+            var point = root.originWorld.slice()
+            point[axis] = value
+            root.editor.setObjectOrigin(root.obj.id, point)
+        }
+    }
+
+    Row {
+        visible: !!root.obj
+        width: parent.width
+        spacing: 6
+        FlatButton {
+            compact: true
+            text: qsTr("包围盒中心")
+            enabled: root.originEditable
+            onClicked: root.editor.centerObjectOrigin(root.obj.id)
+        }
+        FlatButton {
+            compact: true
+            text: qsTr("所选组件中心")
+            tooltip: qsTr("选中顶点、边或面后，将轴心移到所选顶点的平均位置")
+            enabled: root.originEditable && !!root.obj.mesh && root.editor.componentMode
+                     && (root.editor.selectedVertices.length > 0 || root.editor.selectedEdges.length > 0
+                         || root.editor.selectedFaces.length > 0)
+            onClicked: root.editor.originToComponents()
         }
     }
 

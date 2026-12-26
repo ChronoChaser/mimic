@@ -6,6 +6,7 @@ Popup {
     id: root
     property var editor: null
     property var mcp: null
+    property var fileIo: null
     property string mode: "system" // system | preferences
     signal closeRequested()
     signal resetPanelLayoutRequested()
@@ -46,8 +47,8 @@ Popup {
                     text: root.mode === "system" ? qsTr("系统设置") : qsTr("用户偏好设置")
                     color: Ui.text
                     font.family: Ui.fontDisplay
-                    font.pixelSize: 18
-                    font.weight: 500
+                    font.pixelSize: Ui.titleSize
+                    font.weight: Ui.actionWeight
                 }
             }
             IconButton {
@@ -76,8 +77,8 @@ Popup {
                 text: qsTr("Mimic %1").arg(Qt.application.version)
                 color: Ui.text
                 font.family: Ui.fontDisplay
-                font.pixelSize: 22
-                font.weight: 500
+                font.pixelSize: Ui.displaySize
+                font.weight: Ui.actionWeight
             }
 
             Repeater {
@@ -86,7 +87,7 @@ Popup {
                     { label: qsTr("界面语言"), value: qsTr("简体中文") },
                     { label: qsTr("MCP 服务"), value: root.mcp && root.mcp.running
                           ? qsTr("运行中 · 端口 %1").arg(root.mcp.port) : qsTr("关闭") },
-                    { label: qsTr("场景格式"), value: qsTr("Mimic JSON · v5") }
+                    { label: qsTr("场景格式"), value: qsTr("Mimic JSON · v6") }
                 ]
                 delegate: Item {
                     width: parent.width
@@ -97,7 +98,7 @@ Popup {
                         text: modelData.label
                         color: Ui.textMuted
                         font.family: Ui.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Ui.bodySize
                     }
                     Text {
                         anchors.right: parent.right
@@ -105,7 +106,7 @@ Popup {
                         text: modelData.value
                         color: Ui.textSecondary
                         font.family: Ui.monoFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Ui.bodySize
                     }
                     Rectangle {
                         anchors.bottom: parent.bottom
@@ -118,48 +119,71 @@ Popup {
 
         }
 
-        Column {
+        Item {
             visible: root.mode === "preferences"
             width: parent.width
-            spacing: 7
-
+            height: 26
             Text {
-                width: parent.width
-                text: qsTr("外观")
-                color: Ui.textMuted
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("主题")
+                color: Ui.textSecondary
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
-                font.letterSpacing: 0.4
+                font.pixelSize: Ui.bodySize
             }
-            Item {
-                width: parent.width
-                height: 26
-                Text {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("主题")
-                    color: Ui.textSecondary
-                    font.family: Ui.fontFamily
-                    font.pixelSize: 12
-                }
-                SegmentedControl {
-                    anchors.right: parent.right
-                    model: root.themes
-                    currentIndex: Math.max(0, root.themes.findIndex(function(theme) {
-                        return theme.name === Ui.name
-                    }))
-                    onActivated: function(index) { root.themeRequested(root.themes[index].name) }
-                }
+            SegmentedControl {
+                anchors.right: parent.right
+                model: root.themes
+                currentIndex: Math.max(0, root.themes.findIndex(function(theme) {
+                    return theme.name === Ui.name
+                }))
+                onActivated: function(index) { root.themeRequested(root.themes[index].name) }
             }
+        }
 
-            Item { width: 1; height: 3 }
+        Column {
+            visible: root.mode === "preferences" && !!root.fileIo
+            width: parent.width
+            spacing: 8
+            ToggleSwitch {
+                width: parent.width
+                label: qsTr("记录并显示最近使用的项目")
+                checked: !!root.fileIo && root.fileIo.recentEnabled
+                onToggled: function(v) { root.fileIo.recentEnabled = v }
+            }
+            Row {
+                spacing: 12
+                Text {
+                    text: qsTr("保留项目数（1–16）")
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Ui.textSecondary
+                    font.pixelSize: Ui.bodySize
+                }
+                NumberField {
+                    width: 68; step: 1; decimals: 0; minimum: 1; maximum: 16
+                    enabled: !!root.fileIo && root.fileIo.recentEnabled
+                    value: root.fileIo ? root.fileIo.recentLimit : 10
+                    onEdited: function(v) { root.fileIo.recentLimit = Math.round(v); sync() }
+                }
+                FlatButton {
+                    text: qsTr("清空列表")
+                    compact: true
+                    onClicked: root.fileIo.clearRecentFiles()
+                }
+            }
+        }
+
+        Column {
+            visible: root.mode === "preferences" && !!root.editor
+            width: parent.width
+            spacing: 7
 
             Text {
                 width: parent.width
                 text: qsTr("视口与操作")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
                 font.letterSpacing: 0.4
             }
             ToggleSwitch {

@@ -43,8 +43,8 @@ Item {
                     text: modelData.label
                     color: root.currentIndex === index ? Ui.accentBright : Ui.textMuted
                     font.family: Ui.fontFamily
-                    font.pixelSize: 12
-                    font.weight: root.currentIndex === index ? 500 : 400
+                    font.pixelSize: Ui.bodySize
+                    font.weight: root.currentIndex === index ? Ui.actionWeight : Ui.bodyWeight
                 }
                 MouseArea {
                     anchors.fill: parent

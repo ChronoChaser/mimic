@@ -6,7 +6,7 @@
 
 - CMake ≥ 3.24
 - C++20 编译器
-- Qt **6.12**：Quick、QuickControls2、Quick3D、HttpServer（含 WebSockets 依赖）、Network、Qml、LinguistTools
+- Qt **6.12**：Concurrent、Quick、QuickControls2、Quick3D、HttpServer（含 WebSockets 依赖）、Network、Qml、LinguistTools
 - zlib（二进制 FBX 数组解压）
 - Ninja（推荐）
 - 测试额外需要 `qmltestrunner6` 与 Python 3.10+
@@ -40,6 +40,8 @@ cmake --build build -j
 `mimic` 是可执行文件；`mimic_*` 测试目标由 CTest 管理。仓库的 `windows-msvc` 预设用于 Windows，详见上方链接。
 
 ## 运行
+
+默认生成 `mimic` 和 `whack` 两个目标。在 Linux 上可以直接运行 `./build/whack` 进入欢迎页，使用 `./build/whack --example` 直接体验地下城动画，或执行 `./build/whack path/to/model.mimic` 导入副本。也可传入 `.whack` 项目。两个应用支持 `--dev`、`--qml`、`--screenshot` 和 `--mcp-port`。Whack 使用 `WHACK_MCP_PORT`（默认 6713）和 `WHACK_MCP_OUTPUT_DIR`。
 
 MCP 默认监听 `127.0.0.1:6712`，默认配置示例：
 
@@ -81,9 +83,12 @@ ctest --preset dev --output-on-failure
 - `mimic_material_qml`：材质库创建/共享、材质字段与贴图 URL。
 - `mimic_fileformats_qml`：OBJ/ASCII FBX 的 UV、材质、贴图、层级与骨骼蒙皮转换。
 - `mimic_help_qml`：快捷键/关于/开源许可证页的模式切换和许可证文本加载。
-- `mimic_theme_qml`：各主题的键一致、默认外观不变、切换与偏好设置。
+- `mimic_theme_qml`：各主题的键一致、默认外观不变、Whack 的配色、切换与偏好设置。
 - `mimic_fbx_binary`、`mimic_glb_binary`：二进制 FBX 夹具与 GLB 读写往返。
-- `mimic_mcp_smoke`：自动启动无头 Mimic，覆盖 41 个工具、自定义网格、结构化网格分页、视口 PNG、保存/导出、对象分组、Origin 安全策略和错误处理。
+- `studio_ui_qml` 验证欢迎入口、MCP 连接详情和两个主视口的公共操作。
+- `origin_qml` 验证原点补偿与 IK。`animator_qml`、`whack_ui_qml`、`whack_export_qml` 验证动作、曲线、多圈旋转与 GLB 采样。
+- `whack_mcp_smoke` 通过临时回环端口验证编辑、保存、贴图嵌入、项目重开与二进制动画导出。
+- `mimic_mcp_smoke`：自动启动无头 Mimic，覆盖 43 个工具、自定义网格、结构化网格分页、视口 PNG、保存/导出、对象分组、Origin 安全策略和错误处理。
 
 MCP 黑盒 smoke 也可以单独运行：
 
@@ -91,7 +96,7 @@ MCP 黑盒 smoke 也可以单独运行：
 python3 scripts/mcp_smoke.py --launch ./build/mimic
 ```
 
-该脚本默认自己启动一个新的 Mimic 进程，并验证 41 个工具及主要调用路径。应用使用系统默认字体与字形回退，不随仓库打包字体。
+该脚本默认自己启动一个新的 Mimic 进程，并验证 43 个工具及主要调用路径。应用使用系统默认字体与字形回退，不随仓库打包字体。
 
 ### 开发 QML
 

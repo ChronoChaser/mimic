@@ -66,7 +66,7 @@ Item {
         text: root.text
         color: Ui.text
         font.family: Ui.fontFamily
-        font.pixelSize: 11
+        font.pixelSize: Ui.bodySize
         elide: Text.ElideRight
     }
 }

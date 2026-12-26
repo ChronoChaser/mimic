@@ -30,7 +30,7 @@ Item {
         text: root.label
         color: Ui.textSecondary
         font.family: Ui.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Ui.bodySize
     }
 
     Text {
@@ -39,7 +39,7 @@ Item {
         text: root.valueText
         color: root.dragging ? Ui.accentBright : Ui.textMuted
         font.family: Ui.monoFamily
-        font.pixelSize: 10
+        font.pixelSize: Ui.bodySize
     }
 
     Rectangle {

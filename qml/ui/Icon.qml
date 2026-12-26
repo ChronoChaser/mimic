@@ -391,6 +391,52 @@ Item {
                 line(7, 5, 11.2, 5)
                 line(17, 5, 12.8, 5)
                 break
+            case "layout":
+                rect(3, 4, 18, 16, 2, false)
+                line(12, 4, 12, 20)
+                line(12, 12, 21, 12)
+                break
+            case "projection":
+                path([3, 4, 21, 7, 21, 17, 3, 20], true)
+                line(9, 5, 9, 19)
+                break
+            case "pivot":
+                circle(12, 12, 6, false)
+                line(2, 12, 8, 12); line(16, 12, 22, 12)
+                line(12, 2, 12, 8); line(12, 16, 12, 22)
+                dot(12, 12, 1.5)
+                break
+            case "uv":
+                path([4, 5, 19, 3, 21, 18, 8, 21], true)
+                path([4, 5, 13, 11, 19, 3])
+                path([8, 21, 13, 11, 21, 18])
+                break
+            case "sliders":
+                line(4, 7, 20, 7); line(4, 17, 20, 17)
+                rect(7, 4, 3, 6, 1, true); rect(14, 14, 3, 6, 1, true)
+                break
+            case "split":
+                line(3, 17, 9, 13); line(15, 10, 21, 6)
+                circle(12, 12, 3, false)
+                dot(3, 17, 2); dot(21, 6, 2)
+                break
+            case "newFace":
+                path([4, 8, 13, 4, 20, 9, 17, 19, 5, 20], true)
+                line(9, 12, 15, 12); line(12, 9, 12, 15)
+                break
+            case "keyframe":
+                path([12, 3, 20, 12, 12, 21, 4, 12], true)
+                break
+            case "export":
+                path([4, 14, 4, 20, 20, 20, 20, 14])
+                line(12, 3, 12, 15); path([7, 8, 12, 3, 17, 8])
+                break
+            case "reset":
+                ctx.beginPath()
+                ctx.arc(12, 12, 8, -2.6, 2.6)
+                ctx.stroke()
+                path([4, 3, 4, 9, 10, 9])
+                break
             case "grid":
                 for (var gx = 4; gx <= 20; gx += 5.35) {
                     line(gx, 4, gx, 20)
@@ -453,12 +499,14 @@ Item {
                 dot(12, 18, 1.1)
                 break
             case "settings":
-                line(4, 7, 20, 7)
-                line(4, 12, 20, 12)
-                line(4, 17, 20, 17)
-                circle(9, 7, 2.1, true)
-                circle(15.5, 12, 2.1, true)
-                circle(8, 17, 2.1, true)
+                var teeth = []
+                for (var k = 0; k < 32; ++k) {
+                    var angle = (k - .5)*Math.PI/16
+                    var r = k%4 < 2 ? 10 : 7.5
+                    teeth.push(12+r*Math.cos(angle),12+r*Math.sin(angle))
+                }
+                path(teeth,true)
+                circle(12,12,3)
                 break
             case "menu":
                 line(5, 7, 19, 7)
@@ -515,7 +563,7 @@ Item {
                 path([15, 4, 20, 4, 20, 9])
                 path([20, 15, 20, 20, 15, 20])
                 path([9, 20, 4, 20, 4, 15])
-                circle(12, 12, 4.3, false)
+                rect(8, 8, 8, 8, 1, false)
                 break
             case "more":
                 dot(6, 12, 1.4)

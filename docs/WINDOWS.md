@@ -2,6 +2,8 @@
 
 通用依赖、启动参数和测试说明见 [BUILDING.md](BUILDING.md)。Mimic 是纯 Qt 6 / QML / Quick3D 应用：C++ 只处理文件 I/O、Quick3D 缓冲上传、MCP 传输和视口截图。代码不使用 POSIX 专用 API 或 `/tmp` 等硬编码路径；文件和临时目录分别由 `QFile`、`QUrl`、`QDir::tempPath()` 处理。因此 Windows 只需要准备好 Qt 与 zlib，不需要修改源码。
 
+默认构建生成 `mimic.exe` 和 `whack.exe`，两者在 CI 发布目录中共享 Qt 运行库和插件。
+
 ## 依赖
 
 - Windows 10/11 x64

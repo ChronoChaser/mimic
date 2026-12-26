@@ -115,6 +115,13 @@ def check_health(url: str) -> None:
     require(health.get("tools", 0) >= 15, "MCP server exposes too few tools")
 
 
+def rgb_psd(rgb):
+    """Tiny 2x2 RGB composite with one PackBits run per row."""
+    header = struct.pack(">4sH6xHIIHH", b"8BPS", 1, 3, 2, 2, 8, 3)
+    return (header + bytes(12) + struct.pack(">H", 1) + b"\0\2" * 6
+            + b"".join(bytes([255, c]) * 2 for c in rgb))
+
+
 def run_smoke(url: str, expect_blank_start: bool = False,
               output_dir: Path | None = None) -> int:
     check_health(url)
@@ -130,9 +137,9 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     tool_list = rpc(url, "tools/list")
     tool_names = {tool["name"] for tool in tool_list["tools"]}
     expected = {
-        "get_scene", "get_mesh", "create_primitive", "create_mesh",
+        "start_scene", "get_scene", "get_mesh", "create_primitive", "create_mesh",
         "delete_objects", "group_objects", "ungroup_objects",
-        "set_transform", "set_material", "select_objects", "move_vertices",
+        "set_transform", "set_object_origin", "set_material", "select_objects", "move_vertices",
         "move_vertices_batch", "render_viewport", "create_bone", "set_bone_transform", "delete_bone", "bind_skin",
         "unbind_skin", "set_camera", "focus_view", "undo", "redo",
         "split_edges", "merge_vertices", "delete_vertices", "delete_faces",
@@ -143,7 +150,7 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         "delete_annotation", "inspect_annotation_area",
     }
     require(expected.issubset(tool_names), f"missing tools: {expected - tool_names}")
-    require(len(tool_names) == 41, f"expected 41 tools, found {len(tool_names)}")
+    require(len(tool_names) == 43, f"expected 43 tools, found {len(tool_names)}")
 
     scene = call_tool(url, "get_scene")
     require(isinstance(scene.get("objects"), list), "scene has no object list")
@@ -151,6 +158,13 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     require(isinstance(scene.get("path"), str), "scene has no file path")
     require(isinstance(scene.get("bones"), list), "scene has no bone list")
     if expect_blank_start:
+        require(scene["welcome"], "missing welcome flag")
+        for args in [{"source":"file","fileName":"../bad.mimic"}, {"source":"file","fileName":"x:bad.obj"}]:
+            require(rpc(url, "tools/call", {"name":"start_scene","arguments":args})["isError"], "unsafe path")
+        scene = call_tool(url, "start_scene", {"source":"blank"})
+        require(not scene["welcome"], "start blank")
+        require(rpc(url, "tools/call", {"name":"start_scene","arguments":{"source":"example"}})["isError"],
+                "replaced active scene")
         require(scene["objects"] == [], "a fresh Mimic instance should start blank")
         require(scene["bones"] == [], "a fresh Mimic instance should have no joints")
 
@@ -162,6 +176,13 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         "roughness": 0.4,
     })
     cube_id = created["id"]
+    cube_uuid = created["uuid"]
+    require(cube_uuid and cube_uuid != scene["sceneUuid"], "missing persistent ID")
+    stale = rpc(url, "tools/call", {"name": "delete_objects",
+                "arguments": {"ids": [cube_id], "expectedUuids": [scene["sceneUuid"]]}})
+    require(stale.get("isError") is True, "accepted stale UUID")
+    actual = call_tool(url, "get_mesh", {"objectId": cube_id, "expectedUuid": cube_uuid})
+    require(actual.get("uuid") == cube_uuid, "get_mesh UUID mismatch")
     require(created["name"] == "MCP smoke cube", "created object name mismatch")
     note = call_tool(url, "create_annotation", {
         "by": "smoke", "position": [3, 0.5, 1], "objectId": cube_id,
@@ -205,6 +226,13 @@ def run_smoke(url: str, expect_blank_start: bool = False,
     })
     require(abs(transformed["transform"]["position"][0] - 3.25) < 1e-6,
             "set_transform did not apply")
+
+    pivot = call_tool(url, "set_object_origin", {
+        "objectId": cube_id, "expectedUuid": created["uuid"], "position": [3.25, 0.9, 1.1],
+    })
+    require(abs(pivot["originWorld"][1] - 0.9) < 1e-6, "origin edit did not apply")
+    centered = call_tool(url, "set_object_origin", {"objectId": cube_id, "mode": "bounds"})
+    require(abs(centered["originWorld"][1] - 0.65) < 1e-6, "origin edit moved cube geometry")
 
     material = call_tool(url, "set_material", {
         "objectId": cube_id,
@@ -322,6 +350,8 @@ def run_smoke(url: str, expect_blank_start: bool = False,
         saved_scene = json.loads(save_path.read_text())
         require(saved_scene.get("format") == "mimic-scene",
                 "saved file is not a Mimic scene")
+        require(saved_scene.get("version") == 6 and saved_scene.get("sceneUuid") == scene["sceneUuid"],
+                "save_scene should preserve scene identity")
         scene_after_save = call_tool(url, "get_scene")
         require(Path(scene_after_save["path"]).resolve() == save_path,
                 "save_scene did not update the current scene path")
@@ -629,7 +659,60 @@ def main() -> int:
             environment["QT_QPA_PLATFORM"] = "offscreen"
             environment["QSG_RHI_BACKEND"] = "software"
             environment["XDG_CURRENT_DESKTOP"] = "GNOME"
+            environment["XDG_CONFIG_HOME"] = str(Path(output_temp.name) / "settings")
             environment["MIMIC_MCP_OUTPUT_DIR"] = output_temp.name
+            (Path(output_temp.name) / "triangle.obj").write_text(
+                "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", encoding="utf8")
+            root = Path(output_temp.name)
+            texture = root / "textures" / "木纹 #1.psd"
+            texture.parent.mkdir()
+            texture.write_bytes(rgb_psd((235, 20, 50)))
+            for filename in ("triangle.obj", "triangle.mimic"):
+                with subprocess.Popen([executable, "--mcp-port", str(port)],
+                                      stdout=log_file, stderr=subprocess.STDOUT, env=environment) as probe:
+                    try:
+                        wait_for_health(url, probe, log_path)
+                        if filename.endswith(".mimic"):
+                            unsafe = json.loads((moved / filename).read_text(encoding="utf8"))
+                            broken = dict(unsafe, objects=unsafe["objects"] + [{"id": "broken", "mesh": {}}])
+                            for payload in ("{", json.dumps(broken)):
+                                (moved / "broken.mimic").write_text(payload, encoding="utf8")
+                                failed = rpc(url, "tools/call", {"name": "start_scene",
+                                             "arguments": {"source": "file", "fileName": "broken.mimic"}})
+                                require(failed.get("isError"), "broken scene accepted")
+                                state = call_tool(url, "get_scene")
+                                require(state["welcome"] and not state["objects"], "partial scene installed")
+                            unsafe["materials"][0]["texture"] = "../bad.psd"
+                            (moved / "outside.mimic").write_text(json.dumps(unsafe), encoding="utf8")
+                            denied = rpc(url, "tools/call", {"name": "start_scene",
+                                         "arguments": {"source": "file", "fileName": "outside.mimic"}})
+                            require(denied.get("isError"), "external texture in MCP project was accepted")
+                        opened = call_tool(url, "start_scene", {"source": "file", "fileName": filename})
+                        require(not opened["welcome"] and len(opened["objects"]) == 1, "load " + filename)
+                        if filename.endswith(".obj"):
+                            target = opened["objects"][0]["id"]
+                            for path in (str(texture), texture.as_uri()):
+                                call_tool(url, "set_material", {"objectId": target, "texture": path})
+                            corrupt = root / "bad.psd"
+                            corrupt.write_bytes(texture.read_bytes()[:-1])
+                            failed = rpc(url, "tools/call", {"name": "set_material",
+                                         "arguments": {"objectId": target, "texture": str(corrupt)}})
+                            require(failed.get("isError"), "accepted a truncated PSD")
+                            call_tool(url, "save_scene", {"fileName": "triangle.mimic"})
+                            scene = json.loads((root / "triangle.mimic").read_text(encoding="utf8"))
+                            require(any(m["texture"] == "textures/" + texture.name for m in scene["materials"]),
+                                    "texture was lost or saved as an absolute path")
+                            # Reopen from a different project root without the original image.
+                            moved = root / "moved"
+                            moved.mkdir()
+                            texture.parent.rename(moved / "textures")
+                            (root / "triangle.mimic").rename(moved / "triangle.mimic")
+                            environment["MIMIC_MCP_OUTPUT_DIR"] = str(moved)
+                        else:
+                            require(not opened["missingTextures"], "moved relative texture not resolved")
+                            environment["MIMIC_MCP_OUTPUT_DIR"] = output_temp.name
+                    finally:
+                        probe.terminate()
             process = subprocess.Popen(
                 [executable, "--mcp-port", str(port)],
                 stdout=log_file, stderr=subprocess.STDOUT, env=environment)

@@ -2,7 +2,9 @@
 
 #include <QtQml/qqmlregistration.h>
 
+#include <QHttpServerResponder>
 #include <QJsonObject>
+#include <map>
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
@@ -48,7 +50,7 @@ public:
     Q_INVOKABLE bool start(int port = 6712);
     Q_INVOKABLE void stop();
 
-    // Called synchronously from the QML tool dispatcher. `result` should be a
+    // Called by the QML dispatcher when a tool finishes. `result` should be a
     // complete MCP CallToolResult object ({content: [...], isError?, ...}).
     Q_INVOKABLE void replyToolCall(const QString &callId, const QVariantMap &result);
 
@@ -62,9 +64,9 @@ Q_SIGNALS:
     void activityChanged();
 
 private:
-    QHttpServerResponse handlePost(const QHttpServerRequest &request);
+    void handlePost(const QHttpServerRequest &request, QHttpServerResponder &&responder);
     QHttpServerResponse handleGet();
-    QJsonObject handleRpc(const QJsonObject &request, int &httpStatus);
+    QJsonObject handleRpc(const QJsonObject &request, int &httpStatus, QHttpServerResponder &responder);
     QJsonObject makeError(const QJsonValue &id, int code, const QString &message,
                           const QJsonValue &data = {}) const;
     QJsonObject makeToolListResult() const;
@@ -80,8 +82,9 @@ private:
     int m_requestCount = 0;
     QString m_lastToolName;
 
-    // Synchronous bridge state.
-    QString m_pendingCallId;
-    QJsonObject m_pendingToolResult;
-    bool m_toolReplyReady = false;
+    struct PendingCall {
+        QHttpServerResponder responder;
+        QJsonValue rpcId;
+    };
+    std::map<QString, PendingCall> m_calls;
 };

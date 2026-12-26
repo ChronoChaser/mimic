@@ -9,6 +9,9 @@ Popup {
     property Item target: null
     property var items: []
     property int menuWidth: 204
+    // Keep labels aligned even when just one entry has an icon or a check.
+    readonly property bool hasIcons: items.some(function(entry) { return !!entry.icon })
+    readonly property bool hasChecks: items.some(function(entry) { return entry.checked !== undefined })
     property string header: ""
     property bool alignRight: false
     property bool dropUp: false
@@ -54,11 +57,7 @@ Popup {
         closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutside
     }
 
-    onClosed: {
-        if (submenuLoader.item)
-            submenuLoader.item.close()
-        submenuLoader.active = false
-    }
+    onClosed: hideSubmenu()
 
     contentItem: Column {
         width: popup.menuWidth - 10
@@ -75,9 +74,8 @@ Popup {
                 text: popup.header
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
-                font.letterSpacing: 0.5
-                font.capitalization: Font.AllUppercase
+                font.pixelSize: Ui.captionSize
+                font.weight: Ui.headingWeight
             }
         }
 
@@ -108,11 +106,12 @@ Popup {
                 Row {
                     visible: !modelData.separator
                     anchors.left: parent.left
-                    anchors.leftMargin: modelData.checked === true ? 24 : 8
+                    anchors.leftMargin: popup.hasChecks ? 26 : 10
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 9
                     Icon {
-                        visible: !!modelData.icon
+                        visible: popup.hasIcons
+                        opacity: modelData.icon ? 1 : 0
                         width: 14
                         height: 14
                         name: modelData.icon || "cube"
@@ -122,26 +121,25 @@ Popup {
                     }
                     Text {
                         text: modelData.label || ""
-                        width: Math.max(40, row.width - 34
-                                        - (modelData.shortcut ? 64 : 0)
-                                        - (modelData.children ? 18 : 0))
+                        width: Math.max(20, shortcutLabel.x - parent.x - x - 8)
                         elide: Text.ElideRight
                         color: modelData.danger ? Ui.danger
                                                : (modelData.enabled === false ? Ui.inactive(Ui.textFaint) : Ui.text)
                         font.family: Ui.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Ui.bodySize
                     }
                 }
 
                 Text {
+                    id: shortcutLabel
                     visible: !modelData.separator && !!modelData.shortcut
                     anchors.right: parent.right
-                    anchors.rightMargin: 22
+                    anchors.rightMargin: modelData.children ? 24 : 10
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.shortcut || ""
-                    color: Ui.textFaint
+                    color: Ui.textMuted
                     font.family: Ui.monoFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Ui.captionSize
                 }
 
                 Icon {

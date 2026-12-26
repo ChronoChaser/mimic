@@ -7,6 +7,8 @@ Mimic 使用 Qt 6.12 的 QML、Quick 3D 和本地 HTTP 服务。当前发布目�
 已签名、已公证的 macOS 官方二进制；GitHub Actions 的 `macOS build` 工作流
 会生成未签名的 Apple Silicon 测试包，也可以按本页自行编译。
 
+默认构建在 `build-macos/` 中生成 `Mimic.app` 与 `Whack.app`。CI 为两个应用分别部署 Qt 依赖、验证启动，并一起放入未签名 DMG。
+
 ## 依赖
 
 - macOS 14.4 或更高版本（建议 macOS 15 或更新）

@@ -39,7 +39,7 @@ Item {
             text: root.value.toString().toUpperCase()
             color: Ui.textSecondary
             font.family: Ui.monoFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.bodySize
         }
 
         Icon {
@@ -84,8 +84,8 @@ Item {
                 text: qsTr("颜色")
                 color: Ui.textSecondary
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
-                font.weight: 500
+                font.pixelSize: Ui.bodySize
+                font.weight: Ui.actionWeight
             }
 
             Grid {
@@ -137,7 +137,7 @@ Item {
                         text: root.value.toString().substring(0, 7).toUpperCase()
                         color: Ui.text
                         font.family: Ui.monoFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Ui.bodySize
                         selectionColor: Ui.alpha(Ui.accent, 0.5)
                         onEditingFinished: colorPopup.applyHex()
                         Keys.onReturnPressed: colorPopup.applyHex()

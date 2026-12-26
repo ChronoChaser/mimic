@@ -1,8 +1,14 @@
 # Mimic 架构与数据模型
 
-> 本文档描述 `v0.13` 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+> 本文档描述 Mimic v0.16 和 Whack v0.3 的可运行基础架构。修改核心数据结构、交互约定或 MCP 工具时，必须同步更新本文档和 [AGENT_GUIDE.md](AGENT_GUIDE.md)。
+
+## 项目加载
+
+两个应用共用 `ProjectReader` 和 `qml/ui/ProjectLoader.qml`。Qt Concurrent 工作线程读取并解析 JSON，主线程逐个取出对象，用 `Mesh.restoreSteps()` 分批恢复网格。存在有效的逻辑顶点和面时可以直接恢复拓扑，旧数据或映射失效时再从三角形推导。网格准备好后交给 Editor 或 Animator 校验并替换当前文档。取消时丢弃暂存状态，忽略仍在运行的读取任务的结果。贴图解码和最终视口更新仍在主线程执行。
 
 ## 1. 设计目标
+
+CMake 通过 `studio_core` 静态库共享 C++ 桥接和资源。两个程序各自启动 QML 引擎、文档历史和 MCP 服务。Mimic 从 `qml/Main.qml` 启动，Whack 从 `qml/whack/Main.qml` 启动。后者用 `Animator.qml` 管理动作，使用独立的 Editor 预览姿势。`rig.js` 向两个应用提供 IK 解算和关节约束。Whack 从静止姿态求出每帧骨骼变换，通过 `bonePoseChanged` 通知引用变化骨骼的网格更新蒙皮。详见 [Whack 数据与接口](WHACK.md)。
 
 Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建）工具。第一阶段不做动画，重点是把以下闭环打通：
 
@@ -38,7 +44,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
         │                               │
 ┌───────▼─────────────────┐   ┌─────────▼─────────────────────┐
 │ McpTools.js             │   │ MeshGeometry (C++)            │
-│ 41 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
+│ 43 个工具的 schema/实现  │   │ 只负责上传打包的顶点/索引缓冲    │
 └───────┬─────────────────┘   └───────────────────────────────┘
         │ QML signal bridge
 ┌───────▼─────────────────────────────────────────────────────┐
@@ -49,7 +55,7 @@ Mimic 是一个以「直觉操作」为优先的轻量 DCC（数字内容创建�
 
 快捷键策略：核心视图/变换遵循 Maya 预设（QWER、Alt+鼠标、F8–F11、4/5/6、F1、F/A）；Maya 没有默认映射的 Mimic 操作（顶点合并、边环循环切割）使用显式便利键并在帮助中标注；左键拖拽框选。拓扑操作是独立工具，集中放在顶部「拓扑」工具栏，不要求先切换 F8–F11 选择模式。显示模式切换必须即时刷新 `syncGeometry` 与 `syncAppearance`。
 
-**关键原则**：`McpServer` 不知道任何几何/场景概念。它把 `tools/call` 的参数同步交给 QML，再把 QML 构造的 MCP `CallToolResult` 原样返回。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast、是否隐藏地面网格，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
+**关键原则**：`McpServer` 不知道任何几何/场景概念。它按 callId 保存请求和 responder，交给 QML 分派，在收到回执时返回对应的 `CallToolResult`。工具目录位于 `qml/js/mcptools.js`。主视口截图由很薄的 `ViewportCapture` C++ 桥接完成：QML 决定是否隐藏 HUD 与 Toast、是否隐藏地面网格，C++ 只负责把窗口渲染裁剪到视口并编码为 PNG，结果仍由 QML 工具层组装成 `content` 中的 `image` 块。
 
 MCP 工具结果由简短的人类可读文本 `content[0].text` 和完整 `structuredContent` 组成。`get_mesh` 默认把坐标/索引数组组织为元组，并支持按焊接顶点分页；旧客户端可传 `arrayFormat: "flat"`。`create_mesh` 通过 `Mesh.fromFaces()` 和 `Editor.addCustomMesh()` 创建任意顶点/面拓扑；`group_objects` / `ungroup_objects` 调用 `Editor.groupSelectedObjects()` / `ungroupSelectedObjects()`；`save_scene` / `export_mesh` 只经 `FileIo.resolveMcpOutputPath()` 写入专用输出目录（默认 `Documents/Mimic`）。
 
@@ -75,7 +81,8 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ```js
 {
-  id: "obj-1",
+  id: "roundedBox-1",
+  uuid: "bb41782f-ef56-4dff-92ae-f96ce4e995de",
   name: "箱体",
   kind: "roundedBox",
   parentId: "",               // 空字符串表示根节点
@@ -97,6 +104,8 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 对象变换字段是相对父级的局部变换；检查器显示“相对父级”。Gizmo 的世界位移/旋转/缩放会通过 `objectWorldToLocalPoint()` 换算回局部。已蒙皮对象的对象变换被锁定（`_ensureTransformable` / `canTransformSelection`），因为蒙皮和对象自身变换会叠加。解除蒙皮后可正常变换。
 
+`Editor.setObjectOrigin(id, worldPoint)` 将世界目标转换为父空间中的新位置，同时从局部焊接顶点、渲染顶点、直接子级的位置和本对象的附着注记中减去该目标在原对象空间的坐标。单次事务保留法线、UV、层级与世界位置，轴心随原有 TRS 和网格保存。包围盒居中与选中组件居中均调用这个入口。
+
 ### 4.1.1 材质库（Materials）
 
 `Editor.materials[]` 是场景级共享材质库，`Editor.materialById{}` 是索引；每个条目形如：
@@ -105,12 +114,14 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 {
   id: "mat-1",
   name: "胡桃木",
+  shader: "pbr", shadowTint: "#987EAF", threshold: 0.25, softness: 0.03, rim: 0.15,
   color: "#7A4A32", roughness: 0.56, metalness: 0,
   opacity: 1, emissive: 0, emissiveColor: "#000000",
   texture: "file:///...", preset: "walnut"
 }
 ```
 
+- 场景 v6 的可选字段由 `Materials.clone()` 补全，旧场景默认使用 PBR。两个视口共用 `MeshNode`，仅在材质预览且 `shader === "toon"` 时按需创建 `CustomMaterial`，由 `toon.frag` 分别计算方向光与点光的明暗带。
 - `Materials.PRESETS` 只作为创建模板。材质窗格的「创建材质」菜单调用 `Editor.createMaterial(presetId)` 新建独立条目；预设本身不是场景材质。
 - 对象通过 `materialId` 共享条目；`Editor.setMaterial()` 替换库条目并更新所有使用者的 `object.material` 引用，因此一次编辑会同步到全部关联对象。
 - `assignMaterialToSelected()` 给当前对象选择换引用；`materialUsageCount()` 供列表显示使用数。
@@ -158,7 +169,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 **几何上传**：`Mesh.triangleVertexData()` 生成交错的 `[pos(3), normal(3)]` Float32 数据；有图像贴图时 `Mesh.texturedTriangleVertexData()` 生成 `[pos(3), normal(3), uv(2)]`。`Mesh.wireVertexData()` 生成 `[pos(3), rgba(4)]`。`src/MeshGeometry.cpp` 只负责设置 stride/attribute/primitive 并调用 `update()`；`setTexturedTriangleData()` 额外注册 `TexCoord0Semantic`。
 
-**几何与渲染的持久化**：`.mimic` v5 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
+**几何与渲染的持久化**：`.mimic` v6 同时保存渲染顶点/法线/三角形、逻辑顶点位置 `logicalPositions`、多边形面 `faces`、渲染 UV `uvs` 和逐角 UV `faceUVs`。加载时优先使用保存的逻辑拓扑，并按位置把渲染顶点重新映射到逻辑顶点，从而保留渲染缓冲顺序与蒙皮权重；旧 v1 文件不带拓扑字段，会回退为从渲染三角形推导拓扑。拓扑操作会压缩未被任何面使用的旧顶点。
 
 ### 4.2.1 拓扑编辑
 
@@ -198,7 +209,7 @@ Maya 的视图语义也遵循该约定：`+X` 红、`+Y` 绿、`+Z` 蓝；默认
 
 ## 4.2.3 图像贴图与 UV
 
-材质条目使用 `texture`（图像 URL）。`FileIo.imageInfo()` 通过 `QImageReader` 验证 BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等格式；`MaterialPage` 的文件对话框只展示这些过滤项，并在接受前调用 `imageInfo`。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。有 `mesh.uvs` 时直接使用导入 UV；否则按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒。蒙皮变形时 UV 仍取绑定姿态，避免贴图游动。没有贴图时 `baseColorMap=null`。
+材质的 `texture` 在 Mimic 内存中是文件或资源 URL，场景文件中优先使用相对路径。`TextureImage` 按 [Adobe PSD 规范](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/) 读取合并图像，其他格式走 Qt。两个应用通过 `TextureStore` 缓存以内容哈希命名的 PNG。同路径重绑会重新解码，像素发生变化时给 Quick 3D 新 URL。`MeshNode` 在材质变化时同时刷新几何与外观：有贴图时用 `Mesh.texturedTriangleVertexData()` 生成 `[pos,norm,uv]`，经 `MeshGeometry.setTexturedTriangleData()` 上传；否则回退普通 `[pos,norm]`。有 `mesh.uvs` 时直接使用导入 UV；否则按每个渲染顶点法线的主轴做盒式投影，范围取对象局部包围盒。蒙皮变形时 UV 仍取绑定姿态，避免贴图游动。没有贴图时 `baseColorMap=null`。
 
 **实时 UV 编辑器**：`UVEditorPane.qml` 作为可停靠窗格，以 0–1 的 UV 平面显示棋盘格/当前基础色贴图、UV 面轮廓和逐角 UV 点。拖动一个角点会移动所有 UV 坐标重合的角点，保留 UV 岛的接缝；拖动期间只建立一个撤销事务，`Editor.setObjectFaceUVs(id, faceUVs, true)` 更新 `mesh.faceUVs` 并调用 `Mesh.setFaceUVs()` 重建渲染 UV，`MeshNode` 随即刷新视口贴图。`resetObjectBoxUVs`、`flipObjectUVs` 提供盒式重置和 U/V 翻转。重建会改变渲染顶点接缝，因此已蒙皮/锁定对象禁止编辑 UV；编辑器只处理 UV0。
 
@@ -270,6 +281,7 @@ p' = head_now + (q_now * q_bind⁻¹) * (p - head_bind)
 **骨骼控制点**：选中关节后，`Viewport` 的 `boneHandleCanvas` 在屏幕空间绘制关节头、尾端和旋转环。拖头部调用 `moveBoneHeadFromControl()` 平移整条子链；拖尾端通过相机平面求交后旋转，并在叶关节上更新 length；拖旋转环用相机 forward 轴施加屏幕角增量。正常模式由 Viewport 包一次撤销事务，预览模式只临时修改并在退出时恢复。
 
 **骨骼预览 / 测试**：`Editor.enterBonePreview()` 保存每根骨骼的 head/quat，并保存相对于父骨骼的局部静止四元数；临时修改不进入撤销栈，也不标记 dirty。旋转通过 `_clampPreviewBone()` 限制相对静止姿态的旋转角；`translateSelection` 在预览中拒绝移动关节。青色 IK 控制点位于活动骨骼末端，由 `Viewport` 投影后用相机平面投射鼠标位置；`moveIKTarget()` 用 CCD 迭代链上的关节（优先末端）逼近目标，每次调整后都应用同一约束。`SkeletonOverlay` 绘制 IK 球，`TransformGizmo` 在预览中跳过 `beginUserEdit/endUserEdit`。`exitBonePreview()` 逐根恢复快照，因此蒙皮回到进入前状态；预览期间撤销/重做被禁止，`serializeScene()` 在预览中写入进入前的骨骼姿态。
+- `ikChain(ikRootId)` 限定参与求解的祖先。双节链以余弦定理求中间关节位置，优先沿用户指定的世界弯曲方向或原有弯曲面。更长的共线链先按两段初始化，反向平行向量使用稳定垂线构造旋转轴。每次更新都遵守关节限位，再用至多 24 轮 CCD 修正残差。链根和弯曲方向只用于当前预览。
 - 关节的 `head` 和 `quat` 是绝对世界姿态；骨骼检查器的 X/Y/Z 旋转字段显示**相对父关节的局部欧拉角**，写回时先乘父级世界四元数再生成世界增量。MCP 的 `boneEuler/setBoneRotationEuler` 仍是世界欧拉角。
 - Gizmo 旋转使用屏幕角增量；Qt 屏幕坐标 Y 向下，`atan2` 正角是视觉顺时针。根据旋转轴指向相机还是背离相机翻转符号（`dot(axis, camera-pivot)`），否则骨骼测试姿态会朝反方向转。
 - 删除关节会一并删除其子树；所有引用被删关节的蒙皮会解除绑定并提示。
@@ -398,22 +410,24 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 ## 8. 项目格式
 
-扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 5`（加载器兼容 v1/v2/v3/v4）。
+扩展名 `.mimic`，UTF-8 JSON，`format: "mimic-scene"`，当前 `version: 6`（加载器兼容 v1 至 v5）。
 
 ```json
 {
   "format": "mimic-scene",
-  "version": 5,
+  "version": 6,
+  "sceneUuid": "ab960e32-c681-4969-a0dd-33eecab5016d",
+  "nextAnnotationSerial": 1,
   "annotations": [],
   "name": "木箱练习",
   "materials": [
-    { "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
+    { "id": "mat-1", "uuid": "9fd81704-2058-4572-80a2-fe3817dd1494", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
       "metalness": 0, "opacity": 1, "emissive": 0,
       "emissiveColor": "#000000", "texture": "", "preset": "walnut" }
   ],
   "objects": [
     {
-      "id": "obj-1", "name": "箱体", "kind": "roundedBox",
+      "id": "roundedBox-1", "uuid": "bb41782f-ef56-4dff-92ae-f96ce4e995de", "name": "箱体", "kind": "roundedBox",
       "parentId": "",
       "visible": true, "locked": false,
       "position": [0, 0.56, 0], "rotation": [0,0,0], "scale": [1,1,1],
@@ -424,14 +438,14 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
       "skin": null
     }
   ],
-  "bones": [ { "id": "bone-1", "...": "..." } ],
+  "bones": [ { "id": "bone-1", "uuid": "21df4de7-5a28-4599-94cd-9ba7fc34787d", "...": "..." } ],
   "selection": { "objects": [], "activeObjectId": "", "bone": "", "mode": "object" },
   "camera": { "target": [0,1,0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
   "render": { "shadingMode": "material", "showGrid": true, "showSkeleton": false }
 }
 ```
 
-加载器会先完整解析并验证所有网格/父级，再替换当前文档；失败时不会破坏当前场景。v4 增加 `parentId`、空组和组网格；v3 恢复共享材质库、`logicalPositions`、`faces` 与 UV；v2 把对象内联材质迁移到库；没有拓扑字段的 v1 文件回退为三角形面。材质 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
+`js/identity.js` 为 v1 至 v5 补齐 UUID，校验 v6 的持久标识。新短 ID 按类型取最小空缺，清除或重建索引时丢弃分配游标。注记独立递增。加载器会先完整解析并验证所有网格/父级，再替换当前文档；失败时不会破坏当前场景。v4 增加 `parentId`、空组和组网格；v3 恢复共享材质库、`logicalPositions`、`faces` 与 UV；v2 把对象内联材质迁移到库；没有拓扑字段的 v1 文件回退为三角形面。材质 `texture` URL 随场景保存；当前版本仍不包含历史栈、组件选择状态和框选状态。
 
 ## 9. C++ 边界
 
@@ -440,8 +454,9 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 | `MeshGeometry` | ~180 | 把 QML 打包的顶点/索引/线/UV 数据上传到 QRhi | 不生成几何，不算法线，不编辑 |
 | `FbxBinary` | ~1210 | 二进制 FBX 6.x/7.x 节点树、数组解压、Geometry/Model/UV/材质/贴图连接读取、Model 层级、LimbNode 骨骼、Deformer/Cluster 蒙皮权重 | 不导出二进制 FBX，不导入 morph/动画/复杂材质节点图 |
 | `FileIo` | ~190 | UTF-8/`qrc:` 文本读写、QSaveFile 原子保存、`QImageReader` 格式探测、文件存在性、二进制 FBX/GLB 桥接、最近文件 QSettings、MCP 输出目录沙箱 | 不解析场景 JSON/OBJ/ASCII FBX/GLB |
-| `GlbBinary` | ~980 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图 | 不解析动画/蒙皮/复杂扩展 |
-| `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用同步桥 | 不认识任何场景/网格/骨骼概念 |
+| `TextureStore` | ~80 | 共享图片缓存、路径转换与 Whack 的 PNG 嵌入 | 不请求网络 |
+| `GlbBinary` | ~1100 | GLB/glTF 2.0 读写、节点变换、UV、PBR 材质、嵌入贴图、写入 Whack 的骨架、蒙皮与动画通道 | 不解析动画/蒙皮/复杂扩展 |
+| `McpServer` | ~390 | HTTP、JSON-RPC、MCP 信封、工具调用与异步回执 | 不认识任何场景/网格/骨骼概念 |
 | `ViewportCapture` | ~90 | 视口裁剪、PNG 编码 | 只处理窗口像素与视口矩形；不处理场景 |
 | `main.cpp` | ~130 | 应用启动、QML 注入、语言加载、截图模式 | 不承载业务逻辑 |
 
@@ -469,26 +484,29 @@ Gizmo 的尺寸根据相机距离和 FOV 保持近似恒定的屏幕尺寸；中
 
 `qml/js/diorama.js` 用截面放样、路径扫掠和倒角块生成按部件与材质拆分的三角面和四边面。几何数据通过 `Mesh.fromFaces` 建立正常的可编辑拓扑，部件原点取包围盒中心。石台与拱门在组坐标中投影 UV，三张贴图由 CMake 打包到 `qrc:/assets/demo/`。
 
-`Editor.loadDemo()` 一次构建对象树和材质库，再使用对象世界变换为四块箱盖网格绑定同一铰链，为尾巴绑定独立的七关节链。铰链在绑定后打开 13°。含蒙皮的组默认锁定变换，未蒙皮的子网格仍可编辑。两条点注记分别附着在角色组上。初始化不写历史，场景沿用 v5 保存流程。
+`Editor.loadDemo()` 一次构建对象树和材质库，再使用对象世界变换为四块箱盖网格绑定同一铰链，为尾巴绑定独立的七关节链。铰链在绑定后打开 13°。含蒙皮的组默认锁定变换，未蒙皮的子网格仍可编辑。两条点注记分别附着在角色组上。初始化不写历史，场景沿用 v6 保存流程。
 
 ## 11.1 顶部菜单与设置
 
-`TopBar.qml` 用统一的 `barBaseline`（30 px）定位文件/编辑/帮助文本菜单、状态文字、MCP 文本和场景标题；图标按钮的光学中心与该基线对齐。不要让不同字号控件各自 `verticalCenter`，否则会回到基线不齐的回归。左上角品牌区使用横版 `BrandLogo`，在 50 px 栏高内垂直居中，点击打开 `programMenu`；菜单包含系统设置、用户偏好设置和关于 Mimic。帮助菜单只保留快捷键与 MCP 接入信息。文件菜单固定为四组：新建/打开/最近打开的文件/示例场景，保存/另存为，导入/导出子菜单，退出。`MenuPopup` 支持 `children` 子菜单，通过 Loader 递归打开右侧菜单；最近文件子菜单由 `Main.recentFiles` 动态生成。
+`StudioHeader.qml` 复用品牌、菜单槽、文件与历史操作、文档名和 `McpButton`。Mimic 的 `TopBar.qml` 提供设置入口、最近文件与导出子菜单，Whack 在相同位置提供自动关键帧。Logo 只作标识。「关于 Mimic」在帮助菜单。菜单与快捷键共用主窗口的复制、删除、全选、取消选择逻辑。
 
-最近场景在 `FileIo` 中用 `QSettings("Mimic","Mimic")` 的 `recentFiles` 保存，最多 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
+两个主视口共用 `ViewActions`、`StudioEnvironment` 和 `StudioLights`。网格图标控制地面网格，焦点图标聚焦所选，取景框显示全部。`Ui` 统一提供辅助文字、正文、标题、对话框和欢迎标题的字号及字重。
 
-`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供主题选择，以及网格、线框、吸附、阴影和环境光遮蔽开关。主题会持久化，其余偏好当前只影响会话。`HelpDialog.qml` 另有快捷键、关于和开源许可证三页；许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`qml/theme/Ui.qml` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
+最近场景在 `FileIo` 中通过 `QSettings("Mimic", applicationName)` 分别保存 `recentFiles`、`recentEnabled` 和 `recentLimit`，默认 10 条，打开/保存成功时更新，读取时过滤已不存在的路径。`Main.openRecentFile()` 在脏文档时走保存确认流程；打开/保存统一经过 `openScenePath()` / `saveToPath()`。
+
+`SettingsDialog.qml` 有两种模式：系统设置显示版本、平台、语言、MCP 状态和场景格式；用户偏好设置提供主题和最近项目，Mimic 另有网格、线框、吸附、阴影和环境光遮蔽开关。主题与最近项目会持久化，其余偏好当前只影响会话。两款应用共用 `HelpMenu.qml` 和 `HelpDialog.qml`。操作列表由 `js/shortcuts.js` 按应用分组，行底纹在组内交替。关于页使用应用各自的品牌、版本和简介，许可证页读取 qrc 中的 `THIRD_PARTY_NOTICES.txt`。界面不打包字体，`qml/theme/Ui.qml` 从 `Qt.application.font.family` 读取系统 UI 字体并依赖平台 fallback。
 
 ## 11.2 主题
 
-所有 QML 通过 `import "../theme"` 得到单例 `Ui`，颜色和形状都从这里读取。`qml/theme/themes.js` 为每套主题保存一张表，各表的键必须相同；`Ui.qml` 把当前表的每个键变成可绑定属性，改变 `Ui.name` 后界面立即更新，不需要重启。
+所有 QML 通过 `import "../theme"` 得到单例 `Ui`，颜色和形状都从这里读取。`qml/theme/themes.js` 为每套主题保存一张表，各表的键必须相同；`Ui.qml` 把当前表的每个键变成可绑定属性，`Ui.choose(name)` 后界面立即更新，不需要重启。两款应用共用这些表，Whack 用同文件的 `whack` 把默认主题的金色换成自己的紫色。
 
 - 组件里的圆角数字是默认主题的值：`Ui.corner(8)`、`Ui.pill(6)` 在默认主题下原样返回，其他主题可以映射到自己的圆角。白色细线用 `Ui.hairlineAt(a)`，面板标题上的文字用 `Ui.onHeader(color)`。
-- `Ui.accent` 表示界面里选中或正在编辑的项目，`Ui.picked` / `Ui.pickedBright` 表示视口和 UV 窗格里选中的部件，`Ui.primary` 只用于主按钮和未保存标记；默认主题里都是同一组金色。禁用、隐藏和占位文字用 `Ui.inactive(color)`，默认主题原样返回传入的颜色。
+- `Ui.accent` 表示界面里选中或正在编辑的项目，`Ui.picked` / `Ui.pickedBright` 表示视口和 UV 窗格里选中的部件，`Ui.primary` 只用于主按钮和未保存标记；默认主题里都是同一组颜色（Mimic 金色，Whack 紫色）。禁用、隐藏和占位文字用 `Ui.inactive(color)`，默认主题原样返回传入的颜色。
 - Canvas、线框几何和骨架颜色不是绑定，需要监听 `Ui.onTableChanged` 后重绘。
+- 切换主题会改变面板间距，视口尺寸随之变化。用 `mapFrom3DScene` 定位的控件要等新尺寸画出一帧后再投影，见 `qml/whack/BoneHandles.qml`。
 - `Ui.stage(color)` 决定视口底色：背景仍是默认值 `#15191F` 时使用主题底色，场景或用户指定的颜色保持不变，场景文件不受主题影响。
-- 三维视图不能按圆角裁剪，`qml/viewport/CardFrame.qml` 用窗口底色盖住四角；MCP 截图不含这层边框，但背景仍是当前主题的底色。
-- 选择由 `Main.setTheme()` 写入 `QSettings("Mimic","Mimic")` 的 `appearance/theme`；未知名称回退到默认主题。
+- 三维视图不能按圆角裁剪，`qml/viewport/CardFrame.qml` 用窗口底色盖住四角；默认的 MCP 截图不含这层边框（Mimic 传 `includeHud: true` 时包含），背景仍是当前主题的底色。
+- `Ui` 用 QML `Settings` 把选择写入应用设置的 `appearance/theme`，两款应用分别保存，并在窗口布局前读取；未知名称回退到默认主题。
 
 新增主题：在 `themes.js` 的 `table` 里加一张表，再在 `SettingsDialog.qml` 的 `themes` 里加上它的键和显示名称。`tests/tst_theme.qml` 检查各表的键与类型，以及每张表都能在偏好设置中选到。
 

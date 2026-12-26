@@ -1,4 +1,5 @@
 #include "fileio.h"
+#include "projectreader.h"
 #include "mcpserver.h"
 #include "meshgeometry.h"
 #include "viewportcapture.h"
@@ -14,6 +15,21 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QTranslator>
+
+#include "texturestore.h"
+#ifdef WHACK_APP
+constexpr auto appName = "Whack";
+constexpr auto appVersion = WHACK_VERSION;
+constexpr auto entry = "/whack/Main.qml";
+constexpr auto portEnv = "WHACK_MCP_PORT";
+constexpr auto defaultPort = "6713";
+#else
+constexpr auto appName = "Mimic";
+constexpr auto appVersion = MIMIC_VERSION;
+constexpr auto entry = "/Main.qml";
+constexpr auto portEnv = "MIMIC_MCP_PORT";
+constexpr auto defaultPort = "6712";
+#endif
 
 int main(int argc, char *argv[])
 {
@@ -33,19 +49,28 @@ int main(int argc, char *argv[])
     }
 
     QGuiApplication application(argc, argv);
-    application.setApplicationName(QStringLiteral("Mimic"));
-    application.setApplicationDisplayName(QStringLiteral("Mimic"));
+    application.setApplicationName(QString::fromLatin1(appName));
+    application.setApplicationDisplayName(application.applicationName());
     application.setOrganizationName(QStringLiteral("Mimic"));
     application.setOrganizationDomain(QStringLiteral("mimic.local"));
-    application.setApplicationVersion(QStringLiteral(MIMIC_VERSION));
+    application.setApplicationVersion(QString::fromLatin1(appVersion));
+#ifdef WHACK_APP
+    application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/whack/app-icon-256.png")));
+#else
     application.setWindowIcon(QIcon(QStringLiteral(":/assets/branding/app-icon-256.png")));
-
+#endif
     QLocale::setDefault(QLocale(QLocale::Chinese, QLocale::China));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QCommandLineParser parser;
+#ifdef WHACK_APP
+    parser.setApplicationDescription(QStringLiteral("Whack — animate Mimic models."));
+    parser.addOption(QCommandLineOption(QStringLiteral("example"), QStringLiteral("Open the Mimi & Mimic animation example.")));
+    parser.addPositionalArgument("project", "Open a .whack project or import a .mimic scene.", "[project]");
+#else
     parser.setApplicationDescription(
         QStringLiteral("Mimic — a small, intuitive 3D modelling application."));
+#endif
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption qmlOption(
@@ -62,8 +87,8 @@ int main(int argc, char *argv[])
         QStringLiteral("ms"), QStringLiteral("2200"));
     const QCommandLineOption mcpPortOption(
         QStringLiteral("mcp-port"),
-        QStringLiteral("MCP HTTP port. Use 0 to disable the server. Defaults to $MIMIC_MCP_PORT or 6712."),
-        QStringLiteral("port"), qEnvironmentVariable("MIMIC_MCP_PORT", QStringLiteral("6712")));
+        QStringLiteral("MCP HTTP port. Use 0 to disable the server. Defaults to $%1 or %2.").arg(portEnv, defaultPort),
+        QStringLiteral("port"), qEnvironmentVariable(portEnv, QString::fromLatin1(defaultPort)));
     const QCommandLineOption devOption(
         QStringLiteral("dev"),
         QStringLiteral("Load QML from the build source directory."));
@@ -81,11 +106,13 @@ int main(int argc, char *argv[])
     }
 
     qmlRegisterType<MeshGeometry>("Mimic.Core", 1, 0, "MeshGeometry");
+    qmlRegisterType<TextureStore>("Mimic.Core", 1, 0, "TextureStore");
+    qmlRegisterType<ProjectReader>("Mimic.Core", 1, 0, "ProjectReader");
     qmlRegisterType<FileIo>("Mimic.Core", 1, 0, "FileIo");
     qmlRegisterType<McpServer>("Mimic.Core", 1, 0, "McpServer");
     qmlRegisterType<ViewportCapture>("Mimic.Core", 1, 0, "ViewportCapture");
 
-    QUrl qmlUrl(QStringLiteral("qrc:/qml/Main.qml"));
+    QUrl qmlUrl(QStringLiteral("qrc:/qml") + QString::fromLatin1(entry));
     bool usingSource = false;
     QString sourceDir = qEnvironmentVariable("MIMIC_QML_DIR");
     if (parser.isSet(qmlOption))
@@ -93,13 +120,17 @@ int main(int argc, char *argv[])
     else if (parser.isSet(devOption))
         sourceDir = QStringLiteral(MIMIC_SOURCE_DIR "/qml");
     if (!sourceDir.isEmpty()) {
-        qmlUrl = QUrl::fromLocalFile(sourceDir + QStringLiteral("/Main.qml"));
+        qmlUrl = QUrl::fromLocalFile(sourceDir + QString::fromLatin1(entry));
         usingSource = true;
     }
 
     QQmlApplicationEngine engine;
+#ifdef WHACK_APP
+    engine.rootContext()->setContextProperty(QStringLiteral("WHACK_EXAMPLE"), parser.isSet(QStringLiteral("example")));
+    engine.rootContext()->setContextProperty(QStringLiteral("WHACK_PATH"), parser.positionalArguments().value(0));
+#endif
     const int mcpPort = parser.value(mcpPortOption).toInt();
-    engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_VERSION"), QStringLiteral(MIMIC_VERSION));
+    engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_VERSION"), application.applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_MCP_PORT"), mcpPort);
     engine.rootContext()->setContextProperty(QStringLiteral("MIMIC_USING_SOURCE"), usingSource);
 
@@ -116,7 +147,10 @@ int main(int argc, char *argv[])
     if (parser.isSet(screenshotOption)) {
         const QString file = parser.value(screenshotOption);
         const int delay = qBound(100, parser.value(screenshotDelayOption).toInt(), 30000);
-        QTimer::singleShot(delay, &application, [&engine, file]() {
+        auto *capture = new QTimer(&application);
+        capture->setSingleShot(true);
+        capture->setInterval(delay);
+        QObject::connect(capture, &QTimer::timeout, &application, [&engine, file]() {
             auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
             if (!window) {
                 qWarning("Screenshot: root object is not a window");
@@ -133,6 +167,12 @@ int main(int argc, char *argv[])
                   image.width(), image.height());
             QCoreApplication::quit();
         });
+        // A command-line project can still be loading when engine.load returns.
+        auto *root = engine.rootObjects().constFirst();
+        if (root->property("starting").toBool())
+            QObject::connect(root, SIGNAL(startingChanged()), capture, SLOT(start()));
+        else
+            capture->start();
     }
 
     return application.exec();

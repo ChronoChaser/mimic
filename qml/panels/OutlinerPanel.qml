@@ -72,8 +72,8 @@ Item {
                 text: qsTr("大纲")
                 color: Ui.onHeader(Ui.text)
                 font.family: Ui.fontFamily
-                font.pixelSize: 12
-                font.weight: 500
+                font.pixelSize: Ui.headingSize
+                font.weight: Ui.headingWeight
             }
             Text {
                 anchors.left: parent.left
@@ -83,7 +83,7 @@ Item {
                                                      : root.editor.boneCount) : 0
                 color: Ui.onHeader(Ui.textFaint)
                 font.family: Ui.monoFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
             }
             IconButton {
                 anchors.right: topAddButton.left
@@ -155,8 +155,8 @@ Item {
                         text: qsTr("场景")
                         color: root.tab === 0 ? Ui.text : Ui.textMuted
                         font.family: Ui.fontFamily
-                        font.pixelSize: 11
-                        font.weight: root.tab === 0 ? 500 : 400
+                        font.pixelSize: Ui.bodySize
+                        font.weight: root.tab === 0 ? Ui.actionWeight : Ui.bodyWeight
                     }
                 }
                 MouseArea {
@@ -195,8 +195,8 @@ Item {
                         text: qsTr("骨架")
                         color: root.tab === 1 ? Ui.text : Ui.textMuted
                         font.family: Ui.fontFamily
-                        font.pixelSize: 11
-                        font.weight: root.tab === 1 ? 500 : 400
+                        font.pixelSize: Ui.bodySize
+                        font.weight: root.tab === 1 ? Ui.actionWeight : Ui.bodyWeight
                     }
                 }
                 MouseArea {
@@ -248,6 +248,7 @@ Item {
                     width: objectView.width
                     height: 34
                     property real indent: depth * 13 + Ui.rowInset
+                    property bool dropTarget: root.editor && root.editor.materialDropTarget === objectId
                     property bool selected: root.editor && root.editor.isObjectSelected(objectId)
                     property bool active: root.editor && root.editor.activeObjectId === objectId
 
@@ -256,7 +257,9 @@ Item {
                         anchors.leftMargin: Ui.rowInset
                         anchors.rightMargin: Ui.rowInset
                         radius: Ui.rowRadius
-                        color: objectRow.active ? Ui.rowActive
+                        border.color: objectRow.dropTarget ? Ui.info : "transparent"
+                        color: objectRow.dropTarget ? Ui.alpha(Ui.info, 0.24)
+                               : objectRow.active ? Ui.rowActive
                                : objectRow.selected ? Ui.rowSelected
                                : rowHover.hovered ? Ui.surfaceHover : "transparent"
                     }
@@ -336,7 +339,7 @@ Item {
                         color: objectRow.isVisible ? (objectRow.active ? Ui.text : Ui.textSecondary)
                                                  : Ui.inactive(Ui.textFaint)
                         font.family: Ui.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Ui.bodySize
                         elide: Text.ElideRight
                     }
 
@@ -376,6 +379,15 @@ Item {
                     }
                 }
 
+                MaterialDropArea {
+                    parent: objectView
+                    editor: root.editor
+                    targetAt: function(x, y) {
+                        var row = objectView.itemAt(x + objectView.contentX, y + objectView.contentY)
+                        return row ? row.objectId : ""
+                    }
+                }
+
                 Rectangle {
                     visible: objectView.contentHeight > objectView.height + 4
                     anchors.right: parent.right
@@ -405,7 +417,7 @@ Item {
                     text: qsTr("场景中还没有对象")
                     color: Ui.textMuted
                     font.family: Ui.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Ui.bodySize
                 }
                 FlatButton {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -481,7 +493,7 @@ Item {
                         text: boneRow.name
                         color: boneRow.active ? Ui.text : Ui.textSecondary
                         font.family: Ui.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Ui.bodySize
                         elide: Text.ElideRight
                     }
                     MouseArea {
@@ -511,7 +523,7 @@ Item {
                     text: qsTr("还没有骨架")
                     color: Ui.textMuted
                     font.family: Ui.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Ui.bodySize
                     wrapMode: Text.WordWrap
                 }
                 FlatButton {

@@ -16,6 +16,7 @@ Column {
     readonly property bool skinned: obj && obj.skin && obj.skin.enabled
     readonly property int selectedCount: editor ? editor.selectedObjectIds.length : 0
     readonly property bool previewActive: editor ? editor.bonePreviewActive : false
+    readonly property var ancestors: previewActive && bone ? editor.ikChain("") : []
     readonly property var bindTargets: {
         rev
         if (!editor)
@@ -81,8 +82,8 @@ Column {
                     text: qsTr("骨骼预览")
                     color: root.previewActive ? Ui.accentBright : Ui.text
                     font.family: Ui.fontFamily
-                    font.pixelSize: 11
-                    font.weight: 500
+                    font.pixelSize: Ui.bodySize
+                    font.weight: Ui.actionWeight
                 }
                 Item { width: 1; height: 1 }
             }
@@ -94,6 +95,53 @@ Column {
                 danger: root.previewActive
                 accent: !root.previewActive
                 onClicked: root.editor.toggleBonePreview()
+            }
+            FlatButton {
+                id: rootButton
+                width: parent.width
+                visible: root.ancestors.length > 1
+                compact: true
+                text: qsTr("IK 链根 · %1").arg(root.editor && root.editor.ikRootId
+                                              && root.editor.boneById[root.editor.ikRootId]
+                                              ? root.editor.boneById[root.editor.ikRootId].name
+                                              : qsTr("全部祖先"))
+                icon: "bone"
+                onClicked: rootMenu.open()
+                MenuPopup {
+                    id: rootMenu
+                    target: rootButton
+                    items: {
+                        if (!root.previewActive) return []
+                        var current = root.editor.ikRootId
+                        var options = [{ id:"", label:qsTr("全部祖先"), checked:!current }]
+                        for (var b of root.ancestors.slice(1))
+                            options.push({ id:b.id, label:b.name, checked:current === b.id })
+                        return options
+                    }
+                    onTriggered: function(id) { root.editor.ikRootId = id }
+                }
+            }
+            FlatButton {
+                id: bendButton
+                width: parent.width
+                compact: true
+                visible: root.previewActive && !!root.bone && root.editor.ikChain(root.editor.ikRootId).length === 2
+                text: qsTr("弯曲方向 · %1").arg(root.editor && root.editor.ikBendAxis || qsTr("自动"))
+                tooltip: qsTr("双节 IK · 下一次拖动时让中间关节偏向选定的世界轴")
+                onClicked: bendMenu.open()
+                MenuPopup {
+                    id: bendMenu
+                    target: bendButton
+                    items: {
+                        if (!root.previewActive) return []
+                        var current = root.editor.ikBendAxis
+                        var options = [{ id:"", label:qsTr("自动"), checked:!current }]
+                        for (var axis of ["+X", "-X", "+Y", "-Y", "+Z", "-Z"])
+                            options.push({ id:axis, label:axis, checked:current === axis })
+                        return options
+                    }
+                    onTriggered: function(id) { root.editor.ikBendAxis = id }
+                }
             }
         }
     }
@@ -121,7 +169,7 @@ Column {
                 text: qsTr("未选择关节")
                 color: Ui.textMuted
                 font.family: Ui.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Ui.bodySize
                 horizontalAlignment: Text.AlignHCenter
             }
             FlatButton {
@@ -179,7 +227,7 @@ Column {
                                       : qsTr("根关节")
                 color: Ui.textFaint
                 font.family: Ui.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Ui.captionSize
             }
         }
     }
@@ -289,7 +337,7 @@ Column {
             }
             color: root.skinned ? Ui.accent : Ui.textMuted
             font.family: Ui.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Ui.captionSize
             wrapMode: Text.WordWrap
             lineHeight: 1.35
         }

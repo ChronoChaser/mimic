@@ -109,7 +109,7 @@ Popup {
     component Caption: Text {
         color: Ui.textSecondary
         font.family: Ui.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Ui.bodySize
         textFormat: Text.PlainText
     }
     component Field: TextField {
@@ -117,7 +117,7 @@ Popup {
         color: Ui.text
         placeholderTextColor: Ui.inactive(Ui.textMuted)
         font.family: Ui.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Ui.bodySize
         selectByMouse: true
         background: Rectangle {
             color: Ui.bgSoft; radius: Ui.corner(5)
@@ -132,7 +132,7 @@ Popup {
         padding: 9
         selectByMouse: true
         font.family: Ui.fontFamily
-        font.pixelSize: 13
+        font.pixelSize: Ui.headingSize
         background: Rectangle {
             color: Ui.bgSoft; radius: Ui.corner(6)
             border.color: parent.activeFocus ? Ui.accent : Ui.border
@@ -143,7 +143,7 @@ Popup {
         Caption {
             width: parent.width
             elide: Text.ElideRight
-            font.pixelSize: 15
+            font.pixelSize: Ui.titleSize
             color: Ui.text
             text: !draft || !draft.id ? qsTr("添加注记")
                 : qsTr("注记 #%1    ·    %2 发起").arg(draft.id.slice(4)).arg(draft.author)
@@ -223,6 +223,8 @@ Popup {
                         palette.window: Ui.surface
                         palette.dark: Ui.cards ? Ui.textSecondary : undefined
                         Binding { target: outcome.background; property: "radius"; value: Ui.corner(0) }
+                        Binding { target: outcome.background; property: "border.width"; value: 1; when: Ui.cards && !outcome.visualFocus }
+                        Binding { target: outcome.background; property: "border.color"; value: Ui.border; when: Ui.cards && !outcome.visualFocus }
                         model: [qsTr("待处理")].concat(Notes.outcomes.map(function(t) {
                             return Notes.label({resolution: {type: t}})
                         }))

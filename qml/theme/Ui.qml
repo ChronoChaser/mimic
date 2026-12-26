@@ -1,14 +1,24 @@
 pragma Singleton
+import QtCore
 import QtQuick
 import "themes.js" as Themes
 
 // The one place QML reads its look from: `import "../theme"`, then Ui.accent,
-// Ui.corner(8)... Setting `name` repaints the whole window, no restart needed.
+// Ui.corner(8)... choose() repaints the whole window, no restart needed.
 // Values live in themes.js; canvases and other code that copies a value instead
 // of binding to it listens to onTableChanged.
 QtObject {
-    property string name: "mimic"
-    readonly property var table: Themes.table[name] || Themes.table.mimic
+    // Kept by each application for itself, and read before any window is laid out.
+    readonly property Settings saved: Settings {
+        // qmltestrunner has no settings of its own; keep it off the user's.
+        location: Qt.application.organization ? ""
+                : StandardPaths.writableLocation(StandardPaths.TempLocation) + "/mimic-qml-tests.ini"
+        category: "appearance"
+        property string theme: "mimic"
+    }
+    property string name: saved.theme
+    readonly property bool whack: Qt.application.name === "Whack"
+    readonly property var table: Themes.tableFor(name, whack)
 
     readonly property string bg: table.bg
     readonly property string bgSoft: table.bgSoft
@@ -89,6 +99,22 @@ QtObject {
     readonly property string fontFamily: Qt.application.font.family
     readonly property string fontDisplay: fontFamily
     readonly property string monoFamily: fontFamily
+
+    // Shared type scale in Qt logical pixels. Density changes padding, not type.
+    readonly property int captionSize: 11
+    readonly property int bodySize: 12
+    readonly property int headingSize: 13
+    readonly property int titleSize: 16
+    readonly property int displaySize: 24
+    readonly property int bodyWeight: 400
+    readonly property int actionWeight: 500
+    readonly property int headingWeight: 600
+
+    readonly property int topBarHeight: 50
+
+    function choose(theme) {
+        saved.theme = theme
+    }
 
     // A box radius: the number is the original look, a theme may map it to its
     // own steps.

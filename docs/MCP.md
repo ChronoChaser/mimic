@@ -12,7 +12,7 @@ Mimic 内置一个 **MCP（Model Context Protocol）** 服务，让本地 Agent 
 | 传输 | Streamable HTTP，仅接受 `POST`（无状态）；`GET /mcp` 返回 `405` |
 | 协议版本 | `2025-06-18` |
 | 健康检查 | `GET http://127.0.0.1:6712/health` |
-| 工具数量 | 41 |
+| 工具数量 | 43 |
 | 监听地址 | 固定 `127.0.0.1`，不可配置为公网地址 |
 
 启动时修改端口：
@@ -29,7 +29,7 @@ MIMIC_MCP_PORT=7000 ./build/mimic
 ./build/mimic --mcp-port 0
 ```
 
-也可以在顶栏的 MCP 状态药丸中查看端点、复制地址、启动或停止服务。
+也可以在顶栏的 MCP 连接面板中查看端点、复制地址、启动或停止服务。
 
 ### 客户端配置
 
@@ -59,9 +59,14 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
   为“文档/Mimic”），可用 `MIMIC_MCP_OUTPUT_DIR` 覆盖。工具只接受不含路径
   分隔符的文件名，拒绝 `..`、目录和指向目录外的符号链接；同名普通文件
   会被覆盖。`save_scene` 会把当前场景路径更新为该输出文件。
-- 打开任意路径的文件仍只由 UI 文件对话框完成，MCP 不提供 `open` 工具。
+- 启动时 `get_scene` 返回 `welcome: true` 和空场景。在欢迎页可调用 `start_scene`，如 `{"source":"file","fileName":"room.mimic"}`。只接受当前应用 MCP 输出目录内的纯文件名。支持 .mimic 和独立 OBJ 几何体，忽略外部 MTL。场景可使用 MCP 输出目录内的相对贴图路径，如 `textures/wood.psd`。绝对引用、上级目录和链接请通过界面打开。
+- 退出欢迎页后 `welcome` 变为 false，再调用启动工具会被拒绝。启动成功后重新读取场景和注记。
 
 ## 3. 数据约定
+
+Mimic 提供 43 个工具。独立的 [Whack 动画 MCP](WHACK.md#动画-mcp) 在 `127.0.0.1:6713/mcp` 提供 25 个工具，两者的当前文档独立。
+
+场景 v6 的 `get_scene` 返回 `sceneUuid` 和各实体的 `uuid`。删除对象后，同一个短 ID 可能指向新对象。对含显式 `objectId`、`boneId` 或骨骼 `parentId` 的操作，可按 schema 传入 `expectedUuid`。对对象列表 `ids` 或 `objectIds`，使用顺序相同的 `expectedUuids`。身份不匹配会在修改前返回错误，此时重新读取场景。
 
 | 概念 | 约定 |
 | --- | --- |
@@ -83,6 +88,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 | 工具 | 读/写 | 参数摘要 |
 | --- | --- | --- |
+| `start_scene` | 启动 | `source` 为 `blank`、`example` 或 `file`，仅 file 需要 `fileName` |
 | `get_scene` | 读 | 无 |
 | `list_annotations` | 读 | `objectId?`, `status?` |
 | `get_annotation` | 读 | `annotationId` |
@@ -100,7 +106,8 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 | `group_objects` | 写 | `ids?`（省略时用当前选择，至少两个顶层对象）, `name?` |
 | `ungroup_objects` | 写 | `ids?`（省略时取消当前选中的组） |
 | `set_transform` | 写 | `objectId`, `position?`, `rotation?`, `scale?`（相对父级的局部变换） |
-| `set_material` | 写 | `objectId`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
+| `set_object_origin` | 写 | `objectId`, `mode?`（`position` 默认、`bounds`、`selection`）, `position?`（世界坐标） |
+| `set_material` | 写 | `objectId`, `shader?`, `shadowTint?`, `threshold?`, `softness?`, `rim?`, `color?`, `roughness?`, `metalness?`, `opacity?`, `emissive?`, `emissiveColor?`, `texture?`（修改对象共享的材质库条目，会影响所有使用该材质的对象） |
 | `select_objects` | 选择 | `ids[]`, `mode?` (`object`/`vertex`/`edge`/`face`/`bone`) |
 | `move_vertices` | 写 | `objectId`, `vertexIndices[]`, `delta`（世界空间） |
 | `move_vertices_batch` | 写 | `objectId`, `moves[]`（每项 `[index, dx, dy, dz]`，世界空间，一项一次撤销） |
@@ -163,6 +170,14 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - 如果同时选中了某个祖先及其后代，后代不会重复分组；最终至少需要两个顶层对象。
 - `ungroup_objects` 删除当前选中的组，把组的直接子级提升到组的父级，同样保持世界变换。需要撤销时两个工具各自只产生一个撤销记录。
 
+### 对象轴心
+
+`set_object_origin` 修改网格或组的旋转和缩放中心，同时保持几何、子对象和附着注记的世界位置。返回对象摘要及 `originWorld`。锁定、蒙皮、零缩放或预览状态会拒绝操作。
+
+- `{"objectId":"box-1","position":[0,1,0]}` 将轴心移到给定世界坐标。只有此模式需要且允许传入 `position`。
+- `{"objectId":"box-1","mode":"bounds"}` 使用包围盒中心。
+- `{"objectId":"box-1","mode":"selection"}` 使用活动网格当前所选顶点、边或面的焊接顶点平均位置。没有选中组件，或目标与活动对象不符时会报错。
+
 ### 视口截图
 
 `render_viewport` 截取主 3D 视口并返回 MCP `image` 内容块（PNG base64）与 `structuredContent` 元数据（`width`、`height`、`format`、`mimeType`、`includeHud`、`includeGrid`、`showAnnotations`）。默认隐藏注记，传 `showAnnotations: true` 可包含当前可见的标记。默认隐藏视口 HUD 与全局 Toast 提示以便观察模型；传 `includeHud: true` 可保留模式标签、视图控制和轴指示器。默认保留地面坐标网格，传 `includeGrid: false` 可省略。背景仍是默认值 `#15191F` 时，截图使用当前主题的底色。截图使用当前场景、相机、选择与着色状态，不写入场景，也不进入撤销栈。截图为同步操作，适用于 3D 视口（不含左右面板和窗口标题栏），目前返回的是屏幕实际渲染像素。`content[0].text` 是人类可读的尺寸/选项摘要，`content[1]` 是 PNG。
@@ -171,7 +186,7 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 
 `save_scene` 和 `export_mesh` 只写入 MCP 输出目录，默认是用户的 `Documents/Mimic`，可通过环境变量 `MIMIC_MCP_OUTPUT_DIR` 覆盖。参数中的 `fileName` 必须是不含 `/`、`\` 或 `..` 的文件名；扩展名缺失时会自动补上，扩展名不匹配会报错。输出目录之外的路径、绝对路径和符号链接目标会被拒绝；输出目录中同名的普通文件会被覆盖。
 
-- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v5），并把当前文档路径切换到这个新文件，清除 dirty 标记。
+- `save_scene`：把当前场景序列化为 `.mimic` 文件（场景格式 v6），并把当前文档路径切换到这个新文件，清除 dirty 标记。
 - `export_mesh`：导出当前选择中的可见网格对象；没有选择时导出场景中全部可见网格。`format` 为 `obj`、`fbx` 或 `glb`，导出结果使用世界变换。
 
 两个工具都在 `structuredContent` 中返回 `path`、`fileName` 和格式相关元数据；`content[0].text` 为保存/导出的摘要。场景打开（任意路径读取）仍只由 UI 完成。
@@ -182,7 +197,8 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 - **面**用 `get_mesh.faces` 的下标指定；面以四边形为主，也允许三角形/高阶多边形。面点击只选择单面，不再自动扩展共面组。
 - `split_edges` 在每条边的中点添加顶点，完成后进入 vertex 模式并选择新顶点。
 - `loop_cut` 从给定边两侧的四边面出发遍历完整面环；`offset` 是所有受影响 rung 边共用的切分比例（0–1，默认中点）。非四边面环会返回错误。编辑器 UI 的环切工具是同一算法的连续预览版本。
-- `set_material` 修改对象当前使用的共享材质库条目，因此会影响所有使用该材质的对象。`texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。贴图与场景一起保存。
+- 例如 `{"objectId":"sphere-1","shader":"toon","color":"#8974CF","shadowTint":"#8654A3","threshold":0.35,"softness":0.018,"rim":0.48}` 可设置紫藤发色。阴影染色使用 `#RRGGBB`，明暗分界、边界柔和度和轮廓光范围均为 0 到 1。用 `"shader":"pbr"` 切回 PBR。
+- `set_material` 修改对象当前使用的共享材质库条目，因此会影响所有使用该材质的对象。`texture` 接受本地路径或 `file://` URL（BMP/JPG/PNG/PSD/TGA/TIFF/WebP 等 Qt 图像格式）；空字符串清除贴图。绑定前会解码验证，失败时保留原材质。成功后切到材质视图，重新绑定同一路径会重新读取像素。保存 .mimic 时只保存源文件路径。用 `get_scene.missingTextures` 查询缺失贴图的材质 ID。
 - `extrude_faces` 是区域挤出：相邻选中面共享新顶点，只在区域边界生成侧壁；原面被移除，新面被选中。侧壁与顶面优先保持四边形。
 - `extrude_edges` 沿相邻面平均法线复制边，生成四边形侧带，返回新边的选择。
 - `create_face` 用现有焊接顶点生成三角面/四边面；顶点顺序即绕向，不能与已有面重叠或重复。
@@ -196,10 +212,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
 ```json
 {
   "scene": "木箱练习",
+  "sceneUuid": "ab960e32-c681-4969-a0dd-33eecab5016d",
   "path": "/home/user/example.mimic",
   "dirty": false,
   "objects": [{
-    "id": "obj-1",
+    "id": "roundedBox-1",
+    "uuid": "bb41782f-ef56-4dff-92ae-f96ce4e995de",
     "name": "箱体",
     "kind": "roundedBox",
     "visible": true,
@@ -215,12 +233,12 @@ Claude Code、Cursor 等支持 HTTP MCP 的客户端通常使用以下形式：
     "skin": { "bound": false, "bones": [] }
   }],
   "materials": [{
-    "id": "mat-1", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
+    "id": "mat-1", "uuid": "9fd81704-2058-4572-80a2-fe3817dd1494", "name": "胡桃木", "color": "#7A4A32", "roughness": 0.56,
     "metalness": 0, "opacity": 1, "texture": "", "usage": 1
   }],
-  "bones": [{ "id": "bone-1", "name": "箱盖铰链", "parentId": "",
+  "bones": [{ "id": "bone-1", "uuid": "21df4de7-5a28-4599-94cd-9ba7fc34787d", "name": "箱盖铰链", "parentId": "",
               "head": [0, 1.12, -0.77], "rotation": [-32, 0, 0], "limit": 75 }],
-  "selection": { "objects": ["obj-1"], "activeObjectId": "obj-1",
+  "selection": { "objects": ["roundedBox-1"], "activeObjectId": "roundedBox-1",
                  "activeBoneId": "", "mode": "object", "vertices": [] },
   "camera": { "target": [0, 1.05, 0], "yaw": 33, "pitch": 17, "distance": 6.4, "fov": 38 },
   "viewport": { "shadingMode": "material", "gridVisible": true,
@@ -334,22 +352,22 @@ call_tool(url, "create_face", {
 ## 6. 实现细节
 
 ```text
-qml/js/mcptools.js       工具 schema + 同步实现
+qml/js/mcptools.js       工具 schema + 调用分派
         ▲
         │ definitions() / call(editor, name, args)
 qml/Main.qml             Connections { onToolCallRequested }
         ▲
         │ toolCallRequested(callId, name, arguments)
-src/mcpserver.cpp        POST /mcp → JSON-RPC → 同步等待 QML 回调 → 响应
+src/mcpserver.cpp        POST /mcp → JSON-RPC → 按 callId 等待 QML 回调 → 响应
 ```
 
 - `McpServer::start()` 绑定 `QTcpServer` 到 `127.0.0.1`，由 `QHttpServer` 处理 HTTP。
-- MCP 请求处理与 QML 同线程，工具实现**必须同步返回**。QML 调用 `mcp.replyToolCall(callId, result)` 后 C++ 才构造响应。
+- C++ 按内部 callId 保存 HTTP responder 和 JSON-RPC id。打开项目的请求会等到加载成功、失败或取消后，由 QML 调用 `mcp.replyToolCall(callId, result)` 返回一次结果。加载期间其他工具调用会收到忙碌错误。
 - 错误处理：
   - JSON 解析失败：HTTP 400 + `-32700`。
   - 未知 JSON-RPC 方法：`-32601`。
   - 工具参数错误：工具结果 `isError: true`，`content` 内有可读错误。
-- 当前无 SSE 下行流、无 resource/prompt 能力、无会话。如果未来加入异步工具，需要把响应存储与异步完成机制改造为持有 responder。
+- 当前无 SSE 下行流、无 resource/prompt 能力、无会话。
 
 ## 7. 测试
 

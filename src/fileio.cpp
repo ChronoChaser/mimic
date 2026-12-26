@@ -2,9 +2,10 @@
 #include "fbxbinary.h"
 #include "glbbinary.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QImageReader>
+#include "textureimage.h"
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QSettings>
@@ -39,20 +40,15 @@ bool FileIo::fileExists(const QUrl &url) const
 QVariantMap FileIo::imageInfo(const QUrl &url) const
 {
     m_lastError.clear();
-    const QString path = toLocalPath(url);
-    QImageReader reader(path);
-    reader.setDecideFormatFromContent(true);
-    if (!reader.canRead()) {
-        setError(tr("无法读取图像：%1").arg(reader.errorString()));
-        return {{QStringLiteral("valid"), false},
-                {QStringLiteral("error"), m_lastError}};
-    }
-    const QSize size = reader.size();
-    return {{QStringLiteral("valid"), true},
-            {QStringLiteral("width"), size.width()},
-            {QStringLiteral("height"), size.height()},
-            {QStringLiteral("format"), QString::fromLatin1(reader.format())},
-            {QStringLiteral("error"), QString()}};
+    QString format, error;
+    const QImage image = TextureImage::read(url.toString(QUrl::FullyEncoded), &error, &format);
+    if (image.isNull())
+        setError(tr("无法读取图像：%1").arg(error));
+    return {{QStringLiteral("valid"), !image.isNull()},
+            {QStringLiteral("width"), image.width()},
+            {QStringLiteral("height"), image.height()},
+            {QStringLiteral("format"), format},
+            {QStringLiteral("error"), m_lastError}};
 }
 
 QVariantMap FileIo::readBinaryFbx(const QUrl &url) const
@@ -99,16 +95,36 @@ void FileIo::savePanelLayout(const QVariantMap &layout) const
 
 QString FileIo::mcpOutputDirectory() const
 {
-    QString root = qEnvironmentVariable("MIMIC_MCP_OUTPUT_DIR").trimmed();
+    const bool whack = QCoreApplication::applicationName() == QStringLiteral("Whack");
+    QString root = qEnvironmentVariable(whack ? "WHACK_MCP_OUTPUT_DIR" : "MIMIC_MCP_OUTPUT_DIR").trimmed();
     if (root.isEmpty()) {
         const QString documents = QStandardPaths::writableLocation(
             QStandardPaths::DocumentsLocation);
-        root = documents.isEmpty() ? QDir::homePath() + QStringLiteral("/Mimic")
-                                   : documents + QStringLiteral("/Mimic");
+        root = (documents.isEmpty() ? QDir::homePath() : documents)
+               + (whack ? QStringLiteral("/Whack") : QStringLiteral("/Mimic"));
     } else if (QDir::isRelativePath(root)) {
         root = QDir::home().absoluteFilePath(root);
     }
     return QDir::cleanPath(QDir(root).absolutePath());
+}
+
+// Accept relative image references only inside the same MCP project tree.
+// Reject links at every component, including a link to a missing target.
+bool FileIo::isMcpTexture(const QString &reference) const
+{
+    QString path = reference;
+    path.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    if (path.isEmpty() || path.startsWith('/') || path.contains(':') || path.contains(QChar(0)))
+        return false;
+    QDir dir(mcpOutputDirectory());
+    for (const auto &part : path.split('/')) {
+        if (part.isEmpty() || part == ".." || part != part.trimmed()) return false;
+        const QFileInfo info(dir, part);
+        if (info.isSymLink() || info.isJunction()) return false;
+        dir.setPath(info.absoluteFilePath());
+    }
+    const QFileInfo file(dir.absolutePath());
+    return !file.exists() || file.isFile();
 }
 
 QString FileIo::resolveMcpOutputPath(const QString &fileName) const
@@ -139,16 +155,51 @@ QString FileIo::resolveMcpOutputPath(const QString &fileName) const
     return path;
 }
 
+// Preserve Mimic's existing preferences while isolating each application's list.
+static QSettings projectSettings()
+{
+    return QSettings(QStringLiteral("Mimic"), QCoreApplication::applicationName());
+}
+
+bool FileIo::recentEnabled() const
+{
+    return projectSettings().value(QStringLiteral("recentEnabled"), true).toBool();
+}
+
+void FileIo::setRecentEnabled(bool enabled)
+{
+    projectSettings().setValue(QStringLiteral("recentEnabled"), enabled);
+    emit recentFilesChanged();
+}
+
+int FileIo::recentLimit() const
+{
+    return qBound(1, projectSettings().value(QStringLiteral("recentLimit"), 10).toInt(), 16);
+}
+
+void FileIo::setRecentLimit(int limit)
+{
+    auto settings = projectSettings();
+    limit = qBound(1, limit, 16);
+    settings.setValue(QStringLiteral("recentLimit"), limit);
+    settings.setValue(QStringLiteral("recentFiles"),
+                      settings.value(QStringLiteral("recentFiles")).toStringList().mid(0, limit));
+    emit recentFilesChanged();
+}
+
 QStringList FileIo::recentFiles() const
 {
-    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
-    const QStringList stored = settings.value(QStringLiteral("recentFiles")).toStringList();
+    if (!recentEnabled())
+        return {};
+    auto settings = projectSettings();
+    const auto stored = settings.value(QStringLiteral("recentFiles")).toStringList();
+    const int limit = recentLimit();
     QStringList result;
     for (const QString &path : stored) {
-        if (path.isEmpty() || !QFileInfo::exists(path) || result.contains(path))
+        if (path.isEmpty() || !QFileInfo(path).isFile() || result.contains(path))
             continue;
         result.append(path);
-        if (result.size() >= 10)
+        if (result.size() >= limit)
             break;
     }
     if (result != stored)
@@ -156,24 +207,22 @@ QStringList FileIo::recentFiles() const
     return result;
 }
 
-void FileIo::addRecentFile(const QString &path) const
+void FileIo::addRecentFile(const QString &path)
 {
-    if (path.isEmpty())
+    if (path.isEmpty() || !recentEnabled() || !QFileInfo(path).isFile())
         return;
     const QString absolute = QFileInfo(path).absoluteFilePath();
-    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
-    QStringList recent = settings.value(QStringLiteral("recentFiles")).toStringList();
+    QStringList recent = recentFiles();
     recent.removeAll(absolute);
     recent.prepend(absolute);
-    while (recent.size() > 10)
-        recent.removeLast();
-    settings.setValue(QStringLiteral("recentFiles"), recent);
+    projectSettings().setValue(QStringLiteral("recentFiles"), recent.mid(0, recentLimit()));
+    emit recentFilesChanged();
 }
 
-void FileIo::clearRecentFiles() const
+void FileIo::clearRecentFiles()
 {
-    QSettings settings(QStringLiteral("Mimic"), QStringLiteral("Mimic"));
-    settings.remove(QStringLiteral("recentFiles"));
+    projectSettings().remove(QStringLiteral("recentFiles"));
+    emit recentFilesChanged();
 }
 
 QString FileIo::readText(const QUrl &url) const

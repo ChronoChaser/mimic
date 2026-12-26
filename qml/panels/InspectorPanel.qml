@@ -61,8 +61,8 @@ Item {
             text: qsTr("属性")
             color: Ui.onHeader(Ui.text)
             font.family: Ui.fontFamily
-            font.pixelSize: 12
-            font.weight: 500
+            font.pixelSize: Ui.headingSize
+            font.weight: Ui.headingWeight
         }
         IconButton {
             anchors.right: parent.right
@@ -119,7 +119,7 @@ Item {
                           : qsTr("对象")
                     color: Ui.onHeader(Ui.textMuted)
                     font.family: Ui.fontFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Ui.captionSize
                 }
             }
         }
@@ -172,8 +172,8 @@ Item {
                         text: modelData
                         color: root.tab === index ? Ui.text : Ui.textMuted
                         font.family: Ui.fontFamily
-                        font.pixelSize: 11
-                        font.weight: root.tab === index ? 500 : 400
+                        font.pixelSize: Ui.bodySize
+                        font.weight: root.tab === index ? Ui.actionWeight : Ui.bodyWeight
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -226,6 +226,9 @@ Item {
                 }
                 if (root.tab === 2) {
                     item.fileIo = root.fileIo
+                    item.availableHeight = Qt.binding(function() {
+                        return Math.max(0, flick.height - 2 * pageLoader.y)
+                    })
                     if (item.uvEditRequested)
                         item.uvEditRequested.connect(root.uvEditRequested)
                 }

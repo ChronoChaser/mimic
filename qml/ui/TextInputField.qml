@@ -7,7 +7,7 @@ Item {
     property string text: ""
     property string placeholder: ""
     property bool readOnly: false
-    property int textPixelSize: 12
+    property int textPixelSize: Ui.bodySize
     property color accentColor: Ui.accent
     signal edited(string text)
 
